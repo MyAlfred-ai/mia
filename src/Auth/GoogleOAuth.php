@@ -15,21 +15,53 @@ class GoogleOAuth
         return SsoRegistry::isConfigured(SsoRegistry::GOOGLE);
     }
 
-    public static function getAuthUrl(): string
+    /**
+     * @param bool $choisirCompte true (défaut) : la demande du BOUTON de la
+     *        page de connexion, qui fait afficher le sélecteur de compte de
+     *        Google. false : l'arrivée depuis le portail interne
+     *        (AuthController::login, `?sso=google`), sans `prompt`.
+     */
+    public static function getAuthUrl(bool $choisirCompte = true): string
     {
         // Préfixe `sso_google_` : le callback unique distingue une connexion
         // Google d'un retour de connecteur personnel (drive_/gmail_/gcal_).
         $state = 'sso_google_' . bin2hex(random_bytes(16));
         Session::set('oauth_state', $state);
 
-        return self::AUTH_URL . '?' . http_build_query([
-            'client_id'     => SsoRegistry::googleClientId(),
-            'redirect_uri'  => SsoRegistry::redirectUri(),
+        return self::AUTH_URL . '?' . http_build_query(self::authParams(
+            SsoRegistry::googleClientId(),
+            SsoRegistry::redirectUri(),
+            $state,
+            $choisirCompte
+        ));
+    }
+
+    /**
+     * Paramètres de la demande d'autorisation (pur, testable).
+     *
+     * `prompt=select_account` oblige Google à montrer son sélecteur même quand
+     * une seule session est ouverte : c'est ce qui permet de CHANGER de compte
+     * depuis le bouton. Sans `prompt`, Google revient aussitôt si la session
+     * est déjà ouverte et le consentement déjà donné — et montre de lui-même
+     * son sélecteur (ou sa page de connexion) dans tous les autres cas. Jamais
+     * `prompt=none` : un refus silencieux ne laisserait à la personne qu'un
+     * message d'erreur, là où Google sait lui demander ce qui manque.
+     *
+     * @return array<string,string>
+     */
+    public static function authParams(string $clientId, string $redirectUri, string $state, bool $choisirCompte): array
+    {
+        $params = [
+            'client_id'     => $clientId,
+            'redirect_uri'  => $redirectUri,
             'response_type' => 'code',
             'scope'         => 'openid email profile',
             'state'         => $state,
-            'prompt'        => 'select_account',
-        ]);
+        ];
+        if ($choisirCompte) {
+            $params['prompt'] = 'select_account';
+        }
+        return $params;
     }
 
     public static function handleCallback(string $code, string $state): ?array

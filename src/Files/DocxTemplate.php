@@ -289,6 +289,10 @@ final class DocxTemplate
         $this->unprotect();
         $this->documentProperties();
         $this->setMainContentType();
+        // Tableaux mesurés pour la page du MODÈLE (format, marges, colonnes),
+        // pas pour celle du document fabriqué : sinon un modèle aux marges
+        // plus larges laisserait le tableau dépasser à droite.
+        DocxTables::fit($this->doc);
 
         $this->zip->addFromString($this->main, (string)$this->doc->saveXML());
         $this->zip->addFromString($relsPath, (string)$this->rels->saveXML());

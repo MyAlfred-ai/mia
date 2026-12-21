@@ -1307,16 +1307,12 @@ class UserSlackService extends SlackUserApiService
      * est ce qui fait la différence entre une approbation éclairée et un clic
      * machinal.
      *
-     * @return array{action:string,fichier:string,url:?string,impacts:string[],apercu:?string,icone:string}
+     * @return array{action:string,fichier:string,url:?string,impacts:string[],apercu:?string,icone:string,slack:array}
      */
     public static function actionPreview(string $tool, array $args): array
     {
         $personne = self::personDisplay((string)($args['personne'] ?? ''));
-        $canal = trim((string)($args['canal'] ?? ''));
-        $canal = $canal !== '' && !str_starts_with($canal, '#') && !str_starts_with($canal, 'http')
-            && preg_match('/^[CGD][A-Z0-9]{2,}$/', $canal) !== 1
-            ? '#' . ltrim($canal, '#')
-            : $canal;
+        $canal = self::channelDisplay((string)($args['canal'] ?? ''));
         $texte = trim((string)($args['texte'] ?? ''));
         $fil   = trim((string)($args['repondre_a'] ?? '')) !== '';
         $apercu = $texte === '' ? null : (mb_strlen($texte) > 280 ? mb_substr($texte, 0, 280) . '…' : $texte);
@@ -1345,6 +1341,22 @@ class UserSlackService extends SlackUserApiService
             ])),
             'apercu'  => $apercu,
             'icone'   => '/assets/img/slack.svg',
+            // Carte de RELECTURE : le message en entier, mis en forme comme
+            // dans Slack, modifiable et améliorable avant publication.
+            'slack'   => SlackDraftReview::block($args),
         ];
+    }
+
+    /**
+     * Canal tel que la carte le montre : `#nom` pour un nom, tel quel pour un
+     * identifiant (C…, G…, D…) ou un lien. Pure.
+     */
+    public static function channelDisplay(string $canal): string
+    {
+        $canal = trim($canal);
+        return $canal !== '' && !str_starts_with($canal, '#') && !str_starts_with($canal, 'http')
+            && preg_match('/^[CGD][A-Z0-9]{2,}$/', $canal) !== 1
+            ? '#' . ltrim($canal, '#')
+            : $canal;
     }
 }

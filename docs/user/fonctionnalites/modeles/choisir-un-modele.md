@@ -34,15 +34,31 @@ organisation, sinon le prix public du modèle), appliqués à la taille réelle 
 ce modèle — historique, documents et raisonnement compris. Une conversation très longue, des fichiers
 joints ou des connecteurs coûtent davantage ; une recherche Internet s'ajoute à la réponse.
 
+## Changer de modèle en cours de conversation
+
+Le modèle choisi reprend **tout le fil** : vos demandes, les réponses des modèles précédents — même
+d'un autre éditeur — et le résumé du début d'une longue conversation. L'étiquette sous chaque
+réponse garde le modèle qui l'a écrite.
+
+Les fichiers joints plus tôt partent tels que le nouveau modèle sait les lire :
+
+- un **PDF** part sous forme de **texte** vers un modèle qui ne lit pas les PDF tels quels (DeepSeek,
+  GLM, Kimi, LLM local) ; un PDF numérisé, sans texte, lui est seulement nommé ;
+- une **image** est **signalée** à un modèle qui ne voit pas les images : il vous dit si votre question
+  en dépend. Revenez sur un modèle qui les voit (**✓ Images** dans le bandeau) pour qu'il la regarde.
+
 ## Comparer deux réponses
 
 Sous une réponse, **Regénérer** la refait avec le modèle **actuellement sélectionné**. Pour comparer,
 choisissez un autre modèle puis cliquez **Regénérer** : l'étiquette indique le nouveau modèle, qui
 devient celui de la conversation.
 
-La régénération ne rejoue ni la recherche Internet ni les connecteurs. Restez sur la page tant
-qu'elle n'est pas terminée. Sous une image créée par un outil image, **Regénérer** ne passe pas par
-le modèle de conversation : l'outil produit une autre version de l'image.
+La régénération rejoue votre demande comme un nouvel envoi : recherche Internet, connecteurs allumés
+dans le menu **+**, plan de travail et cartes d'approbation compris. Les actions menées s'affichent au
+fur et à mesure au-dessus de la réponse, et vous pouvez quitter la page : la réponse continue de
+s'écrire. Les cartes encore en attente sous la réponse remplacée disparaissent avec elle. Sous une
+image créée par un outil image, **Regénérer** ne passe pas par le modèle de conversation : l'outil
+produit une autre version de l'image.
 
 ## Cas particuliers
 
@@ -118,5 +134,5 @@ il s'arrête là :
 | Ce qui arrive | Quoi faire |
 |---|---|
 | Le sélecteur de modèle a disparu | Vous êtes en conversation avec un assistant : il impose son modèle. |
-| MIA ne voit pas l'image ou le PDF joint | Le bandeau indique **✗ Images** ou **✗ Fichiers** : choisir un autre modèle. |
+| MIA ne voit pas l'image jointe | Le bandeau indique **✗ Images** : choisir un modèle qui les voit. Un PDF, lui, part sous forme de texte vers un modèle qui ne lit pas les PDF — sauf un PDF numérisé, sans texte. |
 | Un modèle attendu n'est pas dans la liste | Il n'est pas activé, ou pas autorisé pour votre groupe. Voir avec un administrateur. |

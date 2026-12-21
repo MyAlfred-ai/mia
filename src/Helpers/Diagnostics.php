@@ -544,6 +544,7 @@ final class Diagnostics
             t('Calendrier Outlook') => UserOutlookCalendarService::isGloballyEnabled(),
             'Microsoft To Do'     => UserMicrosoftTodoService::isGloballyEnabled(),
             'Microsoft Teams'     => UserTeamsService::isGloballyEnabled(),
+            'SharePoint'          => UserSharePointService::isGloballyEnabled(),
         ];
         $autorises = array_keys(array_filter($actifs));
 

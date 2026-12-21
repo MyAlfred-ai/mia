@@ -35,10 +35,25 @@ final class ConnectorLoaderTools extends AbstractToolProvider
     /**
      * @param array<string, string>                 $available clé → libellé des connecteurs activables
      * @param \Closure(string): ?ToolProvider        $load      charge le connecteur dans le registre (null = indisponible)
+     * @param array<string, string>                 $hints     clé → à quoi il sert, pour un connecteur dont le nom
+     *                                                         ne le dit pas (connecteur MCP de l'organisation :
+     *                                                         « MyBrief » ne dit pas « comptes rendus de réunion »)
      */
-    public function __construct(AgentTurn $turn, private readonly array $available, private readonly \Closure $load)
-    {
+    public function __construct(
+        AgentTurn $turn,
+        private readonly array $available,
+        private readonly \Closure $load,
+        private readonly array $hints = []
+    ) {
         parent::__construct($turn);
+    }
+
+    /** « Libellé » ou « Libellé — à quoi il sert ». */
+    private function described(string $key): string
+    {
+        $label = (string)($this->available[$key] ?? $key);
+        $hint  = trim((string)($this->hints[$key] ?? ''));
+        return $hint !== '' ? $label . ' — ' . $hint : $label;
     }
 
     public function key(): string
@@ -49,15 +64,15 @@ final class ConnectorLoaderTools extends AbstractToolProvider
     public function definitions(): array
     {
         $liste = [];
-        foreach ($this->available as $key => $label) {
-            $liste[] = $key . ' (' . $label . ')';
+        foreach (array_keys($this->available) as $key) {
+            $liste[] = $key . ' (' . $this->described((string)$key) . ')';
         }
         return [[
             'name'        => self::TOOL,
             'description' => "Active un connecteur relié par l'utilisateur mais éteint pour ce message, et rend ses "
                 . "outils disponibles au tour suivant. Connecteurs activables : " . implode(', ', $liste) . ". "
                 . "À n'appeler que si la demande a besoin de ses données (fichiers, emails, agenda, tâches, "
-                . "messages) — jamais « au cas où ».",
+                . "messages, ou ce que couvre un connecteur de l'organisation d'après sa description) — jamais « au cas où ».",
             'parameters'  => [
                 'type'       => 'object',
                 'properties' => [
@@ -75,7 +90,8 @@ final class ConnectorLoaderTools extends AbstractToolProvider
     public function guidance(): string
     {
         return "\n\nConnecteurs à la demande : l'utilisateur t'autorise à activer toi-même ses connecteurs reliés "
-            . "(" . implode(', ', array_values($this->available)) . ") quand sa demande en a besoin. Appelle `"
+            . "(" . implode(' ; ', array_map(fn($k): string => $this->described((string)$k), array_keys($this->available)))
+            . ") quand sa demande en a besoin. Appelle `"
             . self::TOOL . "` avec le connecteur voulu, puis sers-toi de ses outils au tour suivant, en suivant la "
             . "consigne rendue par l'activation. N'active que ce qui sert la demande ; pour une question générale, "
             . "n'active rien.";

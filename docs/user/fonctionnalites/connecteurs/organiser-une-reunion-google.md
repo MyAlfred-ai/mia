@@ -41,7 +41,7 @@ Ce que vous pouvez préciser :
 | *« tous les jours »*, *« tous les jours ouvrés »*, *« chaque semaine le mardi et le jeudi »*, *« un mardi sur deux »* | Une **répétition** quotidienne ou hebdomadaire |
 | *« chaque mois le 15 »*, *« le premier lundi du mois »*, *« le dernier vendredi du mois »*, *« chaque trimestre »* | Une **répétition** mensuelle (tous les 3 mois pour un trimestre) |
 | *« chaque année »* | Une **répétition** annuelle |
-| *« jusqu'à fin juin »*, *« dix fois »* | La **fin** de la série ; sans précision, elle ne s'arrête pas |
+| *« jusqu'à fin juin »*, *« dix fois »* | La **fin** de la série ; sans précision, elle ne s'arrête pas. Une série qui ne compterait qu'une date est créée en réunion unique |
 | *« sauf le 25 décembre »* | Une date **sautée** |
 | *« en privé »* | **Visibilité privée** : qui voit votre agenda n'y voit qu'un créneau occupé, sans le détail |
 | *« en public »* | **Visibilité publique** : le détail est visible de toute personne qui a accès à votre agenda |
@@ -87,7 +87,8 @@ ajoutés sans email. Attention, une adresse **hors Google** ne sera alors préve
 - **La visibilité d'une réunion qui se répète** se règle sur toute la série : Google ignore une
   visibilité moins stricte posée sur une seule séance.
 - **Sur toute une série**, l'horaire ne se change que d'heure (*« passe le point hebdo à 10 h »*) ;
-  déplacer les jours d'une série, ou changer sa répétition, se fait dans Google Agenda.
+  les dates sautées le restent à la nouvelle heure. Déplacer les jours d'une série, ou changer sa
+  répétition, se fait dans Google Agenda.
 - **Un « chaque mois le 31 »** saute les mois plus courts, et un *« 5e lundi du mois »* n'existe pas
   tous les mois : MIA propose alors le dernier lundi du mois.
 - **Une répétition plus fine** (deux règles mêlées, une date ajoutée hors de la règle) se règle dans

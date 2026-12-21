@@ -313,8 +313,10 @@ class BenchDrive extends UserDriveService
     public function canOrganize(): bool { return false; }
     public function canCopy(): bool { return false; }
 
-    public function search(string $query, int $limit = 10, string $dansDossier = '', string $type = ''): array
+    public function search(string $query, int $limit = 10, string $dansDossier = '', string $type = '', string $filterClause = ''): array
     {
+        // Les filtres (période, propriétaire…) arrivent déjà écrits pour l'API
+        // Drive : le monde fictif ne les interprète pas, il cherche par mots.
         $words = BenchWorld::words($query);
         if ($words === []) {
             throw new \RuntimeException('Requête de recherche vide.');
@@ -334,6 +336,13 @@ class BenchDrive extends UserDriveService
         }
         usort($scored, static fn(array $a, array $b): int => $b[0] <=> $a[0]);
         return array_map(fn(array $s): array => $this->describe($s[1]), array_slice($scored, 0, max(1, $limit)));
+    }
+
+    public function recentFiles(int $limit = 10, string $order = 'consultes'): array
+    {
+        $files = array_values(array_filter($this->world->files(), static fn(array $f): bool => $f['mime'] !== 'application/vnd.google-apps.folder'));
+        usort($files, static fn(array $a, array $b): int => strcmp((string)$b['modifie'], (string)$a['modifie']));
+        return array_map(fn(array $f): array => $this->describe($f), array_slice($files, 0, max(1, $limit)));
     }
 
     public function readFile(string $idOrUrl, int $tokenBudget, int $part = 1): array

@@ -72,14 +72,15 @@ final class MajorFeaturesTest extends TestCase
                 $this->assertSame($publiees[$id]['date'], $f['date'], "$id : même date que son entrée des Nouveautés.");
             }
             $this->assertNotNull(MajorFeatures::target($f), "$id : la cible ne désigne aucune page connue.");
+            foreach (MajorFeatures::variants($f) as $v) {
+                $this->assertNotNull(MajorFeatures::target(['cible' => $v['cible']]), "$id : une de ses cibles ne désigne aucune page connue.");
+                $this->assertContains($v['condition'], ['', 'office', 'image', 'mybrief', 'mybrief-a-brancher'],
+                    "$id : condition inconnue (elle ne serait jamais remplie).");
+            }
             $this->assertLessThanOrEqual(60, mb_strlen($f['titre']), "$id : titre trop long pour la carte.");
             $this->assertLessThanOrEqual(170, mb_strlen($f['texte']), "$id : deux phrases courtes au plus.");
             $this->assertStringStartsWith('/assets/img/nouveautes/', $f['image']);
             $this->assertFileExists(self::ROOT . '/public' . $f['image'], "$id : image absente.");
-            $this->assertTrue(
-                !isset($f['condition']) || in_array($f['condition'], ['office'], true),
-                "$id : condition inconnue (elle ne serait jamais remplie)."
-            );
             foreach (['titre', 'texte'] as $champ) {
                 $this->assertDoesNotMatchRegularExpression('/\.php|src\/|->|API|OAuth|SSO/', $f[$champ], "$id : pas de jargon.");
             }
@@ -104,6 +105,49 @@ final class MajorFeaturesTest extends TestCase
         // Les nouveaux modèles : pour qui ouvre Modèles IA → Fournisseurs et modèles.
         $this->assertSame('/admin/llms', MajorFeatures::item('catalogue-llm-novembre-2026')['lien']);
         $this->assertSame('Claude Fable 5.2, Gemini 4 Argon and GPT-6.1 Terra', MajorFeatures::item('catalogue-llm-novembre-2026')['titre']);
+        // Les connecteurs MCP : pour qui ouvre Connecteurs, sur la section des connecteurs personnalisés.
+        $this->assertSame('/admin/connectors#personnalises', MajorFeatures::item('connecteurs-mcp-personnalises')['lien']);
+        $this->assertSame('Connect MIA to the tools you use every day', MajorFeatures::item('connecteurs-mcp-personnalises')['titre']);
+        // Les réunions MyBrief : sans personne désignée, la première cible (relier son compte).
+        $this->assertSame('/settings/connections#mybrief', MajorFeatures::item('reunions-mybrief')['lien']);
+        $this->assertSame('Your MyBrief meetings, in MIA', MajorFeatures::item('reunions-mybrief')['titre']);
+    }
+
+    public function testUneNouveautePeutAvoirUneCibleParPublic(): void
+    {
+        // Une seule cible : une variante, sa condition et son ancre.
+        $this->assertSame(
+            [['cible' => ['compte', 'connections'], 'ancre' => 'office-addin', 'condition' => 'office']],
+            MajorFeatures::variants(['cible' => ['compte', 'connections'], 'ancre' => 'office-addin', 'condition' => 'office'])
+        );
+        $double = ['cibles' => [
+            ['cible' => ['compte', 'connections'], 'ancre' => 'mybrief', 'condition' => 'mybrief'],
+            ['cible' => ['admin', 'connectors'], 'ancre' => 'personnalises', 'condition' => 'mybrief-a-brancher'],
+        ]];
+        $this->assertCount(2, MajorFeatures::variants($double));
+        // Sans personne : la première cible.
+        $this->assertSame('connections', MajorFeatures::target($double)['page']);
+        // Pour une personne : la première cible qui s'ouvre à elle, avec son ancre.
+        $admin = MajorFeatures::choose($double, static fn(array $v): bool => $v['condition'] === 'mybrief-a-brancher');
+        $this->assertSame(['place' => 'admin', 'key' => 'connectors', 'page' => 'connectors', 'href' => '/admin/connectors', 'ancre' => 'personnalises'], $admin);
+        $this->assertSame('mybrief', MajorFeatures::choose($double, static fn(): bool => true)['ancre']);
+        $this->assertNull(MajorFeatures::choose($double, static fn(): bool => false), 'Aucune cible ouverte : rien à montrer.');
+        $this->assertNull(MajorFeatures::choose(['cibles' => [['cible' => ['espace', 'inconnu']]]], static fn(): bool => true));
+    }
+
+    public function testUnConnecteurMyBriefSeReconnait(): void
+    {
+        $this->assertTrue(McpConnector::isMyBrief(['name' => 'Réunions', 'url' => 'https://x.test/mcp', 'server_json' => '{"name":"mybrief","title":"MyBrief"}']),
+            'Le serveur se présente sous le nom « mybrief ».');
+        $this->assertTrue(McpConnector::isMyBrief(['name' => 'Réunions', 'url' => 'https://mybrief.client-exemple.fr/api/mcp']));
+        $this->assertTrue(McpConnector::isMyBrief(['name' => 'Réunions', 'url' => 'https://mybrief-recette.myalfred.ai/api/mcp']));
+        $this->assertTrue(McpConnector::isMyBrief(['name' => 'MyBrief', 'url' => 'https://reunions.test/api/mcp']));
+        $this->assertTrue(McpConnector::isMyBrief(['name' => 'Mes réunions My Brief', 'url' => 'https://reunions.test/api/mcp']));
+        $this->assertFalse(McpConnector::isMyBrief(['name' => 'Mon CRM', 'url' => 'https://crm.test/mcp']));
+        $this->assertFalse(McpConnector::isMyBrief(['name' => 'Brief client', 'url' => 'https://briefs.test/mcp']));
+        $this->assertFalse(McpConnector::isMyBrief(['name' => 'CRM', 'url' => 'https://notmybrief.test/mcp']), 'Un nom d’hôte qui contient seulement le mot ne suffit pas.');
+        $this->assertFalse(McpConnector::isMyBrief(['name' => 'CRM', 'url' => 'https://crm.test/mcp', 'server_json' => '{"name":"crm"}']));
+        $this->assertFalse(McpConnector::isMyBrief([]));
     }
 
     public function testLesCiblesDesignentLesBonnesPages(): void
@@ -272,6 +316,64 @@ final class MajorFeaturesTest extends TestCase
         foreach (['Claude Fable 5.2', 'Gemini 4 Argon', 'GPT-6.1 Terra'] as $modele) {
             $this->assertStringContainsString('<b>' . $modele . '</b>', $md);
         }
+        $im = $this->renderSchema('images');
+        $this->assertStringContainsString('Example: animating the mascot', $im);
+        $this->assertStringContainsString('Animate our mascot waving hello, in our brand colours.', $im);
+        $this->assertStringContainsString('Based on “Brand guidelines.pdf”, “mascot-photo.jpg”', $im);
+        $this->assertStringContainsString('Animated GIF', $im);
+        $this->assertStringContainsString('<span>Nano Banana 3</span>', $im, 'Nom de produit : jamais traduit.');
+        $mc = $this->renderSchema('connecteurs-mcp');
+        $this->assertStringContainsString('Example: connecting your tools to MIA', $mc);
+        $this->assertStringContainsString('Add Acme Industries as a lead in HubSpot.', $mc);
+        $this->assertStringContainsString('Done: lead created in HubSpot', $mc);
+        $this->assertStringContainsString('<small>8,000 apps</small>', $mc);
+        // Les logiciels sont des noms de produit : jamais traduits, dix au plus.
+        foreach (['Notion', 'Jira', 'HubSpot', 'Salesforce', 'Asana', 'monday.com', 'Stripe', 'Pennylane', 'Canva', 'Zapier'] as $logiciel) {
+            $this->assertStringContainsString('<b>' . $logiciel . '</b>', $mc);
+        }
+        $this->assertSame(10, substr_count($mc, 'pathLength="1"'), 'Un fil par logiciel, vers MIA.');
+        // Les vrais logos, insérés dans la page (aucune <img>), à leur couleur ; sans fichier, l'initiale.
+        $this->assertSame(11, substr_count($mc, '<svg class="fns-mc-logo"'), 'Dix logiciels et la carte HubSpot : leur logo.');
+        $this->assertStringNotContainsString('<!--', $mc, 'Commentaires de licence retirés à l’insertion.');
+        $this->assertStringNotContainsString('<title>', $mc);
+        foreach (['notion', 'jira', 'hubspot', 'salesforce', 'asana', 'monday', 'stripe', 'canva', 'zapier'] as $logo) {
+            $fichier = $this->read('public/assets/img/saas/' . $logo . '.svg');
+            $this->assertMatchesRegularExpression('/licence (CC0 1\.0|MIT)/', $fichier, "$logo : source et licence notées.");
+        }
+        // Au centre, le logo de MIA (celui de l'organisation), en fond : toujours aucune <img>.
+        $this->assertMatchesRegularExpression("#<span class=\"fns-mc-mia\" style=\"background-image: url\('/[^'\"]+'\)\" aria-hidden=\"true\"></span>#", $mc,
+            'MIA au centre : son logo.');
+        $this->assertStringContainsString('logo officiel publie par Pennylane', $this->read('public/assets/img/saas/pennylane.svg'), 'Pennylane : source notée.');
+        // Aucun fichier de logo ne porte de script, de lien ni d'image : ils sont insérés tels quels dans la page.
+        foreach (glob(self::ROOT . '/public/assets/img/saas/*.svg') ?: [] as $f) {
+            $this->assertDoesNotMatchRegularExpression('/<script|\son[a-z]+=|href=|<image|<foreignObject/i', (string)file_get_contents($f), basename($f));
+        }
+    }
+
+    public function testLeSchemaDesReunionsMyBriefMontreLesDeuxLogos(): void
+    {
+        $fr = $this->renderSchema('reunions-mybrief');
+        $this->assertStringContainsString('Exemple : interroger vos réunions MyBrief', $fr);
+        // Les deux logos, en fond (aucune <img>) : la mascotte de MyBrief et celui de MIA (réglé par l'organisation).
+        $this->assertStringContainsString("<span class=\"fns-mb-mybrief\" style=\"background-image: url('/assets/img/mybrief.png')\" aria-hidden=\"true\"></span>", $fr);
+        $this->assertMatchesRegularExpression("#<span class=\"fns-mb-mia\" style=\"background-image: url\('/[^'\"]+'\)\" aria-hidden=\"true\"></span>#", $fr);
+        $this->assertFileExists(self::ROOT . '/public/assets/img/mybrief.png');
+        $this->assertLessThan(80000, filesize(self::ROOT . '/public/assets/img/mybrief.png'), 'Logo allégé : il se charge avec la fenêtre.');
+        // Trois réunions (titre, date, durée, tag), une question, une réponse qui cite la transcription minutée.
+        $this->assertSame(3, preg_match_all('/class="fns-mb-meet( is-focus)?"/', $fr));
+        $this->assertStringContainsString('Qu’a-t-on décidé avec Acme la semaine dernière ?', $fr);
+        $this->assertStringContainsString('14:32', $fr);
+        $this->assertStringContainsString('Lecture seule · seulement vos réunions', $fr);
+        $this->assertSame(3, preg_match_all('/class="fns-mb-wire( is-focus)?"/', $fr), 'Un fil par réunion, vers MIA.');
+
+        I18n::use('en');
+        $en = $this->renderSchema('reunions-mybrief');
+        $this->assertStringContainsString('Example: asking about your MyBrief meetings', $en);
+        $this->assertStringContainsString('What did we decide with Acme last week?', $en);
+        $this->assertStringContainsString('Acme client review', $en);
+        $this->assertStringContainsString('Read-only · your meetings only', $en);
+        $this->assertStringContainsString('<b>MyBrief</b>', $en, 'Nom de produit : jamais traduit.');
+        $this->assertStringNotContainsString('Point client Acme', $en);
     }
 
     public function testLaFenetreChargeLesSchemasEtNeVaPasChercherAilleurs(): void
@@ -289,7 +391,7 @@ final class MajorFeaturesTest extends TestCase
         $this->assertStringContainsString('container-type', $this->read('public/assets/css/main.css'), 'Le cadre est un conteneur : le schéma se règle sur sa largeur.');
         $this->assertMatchesRegularExpression('/@media \(prefers-reduced-motion: reduce\) \{\s*\.fns \*, \.fns \*::before, \.fns \*::after \{ animation: none !important; \}/', $css);
         // Les deux thèmes : chaque schéma redéfinit son fond pour le sombre ET le clair.
-        foreach (['.fns-wf', '.fns-xl', '.fns-md'] as $sel) {
+        foreach (['.fns-wf', '.fns-xl', '.fns-md', '.fns-im', '.fns-mc', '.fns-mb'] as $sel) {
             $this->assertStringContainsString(':root:not([data-theme="light"]) ' . $sel, $css);
             $this->assertStringContainsString('[data-theme="light"] ' . $sel, $css);
         }

@@ -221,6 +221,17 @@ require ROOT . '/templates/admin/llms/_head.php';
                 </label>
             </div>
             <p class="llm-muted llm-def-note"><?= te('Le modèle par défaut répond aux conversations sans assistant. Le secours prend le relais automatiquement quand le modèle choisi (par défaut ou par un assistant) tombe en panne avant le premier mot : coupure réseau, erreur du fournisseur, délai dépassé ou limite de débit. Jamais en cours de réponse.') ?></p>
+            <?php /* Tâches de fond (HelperModel) : le marqueur dit que la case
+                     est dans le formulaire — case absente = décochée, mais
+                     seulement quand la carte l'affichait. */ ?>
+            <input type="hidden" name="helper_economy_form" value="1">
+            <label class="llm-def-helper">
+                <input type="checkbox" name="helper_economy" value="1" <?= HelperModel::enabled() ? 'checked' : '' ?>>
+                <span>
+                    <strong><?= te('Tâches de fond sur un modèle économique') ?></strong>
+                    <span class="llm-muted"><?= te("Titre des conversations, suggestion de suite, résumé d'une longue conversation, mémoire, préparation d'une image : rédigés par le modèle économique du même éditeur que la conversation, jamais plus cher que lui. Décochée : le modèle de la conversation fait tout.") ?></span>
+                </span>
+            </label>
         <?php endif; ?>
     </form>
     </section>

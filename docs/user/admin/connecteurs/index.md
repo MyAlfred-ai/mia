@@ -1,6 +1,6 @@
 ---
 title: Les connecteurs
-description: Choisir les services Google, Microsoft, Slack et Internet proposés à l'organisation, et accorder à MIA les droits exacts qu'ils demandent dans Microsoft Entra ID, Google Workspace et Slack.
+description: Choisir les services Google, Microsoft (SharePoint compris), Slack et Internet proposés à l'organisation, et accorder à MIA les droits exacts qu'ils demandent dans Microsoft Entra ID, Google Workspace et Slack.
 sidebar:
   order: 5
 ---
@@ -12,7 +12,7 @@ compte. Menu **Administration → Capacités → Connecteurs**, et **Organisatio
 ## À quoi ça sert
 
 À donner à MIA l'accès aux documents, mails, agendas et tâches de chacun — avec ses droits à lui, et
-sans jamais rien envoyer ni supprimer. Ou, au contraire, à fermer ce qui ne correspond pas à votre
+sans jamais rien envoyer ni supprimer sans son accord. Ou, au contraire, à fermer ce qui ne correspond pas à votre
 politique : une organisation sous Microsoft 365 masque les services Google, une autre coupe la
 recherche Internet.
 
@@ -24,7 +24,7 @@ dans **Administration → Capacités → Connecteurs** — c'est le réglage par
 | Connecteurs | Prérequis |
 |---|---|
 | Google Drive, Gmail, Google Agenda, Google Tasks | Les identifiants Google de **Organisation → Authentification** |
-| Outlook, Calendrier Outlook, Microsoft To Do, Microsoft Teams | L'application Microsoft de **Organisation → Authentification** — et, pour Teams, le **consentement d'un administrateur de l'annuaire** |
+| Outlook, Calendrier Outlook, Microsoft To Do, Microsoft Teams, SharePoint | L'application Microsoft de **Organisation → Authentification** — et, pour Teams, le **consentement d'un administrateur de l'annuaire** |
 | Slack | Une application Slack dédiée, dans **Connecteurs → Configurer l'application Slack** |
 | OneDrive — pour les bases de connaissances | Une application Microsoft dédiée, dans **Sources synchronisées** |
 | Recherche Internet | Aucun : elle dépend du modèle choisi |
@@ -49,13 +49,23 @@ indirectement, par les modèles qu'ils autorisent : presque tous savent se servi
 mais pas Perplexity, ni le LLM local tant que vous ne l'avez pas déclaré capable.
 
 **Garde-fous.** MIA n'envoie un email que sur le bouton **Envoyer** de sa carte de relecture, après
-confirmation de la personne ; elle ne supprime jamais un fichier, un email ni un évènement. Seul
-Google Tasks permet de supprimer — une tâche —, et chaque utilisateur peut l'interdire. Microsoft To
+confirmation de la personne ; elle ne supprime jamais un email ni un évènement. Google Tasks permet
+de supprimer une tâche, et chaque utilisateur peut l'interdire ; **SharePoint** permet de supprimer
+un fichier, un dossier ou un élément de liste — toujours par une carte, jamais « sans validation »,
+et un fichier supprimé va dans la corbeille du site. Microsoft To
 Do, lui, ne supprime jamais : une tâche faite est marquée terminée. Slack et Microsoft Teams publient
 un message qui part aussitôt, et une réunion Outlook avec invités leur envoie l'invitation dès
 l'approbation — mais jamais sans l'accord de la personne. Toute écriture passe par une approbation de
 l'utilisateur, et la carte nomme les mails, documents ou messages que MIA avait lus avant de la
 préparer.
+
+**Vos propres connecteurs.** Une application maison ou un service qui propose un **serveur MCP**
+(un CRM, un outil de comptabilité) se branche comme connecteur personnalisé : son adresse, la clé de
+l'organisation ou le compte de chacun (connexion OAuth), une description, et pour chaque outil
+**Lecture directe**, **Avec validation** ou **Désactivé**. Il peut être réservé à certains groupes.
+Attention à son état **dans le chat** : un connecteur **Masqué** n'apparaît chez personne, vous
+compris — l'interrupteur à droite de son nom, sur sa carte, et le bandeau en tête de sa fiche disent
+s'il est **Proposé dans le chat**. Voir [Ajouter un connecteur MCP](ajouter-un-connecteur-mcp.md).
 
 **Allumés à la main, ou par MIA.** Chaque utilisateur allume ses connecteurs dans le menu **+**, ou
 laisse MIA les activer elle-même au besoin (**Laisser MIA choisir**, proposé par défaut, désactivable
@@ -92,9 +102,11 @@ pour les invités.
 | Réglage | Où | Effet | Page |
 |---|---|---|---|
 | **Visible** / **Masqué**, expressions déclencheuses, **Laisser MIA choisir** | Administration → Capacités → Connecteurs | Les connecteurs proposés, les suggestions dans le chat, et l'activation des connecteurs par MIA elle-même | [Activer les connecteurs](activer-les-connecteurs.md) |
-| Inscriptions d'applications, autorisations Microsoft Graph, consentement | Microsoft Entra ID, puis Organisation → Authentification | Outlook, Calendrier Outlook, Microsoft To Do, OneDrive, SharePoint, et la connexion par Microsoft | [Autoriser MIA dans Microsoft Entra ID](autoriser-mia-dans-microsoft-entra-id.md) |
+| Inscriptions d'applications, autorisations Microsoft Graph, consentement | Microsoft Entra ID, puis Organisation → Authentification | Outlook, Calendrier Outlook, Microsoft To Do, Microsoft Teams, le connecteur SharePoint, OneDrive, la synchronisation SharePoint, et la connexion par Microsoft | [Autoriser MIA dans Microsoft Entra ID](autoriser-mia-dans-microsoft-entra-id.md) |
 | Projet, API, scopes, audience, commandes des API | Console Google Cloud, console d'administration Google, puis Organisation → Authentification | Google Drive, Gmail, Google Agenda, Google Tasks, les clés API des bases, et la connexion par Google | [Autoriser MIA dans Google Workspace](autoriser-mia-dans-google-workspace.md) |
+| Lecture par les serveurs MCP de Google (Drive, Gmail, Agenda), API « … MCP API », client OAuth marqué « agent IA » | Capacités → Connecteurs → Serveur MCP de Google, console Google Cloud | La voie que Google réserve aux agents IA à partir de février 2027, la pertinence et les extraits de Google, avec repli automatique sur l'API | [Utiliser les serveurs MCP de Google](utiliser-les-serveurs-mcp-de-google.md) |
 | Application Slack, autorisations utilisateur, URL de retour | api.slack.com, puis Connecteurs → Configurer l'application Slack | Le connecteur Slack | [Configurer l'application Slack](configurer-l-application-slack.md) |
+| Adresse, clé ou connexion de chacun, description, groupes, réglage de chaque outil | Capacités → Connecteurs → Connecteurs personnalisés | Un serveur MCP (CRM maison, Pennylane) dans le menu **+**, lu directement ou après validation | [Ajouter un connecteur MCP](ajouter-un-connecteur-mcp.md) |
 | Passerelle, connexion Microsoft ou jetons personnels, manifeste | Capacités → Connecteurs → Claude dans Office, Microsoft Entra ID, centre d'administration Microsoft 365 | L'add-in Claude d'Excel, Word et PowerPoint passe par MIA, sans compte Claude par personne | [Brancher Claude dans Office sur MIA](claude-dans-office.md) |
 | Application OneDrive, application SharePoint, clés API | Capacités → Sources synchronisées | La synchronisation des bases | [Configurer les sources synchronisées](../bases-de-connaissances/configurer-les-sources-synchronisees.md) |
 

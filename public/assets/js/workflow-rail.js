@@ -675,13 +675,41 @@
     }
 
     function brick(o) {
-        return '<article class="wf-brick wf-k-' + o.type + (o.sel ? ' is-sel' : '') + (o.stateCls || '') + '" data-node="' + esc(o.key) + '" style="--hue:' + esc(o.hue) + '" tabindex="0">'
+        return '<article class="wf-brick wf-k-' + o.type + (o.sel ? ' is-sel' : '') + (o.stateCls || '') + (o.mark ? ' has-mark mark-' + o.mark.state : '') + '" data-node="' + esc(o.key) + '" style="--hue:' + esc(o.hue) + '" tabindex="0">'
             + (o.issue || '')
+            + (o.mark ? markHtml(o.mark) : '')
             + '<span class="wf-brick-ic">' + o.ic + (o.badge || '') + '</span>'
             + '<div class="wf-brick-txt">' + (o.kicker ? '<span class="wf-brick-kicker">' + o.kicker + '</span>' : '')
             + '<b' + (o.empty ? ' class="is-empty"' : '') + '>' + esc(o.title) + '</b>' + (o.sub ? '<small>' + o.sub + '</small>' : '') + (o.extra || '') + '</div>'
             + (o.io || '') + (o.pill || '') + (o.tools || '')
             + '</article>';
+    }
+
+    /**
+     * « Améliorer avec MIA » : la marque d'une brique touchée par une
+     * proposition — sa lettre (acceptée : `yes`, à décider : `todo`) ou la
+     * pastille MIA (appliquée au brouillon : `mia`). Un état inconnu ne pose rien.
+     */
+    var MARK_STATES = ['yes', 'todo', 'mia'];
+    function markOf(opts, key) {
+        var m = (opts.marks || {})[key];
+        if (!m || MARK_STATES.indexOf(m.state) < 0) { return null; }
+        // `more` : les autres propositions qui touchent la même brique, chacune avec sa lettre et son état.
+        var more = m.state === 'mia' || !Array.isArray(m.more) ? [] : m.more.filter(function (x) {
+            return x && (x.state === 'yes' || x.state === 'todo');
+        }).map(function (x) { return { state: x.state, letter: String(x.letter || '') }; });
+        return { state: m.state, letter: String(m.letter || ''), more: more };
+    }
+
+    /** Une lettre, ou toutes celles des propositions qui touchent la brique (dans l'ordre des lettres). */
+    function markHtml(m) {
+        if (m.state === 'mia') { return '<span class="wf-mark">MIA</span>'; }
+        if (!m.more || !m.more.length) { return '<span class="wf-mark">' + esc(m.letter) + '</span>'; }
+        var all = [{ state: m.state, letter: m.letter }].concat(m.more);
+        all.sort(function (a, b) { return a.letter.length - b.letter.length || (a.letter < b.letter ? -1 : a.letter > b.letter ? 1 : 0); });
+        return '<span class="wf-marks">' + all.map(function (x) {
+            return '<span class="wf-mark is-' + x.state + '">' + esc(x.letter) + '</span>';
+        }).join('') + '</span>';
     }
 
     /** Petit logo de MIA au coin du pictogramme : c'est son modèle qui répond (question, décision). */
@@ -700,7 +728,7 @@
             key: node.key, type: node.type, title: node.title || T('Sans titre'), empty: !node.title,
             sel: opts.selected === node.key, stateCls: stateClass(opts.state, node),
             issue: issueDot(opts, node.key), pill: statusPill(opts.state, node, cat), tools: tools(opts, cat, node, ctx),
-            hue: hues[node.type] || '#10a37f',
+            hue: hues[node.type] || '#10a37f', mark: markOf(opts, node.key),
         };
         var reads = readsOf(def, node, all);
         if (node.type === 'step') {
@@ -943,7 +971,8 @@
 
     /**
      * Le rail complet.
-     * opts : catalog, editable, selected, state, issuesByNode, scheduleText.
+     * opts : catalog, editable, selected, state, issuesByNode, scheduleText,
+     * marks (clé de brique → {letter, state} : « Améliorer avec MIA »).
      * La surbrillance d'une pièce n'est pas rendue ici : l'appelant la pose
      * par highlight() une fois le rail dans la page (elle grise les briques
      * qui ne touchent pas la pièce ET rallume celles qui la touchent — un

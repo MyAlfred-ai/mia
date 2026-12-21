@@ -159,27 +159,53 @@ class JobContext
     private function write(array $event): void
     {
         $this->seq++;
-        $db  = Database::getInstance();
-        $own = !$db->inTransaction();
-        if ($own) {
-            $db->beginTransaction();
-        }
-        try {
-            $stmt = $db->prepare('INSERT INTO job_events (job_id, seq, payload) VALUES (?, ?, ?)');
-            $stmt->execute([
-                $this->jobId,
-                $this->seq,
-                json_encode($event, JSON_UNESCAPED_UNICODE),
-            ]);
-            $db->prepare('UPDATE async_jobs SET last_seq = ? WHERE id = ?')->execute([$this->seq, $this->jobId]);
+        $db      = Database::getInstance();
+        $own     = !$db->inTransaction();
+        $payload = json_encode($event, JSON_UNESCAPED_UNICODE);
+        for ($attempt = 1; ; $attempt++) {
             if ($own) {
-                $db->commit();
+                $db->beginTransaction();
             }
-        } catch (\Throwable $e) {
-            if ($own && $db->inTransaction()) {
-                $db->rollBack();
+            try {
+                $stmt = $db->prepare('INSERT INTO job_events (job_id, seq, payload) VALUES (?, ?, ?)');
+                $stmt->execute([$this->jobId, $this->seq, $payload]);
+                $db->prepare('UPDATE async_jobs SET last_seq = ? WHERE id = ?')->execute([$this->seq, $this->jobId]);
+                if ($own) {
+                    $db->commit();
+                }
+                return;
+            } catch (\Throwable $e) {
+                if ($own && $db->inTransaction()) {
+                    $db->rollBack();
+                }
+                // Interblocage : MySQL a annulé NOTRE transaction (rien n'est
+                // écrit) et demande de la rejouer. Sans cela, une réponse déjà
+                // enregistrée finissait en « Génération impossible ». Seulement
+                // quand la transaction est la nôtre : celle d'un appelant a été
+                // annulée en entier, c'est à lui de la rejouer.
+                if ($own && $attempt < self::WRITE_ATTEMPTS && self::isRetryableLock($e)) {
+                    usleep(20000 * $attempt);
+                    continue;
+                }
+                throw $e;
             }
-            throw $e;
         }
+    }
+
+    /** Essais d'écriture d'un évènement quand MySQL signale un interblocage. */
+    private const WRITE_ATTEMPTS = 3;
+
+    /**
+     * MySQL a-t-il annulé la transaction pour un interblocage (1213, SQLSTATE
+     * 40001) ? C'est le seul cas où « try restarting transaction » est la
+     * consigne — une autre erreur se relève telle quelle.
+     */
+    public static function isRetryableLock(\Throwable $e): bool
+    {
+        if (!$e instanceof \PDOException) {
+            return false;
+        }
+        $driverCode = (int)($e->errorInfo[1] ?? 0);
+        return $driverCode === 1213 || (string)$e->getCode() === '40001';
     }
 }

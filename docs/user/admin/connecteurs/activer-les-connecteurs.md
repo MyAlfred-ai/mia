@@ -6,7 +6,7 @@ sidebar:
 ---
 
 **Administration → Capacités → Connecteurs.** Une carte par connecteur : Recherche Internet, Google Drive, Gmail,
-Google Agenda, Google Tasks, Outlook, Calendrier Outlook, Microsoft To Do, Microsoft Teams, Slack, OneDrive. Une carte en tête de
+Google Agenda, Google Tasks, Outlook, Calendrier Outlook, Microsoft To Do, Microsoft Teams, SharePoint, Slack, OneDrive. Une carte en tête de
 page, **Laisser MIA choisir**, règle l'activation des connecteurs par MIA elle-même.
 
 ## Lire une carte
@@ -36,12 +36,30 @@ gagne une ligne du même nom, qu'il allume s'il le souhaite. Ses connecteurs **r
 deviennent alors activables par MIA, pour la réponse en cours, quand la demande en a besoin.
 
 - Seuls les connecteurs **visibles** et reliés par l'utilisateur sont concernés : masquer un
-  connecteur le retire aussi de ce choix.
+  connecteur le retire aussi de ce choix. Les connecteurs personnalisés (MCP) en font partie : MIA
+  sait à quoi ils servent par leur description.
 - Aucune écriture de plus : chaque action préparée passe par sa carte d'approbation.
 - Côté coût, rien ne part au modèle tant qu'aucun connecteur n'est activé, hormis une courte
   définition ; un connecteur activé coûte ensuite comme s'il avait été allumé à la main.
 - **Désactivé** : la ligne disparaît du menu **+** et MIA ne peut plus rien activer d'elle-même,
   même si un navigateur avait gardé l'interrupteur allumé.
+
+## Lire les pages citées par la recherche Internet
+
+La carte **Recherche Internet** porte l'option **Lire les pages citées (icônes, extraits, images)**,
+activée par défaut. Quelques secondes après une réponse qui a cherché sur Internet, MIA lit l'en-tête
+des pages citées pour afficher leur icône et un extrait dans la pastille « N sources » sous la réponse.
+
+- **Cochée**, MIA cherche aussi des **photos libres sur Wikimedia Commons** (la photothèque de
+  Wikipédia) pour la fiche illustrée : seuls les mots de recherche écrits par le modèle (par exemple
+  « Eiffel Tower ») partent chez Wikimedia, et MIA télécharge les photos elle-même.
+- **Décochée** : rien n'est lu, la pastille ne montre que les titres donnés par le modèle et des
+  initiales. Les images de la fiche illustrée disparaissent aussi, la fiche elle-même n'est plus
+  proposée, et aucune recherche ne part chez Wikimedia.
+- Les sources des réponses Gemini et Mistral ne s'affichent que pendant l'écriture de la réponse :
+  leurs conditions interdisent de les conserver, et leurs pages ne sont jamais lues. Elles ne sont
+  gardées nulle part : elles ne font que transiter par le flux de la réponse, effacé environ une
+  heure après elle.
 
 ## Régler les suggestions
 

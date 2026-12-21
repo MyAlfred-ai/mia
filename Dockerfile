@@ -1,9 +1,11 @@
 # Base épinglée par digest : sans ça, Docker Hub déplace le tag 8.5-apache
 # à chaque rebuild upstream → la couche extensions perd son cache → chaque
 # deploy recompile intl/gd/... pendant ~5 min. Bumper le digest à la main
-# pour passer à une base plus récente (PHP 8.5.12, Debian 13 « trixie »).
-# 8.5.12 minimum : CVE-2026-109618/109619 (CERT-EU 2026-018), RCE non authentifiée.
-FROM php:8.5.12-apache@sha256:e25ab14ef2cfec3bab9dd66c6cf871691146f428fbd72241b1a2c38fcacf92f5
+# pour passer à une base plus récente (PHP 8.5.14, Debian 13 « trixie »).
+# 8.5.14 minimum : version de sécurité PHP du 17/12/2026 (3 critiques, dont deux dans
+# mod_php : CVE-2026-151113, CVE-2026-150630 ; injection de commande CVE-2026-128988).
+# Inclut 8.5.13 (CERTFR-2026-AVI-1580) et 8.5.12 (CVE-2026-109618/109619, RCE).
+FROM php:8.5.14-apache@sha256:52245f6a7419677c7564380cd0ea12910198550b8bf041de9726ab13aabac570
 
 # Extensions PHP requises
 RUN apt-get update && apt-get install -y \
@@ -32,6 +34,16 @@ RUN apt-get update && apt-get install -y \
 # scanners (ImageConvert). Couche À PART, après les extensions : l'ajouter
 # à la liste ci-dessus ferait recompiler toutes les extensions.
 RUN apt-get update && apt-get install -y --no-install-recommends imagemagick \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
+# GD avec WebP : beaucoup de sites servent leur image d'aperçu (og:image) en
+# WebP — sans lui, la fiche illustrée d'une réponse web perd ses images
+# (PageMeta), et une image WebP ne se réduit nulle part (ImageBytes). GD est
+# recompilé SEUL, dans une couche à part, pour garder le cache de celle des
+# extensions (la recompiler prend ~5 min à chaque instance).
+RUN apt-get update && apt-get install -y --no-install-recommends libwebp-dev \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
+    && docker-php-ext-install gd \
+    && php -r 'exit(function_exists("imagecreatefromwebp") ? 0 : 1);' \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 # OPcache n'est plus à installer : depuis PHP 8.5 il est compilé dans PHP et
 # actif d'office (`docker-php-ext-install opcache` échoue, faute de module).

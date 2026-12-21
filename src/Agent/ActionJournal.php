@@ -54,7 +54,7 @@ final class ActionJournal
      */
     public static function planFragment(array $history): string
     {
-        $labels = ['a_faire' => 'à faire', 'en_cours' => 'en cours', 'fait' => 'fait', 'abandonne' => 'abandonnée'];
+        $labels = ['a_faire' => 'à faire', 'en_cours' => 'en cours', PlanTools::WAITING => 'en attente de la décision de l\'utilisateur', 'fait' => 'fait', 'abandonne' => 'abandonnée'];
         for ($i = count($history) - 1; $i >= 0; $i--) {
             $row = $history[$i];
             if (($row['role'] ?? '') === 'user') {

@@ -185,8 +185,25 @@ class Message
         if ($agent === []) {
             return;
         }
+        // Un octet illisible (titre d'une page mal encodée…) est remplacé :
+        // sans ce drapeau, json_encode rendait false et l'état entier partait.
         Database::getInstance()->prepare('UPDATE messages SET agent_json = ? WHERE id = ?')
-            ->execute([json_encode($agent, JSON_UNESCAPED_UNICODE), $messageId]);
+            ->execute([json_encode($agent, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), $messageId]);
+    }
+
+    /**
+     * Plan de travail et raison de poursuivre d'une réponse, mis à jour après
+     * coup (une carte de la réponse vient d'être tranchée, PlanTools::afterCards)
+     * SANS toucher au reste de son état « agent » (suggestion, offre, tables) :
+     * JSON_SET fusionne, un état illisible repart de {}. `$suite` null = plus
+     * rien à poursuivre.
+     */
+    public static function setPlan(int $messageId, array $plan, ?string $suite): void
+    {
+        Database::getInstance()->prepare(
+            "UPDATE messages SET agent_json = JSON_SET(IF(JSON_VALID(agent_json), agent_json, '{}'),"
+            . " '$.plan', CAST(? AS JSON), '$.suite', ?) WHERE id = ? AND role = 'assistant'"
+        )->execute([json_encode($plan, JSON_UNESCAPED_UNICODE), $suite, $messageId]);
     }
 
     /**
@@ -200,6 +217,33 @@ class Message
             "UPDATE messages SET agent_json = JSON_SET(IF(JSON_VALID(agent_json), agent_json, '{}'), '$.suggestion', ?)"
             . " WHERE id = ? AND role = 'assistant'"
         )->execute([$suggestion, $messageId]);
+    }
+
+    /**
+     * Sources web de la réponse (`agent_json.web` : citées, trouvées, tâche de
+     * complétion en cours) SANS toucher au reste de l'état « agent » : JSON_SET
+     * fusionne, un état illisible repart de {}.
+     *
+     * @param array<string, mixed> $web
+     */
+    public static function setWeb(int $messageId, array $web): void
+    {
+        Database::getInstance()->prepare(
+            "UPDATE messages SET agent_json = JSON_SET(IF(JSON_VALID(agent_json), agent_json, '{}'),"
+            . " '$.web', CAST(? AS JSON)) WHERE id = ? AND role = 'assistant'"
+        )->execute([json_encode($web, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE), $messageId]);
+    }
+
+    /**
+     * Sources web gardées d'une ligne `messages`, ou null (message d'avant,
+     * réponse sans recherche, fournisseur « en direct seulement »).
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function webOf(array $row): ?array
+    {
+        $web = self::agentOf($row)['web'] ?? null;
+        return is_array($web) && isset($web['sources']) && is_array($web['sources']) && array_is_list($web['sources']) ? $web : null;
     }
 
     /**
@@ -335,6 +379,20 @@ class Message
     }
 
     /**
+     * Délai avant le premier mot de la réponse (ms, migration 117). Mesure de
+     * suivi : un échec d'écriture ne fait jamais échouer le tour.
+     */
+    public static function setFirstTokenMs(int $id, int $ms): void
+    {
+        try {
+            Database::getInstance()->prepare('UPDATE messages SET first_token_ms=? WHERE id=?')
+                ->execute([max(0, $ms), $id]);
+        } catch (\Throwable $e) {
+            error_log('[Mesures] délai avant le premier mot du message ' . $id . ' : ' . $e->getMessage());
+        }
+    }
+
+    /**
      * Remplace le contenu d'un message (édition visuelle d'une page HTML générée).
      * Les contrôles d'accès (propriété, type de message) sont faits par l'appelant.
      */
@@ -359,8 +417,24 @@ class Message
      */
     public static function deleteLastAssistant(int $conversationId): void
     {
-        $db   = Database::getInstance();
-        $stmt = $db->prepare(
+        $ids = self::lastAnswerIds($conversationId);
+        if ($ids === []) {
+            return;
+        }
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        Database::getInstance()->prepare("DELETE FROM messages WHERE id IN ($in)")->execute($ids);
+    }
+
+    /**
+     * Réponses que deleteLastAssistant() supprimerait : les messages assistant
+     * postérieurs au dernier message utilisateur, hors créations (image, page,
+     * présentation…). La régénération clôt d'abord leurs cartes en attente.
+     *
+     * @return list<int>
+     */
+    public static function lastAnswerIds(int $conversationId): array
+    {
+        $stmt = Database::getInstance()->prepare(
             'SELECT * FROM messages
              WHERE conversation_id = ? AND role = "assistant"
                AND id > (
@@ -379,11 +453,7 @@ class Message
                 $ids[] = (int)$row['id'];
             }
         }
-        if ($ids === []) {
-            return;
-        }
-        $in = implode(',', array_fill(0, count($ids), '?'));
-        $db->prepare("DELETE FROM messages WHERE id IN ($in)")->execute($ids);
+        return $ids;
     }
 
     /**

@@ -42,6 +42,7 @@ final class ComposerHints
         'drive'      => 'drive',
         'slack'      => 'slack',
         'teams'      => 'teams',
+        'sharepoint' => 'sharepoint',
     ];
 
     /** Types d'outil du chat → groupe (le site illustré est une page web). */
@@ -186,6 +187,9 @@ final class ComposerHints
         }
         if (isset($groups['teams'])) {
             $phrases['teams'] = [t('Qu’a-t-on décidé cette semaine sur Teams ?')];
+        }
+        if (isset($groups['sharepoint'])) {
+            $phrases['sharepoint'] = [t('Retrouve la dernière procédure qualité sur SharePoint')];
         }
         if (!empty($caps['kb'])) {
             $phrases['bases'] = [t('Que disent nos procédures sur les notes de frais ?')];

@@ -22,7 +22,7 @@ const activeStreams = new Map();
 let visibleConvId = document.getElementById('convId')?.value || null;
 const LOGIN_PATH = '/auth/login';
 
-// Streams "courts" qui ne backgroundent pas (regenerate, imagine, generate-html, generate-video).
+// Streams "courts" qui ne backgroundent pas (imagine, generate-html, generate-video).
 // On les garde séparés d'activeStreams pour ne pas perturber switchConversation.
 const inlineControllers = new Map(); // convId → { controller, done }
 
@@ -160,13 +160,23 @@ function renderStoppedReply(state) {
         state.rawText = (state.rawText || '').trimEnd() + marker;
     }
     el.dataset.raw = state.rawText;
-    const body = el.closest('.msg-body') || el.parentElement;
-    if (body) {
-        state.running = [];
-        renderActionTrace(body, state.actions || [], []);
-        renderProgressNote(body, '');
-    }
+    endLiveTrace(state);
     finalizeAssistantMessage(el);
+}
+
+/**
+ * Plus rien « en cours » sous une réponse qui ne s'écrit plus (arrêtée,
+ * interrompue, perdue) : lignes d'actions en cours et note d'avancement
+ * retirées, plan figé — son icône ne tourne plus.
+ */
+function endLiveTrace(state) {
+    const el = state && state.el;
+    const body = el ? (el.closest('.msg-body') || el.parentElement) : null;
+    if (state) state.running = [];
+    if (!body) return;
+    renderActionTrace(body, state.actions || [], []);
+    renderProgressNote(body, '');
+    if (state.plan) renderPlanCard(body, state.plan, false);
 }
 
 /**
@@ -893,6 +903,48 @@ async function createConversation() {
 }
 
 /**
+ * Options d'un tour posées sur la requête — envoi ET régénération (le serveur
+ * les lit par turnOptionsFromPost) : interrupteurs du menu « + », conversation
+ * vocale, fuseau du navigateur, ce qui part de l'entreprise. Une régénération
+ * rejoue ainsi la demande avec les mêmes sources qu'un envoi.
+ */
+function appendTurnOptions(fd) {
+    fd.append('web_access', document.getElementById('webAccessToggle')?.checked ? '1' : '0');
+    fd.append('drive_access', document.getElementById('driveAccessToggle')?.checked ? '1' : '0');
+    fd.append('gmail_access', document.getElementById('gmailAccessToggle')?.checked ? '1' : '0');
+    fd.append('outlook_access', document.getElementById('outlookAccessToggle')?.checked ? '1' : '0');
+    fd.append('calendar_access', document.getElementById('calendarAccessToggle')?.checked ? '1' : '0');
+    fd.append('mscalendar_access', document.getElementById('mscalendarAccessToggle')?.checked ? '1' : '0');
+    fd.append('tasks_access', document.getElementById('tasksAccessToggle')?.checked ? '1' : '0');
+    fd.append('mstodo_access', document.getElementById('mstodoAccessToggle')?.checked ? '1' : '0');
+    fd.append('teams_access', document.getElementById('teamsAccessToggle')?.checked ? '1' : '0');
+    fd.append('sharepoint_access', document.getElementById('sharepointAccessToggle')?.checked ? '1' : '0');
+    // Message dicté en conversation vocale : la réponse sera lue à voix haute,
+    // le serveur demande au modèle une réponse orale (courte, sans mise en forme).
+    fd.append('voice_mode', voiceModeActive ? '1' : '0');
+    fd.append('slack_access', document.getElementById('slackAccessToggle')?.checked ? '1' : '0');
+    // Connecteurs MCP personnalisés allumés : leurs identifiants (le serveur
+    // revérifie chacun).
+    document.querySelectorAll('input[data-mcp-id]').forEach(i => {
+        if (i.checked && !i.disabled) fd.append('mcp_access[]', i.dataset.mcpId);
+    });
+    // « Laisser MIA choisir » : l'interrupteur du menu « + » — et, en
+    // conversation vocale, d'office dès qu'il est proposé (présent dans la
+    // page = permis par l'administrateur, un compte au moins relié) : à la
+    // voix, personne n'ouvre le menu pour cocher un connecteur. Le serveur
+    // reste juge (réglage, modèle à outils, comptes reliés), et rien ne
+    // s'écrit sans la carte d'approbation.
+    const autoConnectors = document.getElementById('connectorsAutoToggle');
+    fd.append('connectors_auto', (autoConnectors?.checked || (voiceModeActive && !!autoConnectors)) ? '1' : '0');
+    fd.append('tz', clientTimeZone());
+    // Modèle et logo de l'entreprise (cases « Embarquer ») : une version
+    // soignée choisie avant l'écriture part avec ce choix.
+    const companyRefs = window.MiaFiles?.companyRefs?.() || { template: true, logo: true };
+    fd.append('company_template', companyRefs.template ? '1' : '0');
+    fd.append('company_logo', companyRefs.logo ? '1' : '0');
+}
+
+/**
  * Envoi du composer. Rend `true` quand une réponse de chat est en route
  * (job attaché), `'tool'` quand le message est parti vers un outil de
  * génération (rien à lire pour la conversation vocale), `false` sinon
@@ -1006,33 +1058,7 @@ async function submitForm(override = null) {
     const fd = new FormData();
     fd.append('message', text);
     fd.append('llm', llmSelect?.value || 'openai');
-    fd.append('web_access', document.getElementById('webAccessToggle')?.checked ? '1' : '0');
-    fd.append('drive_access', document.getElementById('driveAccessToggle')?.checked ? '1' : '0');
-    fd.append('gmail_access', document.getElementById('gmailAccessToggle')?.checked ? '1' : '0');
-    fd.append('outlook_access', document.getElementById('outlookAccessToggle')?.checked ? '1' : '0');
-    fd.append('calendar_access', document.getElementById('calendarAccessToggle')?.checked ? '1' : '0');
-    fd.append('mscalendar_access', document.getElementById('mscalendarAccessToggle')?.checked ? '1' : '0');
-    fd.append('tasks_access', document.getElementById('tasksAccessToggle')?.checked ? '1' : '0');
-    fd.append('mstodo_access', document.getElementById('mstodoAccessToggle')?.checked ? '1' : '0');
-    fd.append('teams_access', document.getElementById('teamsAccessToggle')?.checked ? '1' : '0');
-    // Message dicté en conversation vocale : la réponse sera lue à voix haute,
-    // le serveur demande au modèle une réponse orale (courte, sans mise en forme).
-    fd.append('voice_mode', voiceModeActive ? '1' : '0');
-    fd.append('slack_access', document.getElementById('slackAccessToggle')?.checked ? '1' : '0');
-    // « Laisser MIA choisir » : l'interrupteur du menu « + » — et, en
-    // conversation vocale, d'office dès qu'il est proposé (présent dans la
-    // page = permis par l'administrateur, un compte au moins relié) : à la
-    // voix, personne n'ouvre le menu pour cocher un connecteur. Le serveur
-    // reste juge (réglage, modèle à outils, comptes reliés), et rien ne
-    // s'écrit sans la carte d'approbation.
-    const autoConnectors = document.getElementById('connectorsAutoToggle');
-    fd.append('connectors_auto', (autoConnectors?.checked || (voiceModeActive && !!autoConnectors)) ? '1' : '0');
-    fd.append('tz', clientTimeZone());
-    // Modèle et logo de l'entreprise (cases « Embarquer ») : une version
-    // soignée choisie avant l'écriture part avec ce choix.
-    const companyRefs = window.MiaFiles?.companyRefs?.() || { template: true, logo: true };
-    fd.append('company_template', companyRefs.template ? '1' : '0');
-    fd.append('company_logo', companyRefs.logo ? '1' : '0');
+    appendTurnOptions(fd);
     snapshotFiles.forEach(f => fd.append('file_tokens[]', f.token));
 
     // La requête n'attend PLUS la réponse du modèle : elle enfile un job et
@@ -1120,199 +1146,14 @@ function turnErrorTitle(state) {
 }
 
 // =========================================================
-// WATCHDOG DE STREAMING — vérifie régulièrement que l'API répond
-// =========================================================
-// Pendant la génération, un check périodique surveille le silence du serveur :
-//  - avant le 1er token : le texte de phase est mis à jour pour expliquer
-//    l'attente, puis une nouvelle tentative est lancée automatiquement ;
-//  - en dernier recours : bloc d'erreur clair (plus jamais de
-//    "Analyse de votre demande…" affiché indéfiniment) ;
-//  - en cours de réponse : un silence anormalement long coupe proprement le
-//    flux en conservant le texte déjà reçu.
-const STREAM_WATCHDOG_TICK_MS  = 5000;   // fréquence du check
-const STREAM_SLOW_NOTICE_MS    = 15000;  // avant 1er token : informer que c'est long
-const STREAM_NO_TOKEN_ABORT_MS = 90000;  // avant 1er token : abandonner / retenter
-const STREAM_STALL_ABORT_MS    = 150000; // en cours de réponse : silence anormal
-const STREAM_MAX_AUTO_RETRIES  = 1;      // nouvelles tentatives automatiques
-
-/**
- * Valide une réponse HTTP censée ouvrir un flux SSE. Renvoie true si le flux
- * peut être lu ; sinon affiche l'erreur appropriée (quota, erreur serveur,
- * corps non-SSE type 400) dans la bulle assistant et renvoie false.
- * Sans cette garde, un statut d'erreur laissait le placeholder affiché à vie.
- */
-async function guardStreamResponse(response, assistantEl) {
-    const ctype = response.headers.get('Content-Type') || '';
-    if (response.ok && ctype.includes('text/event-stream')) return true;
-
-    const data = ctype.includes('application/json')
-        ? await response.json().catch(() => ({}))
-        : {};
-
-    if (response.status === 429 && handleQuotaExceededPayload(data)) {
-        assistantEl?.closest('.message')?.remove();
-        return false;
-    }
-
-    let kind, title, fallback;
-    if (!response.ok) {
-        kind = response.status >= 500 ? 'server' : 'bad_request';
-        title = response.status >= 500 ? t('Erreur du serveur') : t('Demande refusée par le serveur');
-        fallback = t('Le serveur a répondu avec une erreur (HTTP {code}). Réessayez ou reformulez votre demande.', { code: response.status });
-    } else {
-        kind = 'server';
-        title = t('Réponse inattendue du serveur');
-        fallback = t('Le serveur n\'a pas ouvert le flux de réponse attendu. Réessayez dans un instant.');
-    }
-    renderInlineError(assistantEl, { kind, title, message: data.error || fallback });
-    return false;
-}
-
-/** Met à jour (ou recrée) le texte de phase en italique de la bulle en cours. */
-function setStreamPhaseText(contentEl, text) {
-    if (!contentEl) return;
-    let label = contentEl.querySelector('.stream-phase-label');
-    if (!label) {
-        const phaseEl = buildStreamPhaseEl('analyzing');
-        contentEl.insertBefore(phaseEl, contentEl.firstChild);
-        label = phaseEl.querySelector('.stream-phase-label');
-    }
-    label.textContent = text;
-}
-
-/**
- * Démarre le check périodique sur un flux. `state` doit exposer
- * { done, el, controller, lastEventAt, retryAttempt? } ; l'issue est posée
- * dans `state.watchdogAction` ('retry' | 'timeout' | 'stall') avant l'abort.
- */
-function startStreamWatchdog(state, { canAutoRetry, getRawLength, isVisible }) {
-    state.lastEventAt = Date.now();
-    const timer = setInterval(() => {
-        if (state.done) { clearInterval(timer); return; }
-        const idleMs = Date.now() - state.lastEventAt;
-
-        if (getRawLength() === 0) {
-            if (idleMs >= STREAM_NO_TOKEN_ABORT_MS) {
-                clearInterval(timer);
-                state.watchdogAction = canAutoRetry() ? 'retry' : 'timeout';
-                try { state.controller?.abort(); } catch (_) {}
-            } else if (idleMs >= STREAM_SLOW_NOTICE_MS && isVisible() && state.el) {
-                const secs = Math.round(idleMs / 1000);
-                const prefix = (state.retryAttempt || 0) > 0
-                    ? t('Nouvelle tentative — le modèle tarde encore à répondre…')
-                    : t('Le modèle met plus de temps que prévu à répondre…');
-                const note = canAutoRetry()
-                    ? t('Une nouvelle tentative partira automatiquement si besoin.')
-                    : t('En cas de silence prolongé, la demande sera interrompue.');
-                setStreamPhaseText(state.el, t('{phase} ({secs} s) {note}', { phase: prefix, secs: secs, note: note }));
-            }
-        } else if (idleMs >= STREAM_STALL_ABORT_MS) {
-            // Des tokens ont déjà été reçus mais plus rien depuis longtemps :
-            // on coupe proprement en conservant le texte partiel.
-            clearInterval(timer);
-            state.watchdogAction = 'stall';
-            try { state.controller?.abort(); } catch (_) {}
-        }
-    }, STREAM_WATCHDOG_TICK_MS);
-    return timer;
-}
-
-/**
- * Applique l'issue décidée par le watchdog (ou par une fin de flux prématurée)
- * sur la bulle assistant. Le cas 'retry' est géré par l'appelant (relance).
- */
-function applyWatchdogOutcome(state, cidStr) {
-    if (!state.watchdogAction || state.watchdogAction === 'retry') return;
-    const visible = state.el && cidStr === String(visibleConvId);
-
-    if (state.watchdogAction === 'stall') {
-        const marker = t("\n\n*[Réponse interrompue : le serveur a cessé de répondre.]*");
-        if (!(state.rawText || '').endsWith(marker)) {
-            state.rawText = (state.rawText || '').trimEnd() + marker;
-        }
-        if (visible) {
-            state.el.querySelector('.stream-phase')?.remove();
-            state.el.dataset.raw = state.rawText;
-            finalizeAssistantMessage(state.el);
-        } else {
-            showToast(t('Une réponse en arrière-plan a été interrompue : le serveur a cessé de répondre.'), 'warning');
-        }
-        return;
-    }
-
-    // 'timeout' : aucune réponse malgré la (les) tentative(s).
-    if (visible) {
-        renderInlineError(state.el, {
-            kind: 'server',
-            title: t('Le modèle ne répond pas'),
-            message: t('Aucune réponse du modèle malgré une nouvelle tentative automatique. ')
-                + t('Le fournisseur rencontre probablement un incident — cliquez sur « Regénérer » pour réessayer dans quelques instants.'),
-        });
-    } else {
-        showToast(t('Une conversation en arrière-plan n\'a reçu aucune réponse du modèle.'), 'error');
-    }
-}
-
-/**
- * Relance automatiquement la génération après un timeout sans le moindre
- * token. Passe par /regenerate : le message utilisateur est déjà persisté
- * par /send, et le serveur ne supprime que les réponses assistant
- * postérieures au dernier message utilisateur (aucun risque de perdre la
- * réponse d'un tour précédent).
- */
-async function autoRetryGeneration(cidStr, assistantEl, attempt) {
-    const el = assistantEl;
-    if (el && cidStr === String(visibleConvId)) {
-        window.MiaStream.stop(el);
-        el.classList.add('streaming');
-        el.__streamRenderFinalized = false;
-        delete el.dataset.errorPayload;
-        delete el.dataset.errorBlock;
-        el.dataset.raw = '';
-        const md = el.querySelector('.md-render');
-        if (md) md.innerHTML = '';
-        el.querySelector('.stream-phase')?.remove();
-        el.insertBefore(buildStreamPhaseEl('analyzing'), el.firstChild);
-        setStreamPhaseText(el, t('Le modèle n\'a pas répondu — nouvelle tentative automatique…'));
-        showToast(t('Le modèle n\'a pas répondu. Nouvelle tentative automatique…'), 'warning');
-    }
-
-    const controller = new AbortController();
-    let response;
-    try {
-        // Pas de champ `llm` : le serveur réutilise le LLM de la conversation.
-        const retryFd = new FormData();
-        retryFd.append('tz', clientTimeZone());
-        response = await fetchWithSessionGuard(`/chat/${cidStr}/regenerate`, {
-            method: 'POST',
-            headers: { 'X-CSRF-Token': csrfToken },
-            body: retryFd,
-            signal: controller.signal,
-        });
-    } catch (err) {
-        if (err instanceof Error && err.message === 'SESSION_EXPIRED') return;
-        renderInlineError(el, {
-            kind: 'network',
-            title: t('Connexion impossible'),
-            message: t('La nouvelle tentative a échoué : impossible de contacter le serveur. ')
-                + t('Vérifiez votre connexion puis cliquez sur « Regénérer ».'),
-        });
-        return;
-    }
-    if (!(await guardStreamResponse(response, el))) return;
-    runStreamLoop(cidStr, response.body.getReader(), el, controller, attempt);
-}
-
-// =========================================================
 // GESTION DES STREAMS EN ARRIÈRE-PLAN
 // =========================================================
 
 /**
  * Applique UN évènement de génération de chat à l'état d'un flux.
  *
- * Extrait de runStreamLoop pour être partagé avec les générations
- * asynchrones : le transport diffère (lecture d'un flux HTTP ouvert vs
- * EventSource rattachable), le rendu doit rester STRICTEMENT le même.
+ * Partagé par l'envoi et la régénération (job `chat`, EventSource
+ * rattachable) : le rendu reste STRICTEMENT le même.
  */
 function applyChatStreamEvent(state, cidStr, json) {
     // Quota basculé pendant l'attente en file : la génération n'a pas démarré.
@@ -1467,14 +1308,45 @@ function applyChatStreamEvent(state, cidStr, json) {
 
     // Plan de travail affiché (outil plan_de_travail) : carte en tête de la
     // réponse, mise à jour à chaque appel.
-    if (json.plan && Array.isArray(json.plan.etapes)) {
+    if (json.plan && Array.isArray(json.plan.etapes) && !json.done) {
         state.plan = json.plan;
         if (state.el && cidStr === String(visibleConvId)) {
-            renderPlanCard(state.el.closest('.msg-body') || state.el.parentElement, state.plan);
+            renderPlanCard(state.el.closest('.msg-body') || state.el.parentElement, state.plan, true);
         }
     }
 
+    // Après la fin du tour (ChatController::afterTurn) : le titre de la
+    // première réponse, rédigé une fois la réponse affichée, et le coût du
+    // tour relu avec lui — le badge reste celui que le rechargement retrouvera.
+    if (json.turn_update && !json.done) {
+        if (typeof json.conversation_title === 'string' && json.conversation_title.trim() !== '') {
+            applyConversationTitle(cidStr, json.conversation_title.trim());
+        }
+        if (json.credits !== undefined && json.credits !== null) {
+            state.finalCredits = Number(json.credits) || 0;
+            if (state.el && cidStr === String(visibleConvId) && !state.hadError) {
+                applyLlmBadge(state.el.closest('.message'), state.finalLlmBadge, state.finalCredits, state.finalResponseMs);
+            }
+        }
+        if (cidStr === String(visibleConvId)) {
+            if (json.quota_status) applyQuotaStatus(json.quota_status);
+            if (json.conversation_credits_total !== undefined && json.conversation_credits_total !== null) {
+                applyConversationCreditsTotal(json.conversation_credits_total);
+            }
+        }
+        return;
+    }
+
     if (json.done) {
+        // Reprise abandonnée par le serveur (une autre demande l'a suivie) :
+        // rien n'a été écrit — la bulle d'attente disparaît, sans annonce.
+        if (json.suite_dropped) {
+            state.done = true;
+            state.turnEndSent = true;
+            state.el?.closest('.message')?.remove();
+            state.el = null;
+            return;
+        }
         if (jobNeedsNotification(cidStr)) {
             notifyJobDone(t('MIA a terminé sa réponse.'), cidStr);
         }
@@ -1493,7 +1365,9 @@ function applyChatStreamEvent(state, cidStr, json) {
             const body = state.el.closest('.msg-body') || state.el.parentElement;
             renderActionTrace(body, Array.isArray(json.actions) && json.actions.length ? json.actions : (state.actions || []), []);
             renderProgressNote(body, '');
-            if (json.plan && Array.isArray(json.plan.etapes)) renderPlanCard(body, json.plan);
+            // Plan clos (ou le dernier reçu) : la réponse est finie, plus rien ne tourne.
+            const finalPlan = json.plan && Array.isArray(json.plan.etapes) ? json.plan : state.plan;
+            if (finalPlan) renderPlanCard(body, finalPlan, false);
             if (json.suite) body.closest('.message')?.setAttribute('data-suite', String(json.suite));
             if (json.polish_offer) body.closest('.message')?.setAttribute('data-polish-offer', String(json.polish_offer));
             // Attache tardive : le relevé re-servi par le payload final.
@@ -1520,8 +1394,14 @@ function applyChatStreamEvent(state, cidStr, json) {
                 // Réponse en erreur : bloc d'erreur propre, pas de badge LLM.
                 renderInlineError(state.el, state.errorPayload);
             } else {
+                // Sources web du tour (agent_json.web ; Gemini et Mistral : en
+                // direct seulement) : posées AVANT le rendu final, qui en fait
+                // la pastille.
+                if (json.web && typeof json.web === 'object') state.el.dataset.web = JSON.stringify(json.web);
                 finalizeAssistantMessage(state.el);
                 applyLlmBadge(state.el.closest('.message'), state.finalLlmBadge, state.finalCredits, state.finalResponseMs);
+                // Icônes et extraits lus en tâche de fond : relus quelques fois.
+                if (json.web && json.web.pending && json.msg_id) window.MiaWebSources?.poll(json.msg_id, state.el);
             }
             sendBtn.disabled = msgInput.value.trim() === '' && pendingFiles.length === 0;
         }
@@ -1636,6 +1516,9 @@ function finishChatJobStream(state, cidStr, status) {
     if (!state.done) {
         notifyChatTurnEnded(cidStr, { status: state.aborted ? 'cancelled' : String(status || 'lost'), jobId: state.jobId || null, msgId: null, hadError: !!state.hadError, errorTitle: turnErrorTitle(state) });
     }
+    // Tour clos sans `done` : plus rien ne tourne sous la réponse, quelle
+    // que soit l'issue (erreur comprise).
+    if (!state.done && visible && state.el) endLiveTrace(state);
     // Flux clos sans `done` ni erreur : réponse tronquée côté serveur, ou
     // suivi perdu. On ne laisse JAMAIS le placeholder tourner indéfiniment.
     if (!state.done && !state.hadError && visible && state.el) {
@@ -1663,132 +1546,6 @@ function finishChatJobStream(state, cidStr, status) {
         refreshSendStopUi();
         // Réponse interrompue ou perdue : ses choix ne seront jamais complétés.
         syncChoicePrompts();
-    }
-}
-
-/**
- * Lance la boucle de lecture SSE pour une conversation.
- * S'exécute indépendamment — l'utilisateur peut naviguer pendant ce temps.
- */
-async function runStreamLoop(cid, reader, initialAssistantEl, controller = null, retryAttempt = 0) {
-    const cidStr = String(cid);
-    const state = { rawText: '', done: false, finalQuotaStatus: null, finalConversationCredits: null, el: initialAssistantEl, currentPhase: 'analyzing', controller, aborted: false, retryAttempt, watchdogAction: null };
-    activeStreams.set(cidStr, state);
-    updateStreamingIndicator(cidStr, true);
-    if (cidStr === String(visibleConvId)) refreshSendStopUi();
-
-    // Check régulier : si le serveur reste silencieux, informe l'utilisateur,
-    // retente automatiquement, ou coupe avec une erreur claire.
-    state.watchdogTimer = startStreamWatchdog(state, {
-        canAutoRetry: () => retryAttempt < STREAM_MAX_AUTO_RETRIES,
-        getRawLength: () => state.rawText.length,
-        isVisible: () => cidStr === String(visibleConvId),
-    });
-
-    const decoder = new TextDecoder();
-    let buffer = '';
-    try {
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            state.lastEventAt = Date.now();
-
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split('\n');
-            buffer = lines.pop();
-
-            for (const line of lines) {
-                if (!line.startsWith('data: ')) {
-                    // Ligne non-SSE : si ça ressemble à un redirect login → session expirée mid-flux.
-                    if (looksLikeAuthFailure(line)) {
-                        try { reader.cancel(); } catch (_) {}
-                        showSessionExpiredModal();
-                        return;
-                    }
-                    continue;
-                }
-                let json;
-                try {
-                    json = JSON.parse(line.slice(6));
-                } catch (_parseErr) {
-                    // Parse raté : c'est soit du HTML redirect (session expirée),
-                    // soit un événement malformé qu'on ignore.
-                    if (looksLikeAuthFailure(line)) {
-                        try { reader.cancel(); } catch (_) {}
-                        showSessionExpiredModal();
-                        return;
-                    }
-                    continue;
-                }
-
-                if (json.error === 'session_expired' || json.authenticated === false) {
-                    try { reader.cancel(); } catch (_) {}
-                    showSessionExpiredModal(json.login_url || LOGIN_PATH);
-                    return;
-                }
-
-                applyChatStreamEvent(state, cidStr, json);
-            }
-        }
-
-        // Flux terminé par le serveur SANS événement final `done` ni erreur :
-        // réponse tronquée (crash PHP, coupure proxy…). On ne laisse JAMAIS
-        // le placeholder affiché indéfiniment : partiel conservé, sinon
-        // nouvelle tentative automatique, sinon erreur claire.
-        if (!state.done && !state.hadError && !state.aborted) {
-            if (!state.watchdogAction) {
-                if (state.rawText.trim() !== '') {
-                    state.watchdogAction = 'stall';
-                } else {
-                    state.watchdogAction = retryAttempt < STREAM_MAX_AUTO_RETRIES ? 'retry' : 'timeout';
-                }
-            }
-            applyWatchdogOutcome(state, cidStr);
-        }
-    } catch (err) {
-        state.done = true;
-        // Issue décidée par le watchdog (silence serveur) : rendu dédié,
-        // le cas 'retry' est relancé dans le finally.
-        if (state.watchdogAction) {
-            applyWatchdogOutcome(state, cidStr);
-        // Abort déclenché par l'utilisateur (bouton Stop) : on conserve le texte
-        // déjà streamé et on lui ajoute un marqueur visuel cohérent avec la
-        // sauvegarde serveur.
-        } else if (state.aborted || (err && (err.name === 'AbortError' || err.message === 'BodyStreamBuffer was aborted'))) {
-            if (state.el && cidStr === String(visibleConvId)) {
-                state.el.querySelector('.stream-phase')?.remove();
-                const marker = "\n\n" + t("*[Réponse interrompue par l'utilisateur]*");
-                if (!state.rawText.endsWith(marker)) {
-                    state.rawText = (state.rawText || '').trimEnd() + marker;
-                }
-                state.el.dataset.raw = state.rawText;
-                finalizeAssistantMessage(state.el);
-            }
-        } else if (state.el && cidStr === String(visibleConvId)) {
-            renderInlineError(state.el, {
-                kind: 'network',
-                title: t('Connexion interrompue'),
-                message: t('La connexion au serveur a été perdue pendant la génération. Réessayez.'),
-            });
-            sendBtn.disabled = msgInput.value.trim() === '' && pendingFiles.length === 0;
-        } else {
-            showToast(t('La génération d\'une conversation en arrière-plan a échoué.'), 'error');
-        }
-    } finally {
-        state.done = true;
-        if (state.watchdogTimer) clearInterval(state.watchdogTimer);
-        updateStreamingIndicator(cidStr, false);
-        activeStreams.delete(cidStr);
-        if (cidStr === String(visibleConvId)) {
-            sendBtn.disabled = msgInput.value.trim() === '' && pendingFiles.length === 0;
-            refreshSendStopUi();
-            syncChoicePrompts();
-        }
-        // Relance automatique (aucun token reçu) : après le nettoyage, pour
-        // que le nouveau flux se réenregistre proprement dans activeStreams.
-        if (state.watchdogAction === 'retry') {
-            autoRetryGeneration(cidStr, state.el, retryAttempt + 1);
-        }
     }
 }
 
@@ -1860,6 +1617,7 @@ const SCHEDULE_SOURCE_TOGGLES = {
     web: 'webAccessToggle', drive: 'driveAccessToggle', gmail: 'gmailAccessToggle',
     calendar: 'calendarAccessToggle', tasks: 'tasksAccessToggle', outlook: 'outlookAccessToggle',
     mscalendar: 'mscalendarAccessToggle', mstodo: 'mstodoAccessToggle', teams: 'teamsAccessToggle',
+    sharepoint: 'sharepointAccessToggle',
     slack: 'slackAccessToggle',
 };
 
@@ -2095,7 +1853,7 @@ async function syncConversationTail() {
         for (const msg of (data.messages || [])) {
             if (known.has(String(msg.id))) continue;
             const files = (msg.files || []).map((f) => ({ name: f.name, type: f.type, previewUrl: null }));
-            appendMessage(msg.role, msg.content, files, false, { messageId: msg.id, llmBadge: msg.llm_badge || null, creditsUsed: Number(msg.credits_used ?? 0), responseMs: Number(msg.response_ms ?? 0), actions: msg.actions || null, plan: msg.plan || null, suite: msg.suite || null, offer: msg.offer || null, suggestion: typeof msg.suggestion === 'string' ? msg.suggestion : null, runHtml: msg.run_html || '', tablesHtml: msg.tables_html || '' });
+            appendMessage(msg.role, msg.content, files, false, { messageId: msg.id, llmBadge: msg.llm_badge || null, creditsUsed: Number(msg.credits_used ?? 0), responseMs: Number(msg.response_ms ?? 0), actions: msg.actions || null, plan: msg.plan || null, suite: msg.suite || null, offer: msg.offer || null, suggestion: typeof msg.suggestion === 'string' ? msg.suggestion : null, runHtml: msg.run_html || '', tablesHtml: msg.tables_html || '', web: msg.web || null });
             added++;
         }
         const shown = new Set(Array.from(wrap.querySelectorAll('.drive-confirm-card[data-action-id]')).map((el) => String(el.dataset.actionId)));
@@ -2136,7 +1894,6 @@ async function switchConversation(targetId) {
     visibleConvId = targetStr;
     closeHtmlViewer();
     closeVideoViewer();
-    closeSourcesViewer();
     closeDeckViewer();
     closeTablesViewer();
     // Une conversation vocale est attachée au fil qu'elle écoute : en changer
@@ -2255,7 +2012,7 @@ async function switchConversation(targetId) {
                 type: f.type,
                 previewUrl: null, // Pas de base64 dans la réponse JSON (performance)
             }));
-            appendMessage(msg.role, msg.content, files, false, { messageId: msg.id, llmBadge: msg.llm_badge || null, creditsUsed: Number(msg.credits_used ?? 0), responseMs: Number(msg.response_ms ?? 0), actions: msg.actions || null, plan: msg.plan || null, suite: msg.suite || null, offer: msg.offer || null, suggestion: typeof msg.suggestion === 'string' ? msg.suggestion : null, runHtml: msg.run_html || '', tablesHtml: msg.tables_html || '' });
+            appendMessage(msg.role, msg.content, files, false, { messageId: msg.id, llmBadge: msg.llm_badge || null, creditsUsed: Number(msg.credits_used ?? 0), responseMs: Number(msg.response_ms ?? 0), actions: msg.actions || null, plan: msg.plan || null, suite: msg.suite || null, offer: msg.offer || null, suggestion: typeof msg.suggestion === 'string' ? msg.suggestion : null, runHtml: msg.run_html || '', tablesHtml: msg.tables_html || '', web: msg.web || null });
         }
         // Cartes d'approbation encore en attente dans cette conversation.
         renderPendingDriveActions(Array.isArray(data.pending_actions) ? data.pending_actions : []);
@@ -2268,7 +2025,7 @@ async function switchConversation(targetId) {
             stream.el = newEl;
             // Actions déjà tracées pendant que la conv était masquée → pile
             // rétablie, avec le plan et la note d'avancement en cours.
-            if (stream.plan) renderPlanCard(newEl.closest('.msg-body'), stream.plan);
+            if (stream.plan) renderPlanCard(newEl.closest('.msg-body'), stream.plan, !stream.done);
             if ((Array.isArray(stream.actions) && stream.actions.length) || (Array.isArray(stream.running) && stream.running.length)) {
                 renderActionTrace(newEl.closest('.msg-body'), stream.actions || [], stream.running || []);
             }
@@ -2994,6 +2751,12 @@ function renderDriveConfirmCard(target, data) {
     if (data.mail && typeof data.mail === 'object') {
         return renderMailDraftCard(target, data);
     }
+    // Un message Slack a la sienne : le texte entier tel que Slack l'affichera,
+    // modifiable et améliorable, publié d'un clic (bloc `slack`, cf.
+    // SlackDraftReview côté serveur).
+    if (data.slack && typeof data.slack === 'object') {
+        return renderSlackDraftCard(target, data);
+    }
     const card = document.createElement('div');
     card.className = 'drive-confirm-card';
     card.dataset.actionId = String(data.id);
@@ -3268,7 +3031,12 @@ function markDriveCardSuperseded(id) {
     const card = document.querySelector(`.drive-confirm-card[data-action-id="${Number(id)}"]`);
     if (!card || card.classList.contains('is-done')) return;
     card.classList.add('is-superseded');
-    card.querySelector('.drive-confirm-actions')?.remove();
+    // Un email remplacé par sa nouvelle version : plus rien à y retoucher.
+    if (card.classList.contains('mail-draft-card')) {
+        lockMailDraftEditor(card);
+        card.querySelector('.mail-draft-panel')?.remove();
+    }
+    card.querySelectorAll('.drive-confirm-actions').forEach(el => el.remove());
     card.querySelector('.voice-cmd-hint')?.remove();
     const statusEl = card.querySelector('.drive-confirm-status');
     if (statusEl) {
@@ -3315,28 +3083,39 @@ function voiceHintHtml(text) {
  * la dit à voix haute.
  */
 async function resolveDriveAction(card, decision) {
+    const isSlack = card.classList.contains('slack-draft-card');
+    // Carte Slack : le texte modifié est enregistré AVANT de publier — par le
+    // clic comme par la voix. Refusé (vide, réseau) : rien ne part.
+    if (isSlack && decision !== 'cancel' && !(await flushSlackDraftEdits(card))) return 'refused';
     card.querySelectorAll('.drive-confirm-btn').forEach(b => { b.disabled = true; });
     // Carte mail : plus aucune modification pendant l'exécution — ce qui part
     // est la version enregistrée (flushMailDraftEdits est passé avant).
     if (card.classList.contains('mail-draft-card')) lockMailDraftEditor(card);
+    if (isSlack) lockSlackDraftEditor(card);
     const statusEl = card.querySelector('.drive-confirm-status');
     statusEl.hidden = false;
-    statusEl.textContent = decision === 'approve' ? t('Exécution en cours…')
+    statusEl.textContent = decision === 'approve' ? (isSlack ? t('Publication en cours…') : t('Exécution en cours…'))
         : (decision === 'send' ? t('Envoi en cours…') : 'Annulation…');
 
     const fd = new FormData();
     fd.append('action_id', card.dataset.actionId || '');
     fd.append('decision', decision);
+    // Sources du menu « + » : si l'accord fait reprendre la réponse (carte
+    // d'un connecteur MCP), la reprise part avec les mêmes que le message.
+    appendTurnOptions(fd);
+    // Conversation de la carte, fixée AVANT l'appel : le service peut mettre
+    // plusieurs secondes à répondre, et la personne changer de conversation.
+    const cid = String(convId() || '');
     let data;
     try {
-        const res = await fetchWithSessionGuard(`/chat/${convId()}/drive-action`, {
+        const res = await fetchWithSessionGuard(`/chat/${cid}/drive-action`, {
             method: 'POST', headers: { 'X-CSRF-Token': csrfToken }, body: fd,
         });
         data = await res.json();
     } catch (e) {
         data = { error: t('Réseau indisponible — réessayez.') , retryable: true };
     }
-    const issue = applyDriveDecision(card, decision, data);
+    const issue = applyDriveDecision(card, decision, data, cid);
     syncDriveBatchBar();
     syncContinueButton();
     return issue;
@@ -3348,9 +3127,25 @@ async function resolveDriveAction(card, decision) {
  * serveur (✅, 🚫, ⚠️) : sans lui, ce message n'apparaissait qu'au
  * rechargement, où la carte, elle, a disparu.
  */
-function applyDriveDecision(card, decision, data) {
+/**
+ * Plan d'une réponse mis à jour par le serveur après la décision sur sa
+ * dernière carte (étapes « en attente » closes) : la carte du plan se
+ * redessine, la raison de poursuivre suit (bouton « Continuer »).
+ */
+function applyPlanUpdate(upd) {
+    if (!upd || !upd.message_id || !upd.plan || !Array.isArray(upd.plan.etapes)) return;
+    const msg = document.querySelector(`#chatMessages .message[data-message-id="${Number(upd.message_id)}"]`);
+    const body = msg?.querySelector('.msg-body');
+    if (!msg || !body) return;
+    renderPlanCard(body, upd.plan, false);
+    if (upd.suite === 'plan' || upd.suite === 'budget') msg.setAttribute('data-suite', upd.suite);
+    else msg.removeAttribute('data-suite');
+}
+
+function applyDriveDecision(card, decision, data, cid) {
     // Une carte tranchée peut relancer un workflow : son volet se relit.
     try { window.dispatchEvent(new CustomEvent('mia:card-decided', { detail: { id: card.dataset.actionId || '' } })); } catch (_e) { /* best-effort */ }
+    if (data && data.plan_update) applyPlanUpdate(data.plan_update);
     const statusEl = card.querySelector('.drive-confirm-status');
     if (statusEl) statusEl.hidden = false;
     const actionsEl = card.querySelector('.drive-confirm-actions');
@@ -3404,6 +3199,9 @@ function applyDriveDecision(card, decision, data) {
             statusEl.appendChild(runBtn);
         }
         showDriveOutcome(data);
+        // Carte d'un connecteur MCP : MIA reprend la réponse avec le résultat
+        // entier du service (le message ✅ ne le montre que replié).
+        if (data.suite_job) startActionSuite(data.suite_job, cid);
         // Lancement d'un suivi asynchrone (génération Gamma, dépôt au cerveau
         // MyBrain) : on s'attache au job pour afficher le résultat en direct —
         // sans ça, le lien final n'apparaîtrait qu'au rechargement de la page.
@@ -3420,6 +3218,9 @@ function applyDriveDecision(card, decision, data) {
         card.querySelector('.mail-draft-panel')?.remove();
         statusEl.textContent = t('🚫 Action annulée — rien n\'a été modifié.');
         showDriveOutcome(data);
+        // Dernière carte MCP de la réponse refusée : les autres, approuvées,
+        // font reprendre la réponse.
+        if (data.suite_job) startActionSuite(data.suite_job, cid);
         return 'cancelled';
     } else {
         const msg = String((data && data.error) || t('Erreur inattendue.'));
@@ -3432,6 +3233,10 @@ function applyDriveDecision(card, decision, data) {
                 paintMailDraftCard(card, 'preview', { error: msg });
                 return 'retry';
             }
+            if (card.classList.contains('slack-draft-card')) {
+                paintSlackDraftCard(card, 'preview', { error: msg });
+                return 'retry';
+            }
             card.querySelectorAll('.drive-confirm-btn').forEach(b => { b.disabled = false; });
             statusEl.textContent = '⚠ ' + msg;
             return 'retry';
@@ -3441,6 +3246,7 @@ function applyDriveDecision(card, decision, data) {
         card.querySelector('.voice-cmd-hint')?.remove();
         statusEl.textContent = '⚠ ' + msg;
         showDriveOutcome(data);
+        if (data && data.suite_job) startActionSuite(data.suite_job, cid);
         return 'failed';
     }
 }
@@ -3460,7 +3266,7 @@ function upsertAutoRecord(streamEl, rec) {
         const md = content?.querySelector('.md-render');
         if (content && md) {
             content.dataset.raw = rec.content;
-            md.innerHTML = renderMarkdown(rec.content);
+            md.innerHTML = renderAssistantMarkdown(rec.content, webOfContent(content));
             hydrateGeneratedFiles(md);
         }
         return;
@@ -3471,6 +3277,34 @@ function upsertAutoRecord(streamEl, rec) {
     if (row && anchor && anchor !== row && anchor.parentNode === row.parentNode) {
         anchor.parentNode.insertBefore(row, anchor);
     }
+}
+
+/**
+ * Reprise de la réponse après l'accord d'une carte MCP (McpSuite côté
+ * serveur) : une nouvelle réponse s'écrit sous le message ✅, comme un tour
+ * ordinaire (trace en direct, Stop, reprise au rechargement).
+ * - Une réponse s'écrit encore dans cette conversation (le tour qui a posé la
+ *   carte) : la reprise attend derrière elle dans la file — l'écran s'y
+ *   rattache une fois cette réponse close.
+ * - Conversation quittée entre-temps : suivie sans bulle, comme au chargement.
+ */
+function startActionSuite(jobId, cid, tries = 0) {
+    const cidStr = String(cid || convId() || '');
+    if (!jobId || !cidStr) return;
+    const running = activeStreams.get(cidStr);
+    if (running && String(running.jobId || '') === String(jobId)) return;
+    if (running && tries < 900) {
+        setTimeout(() => startActionSuite(jobId, cidStr, tries + 1), running.done ? 250 : 1000);
+        return;
+    }
+    if (cidStr !== String(visibleConvId)) {
+        attachChatJob(String(jobId), cidStr, null);
+        return;
+    }
+    const el = appendMessage('assistant', '', [], true);
+    updateStreamPhase(el, 'analyzing');
+    attachChatJob(String(jobId), cidStr, el);
+    scrollBottom();
 }
 
 /** Message d'issue d'une décision, ajouté au fil (une fois). */
@@ -3538,6 +3372,14 @@ async function resolveDriveBatch(decision, bar) {
     const cards = pendingBatchCards();
     if (cards.length < 2) { syncDriveBatchBar(); return; }
     if (decision === 'approve' && !window.confirm(t('Approuver les {n} actions en attente ?', { n: cards.length }))) return;
+    // Messages Slack retouchés : enregistrés d'abord, puis figés — ce qui part
+    // est ce que la carte affiche.
+    if (decision === 'approve') {
+        for (const card of cards) {
+            if (card.classList.contains('slack-draft-card') && !(await flushSlackDraftEdits(card))) return;
+        }
+    }
+    cards.forEach(card => { if (card.classList.contains('slack-draft-card')) lockSlackDraftEditor(card); });
     bar.querySelectorAll('button').forEach(b => { b.disabled = true; });
     const status = bar.querySelector('.drive-batch-status');
     status.hidden = false;
@@ -3547,9 +3389,11 @@ async function resolveDriveBatch(decision, bar) {
     const fd = new FormData();
     fd.append('decision', decision);
     cards.forEach(card => fd.append('action_ids[]', card.dataset.actionId));
+    appendTurnOptions(fd);
+    const cid = String(convId() || '');
     let data;
     try {
-        const res = await fetchWithSessionGuard(`/chat/${convId()}/drive-actions`, {
+        const res = await fetchWithSessionGuard(`/chat/${cid}/drive-actions`, {
             method: 'POST', headers: { 'X-CSRF-Token': csrfToken }, body: fd,
         });
         data = await res.json();
@@ -3557,7 +3401,10 @@ async function resolveDriveBatch(decision, bar) {
         data = null;
     }
     if (!data || !Array.isArray(data.results)) {
-        cards.forEach(card => card.querySelectorAll('.drive-confirm-btn').forEach(b => { b.disabled = false; }));
+        cards.forEach(card => {
+            if (card.classList.contains('slack-draft-card')) paintSlackDraftCard(card, 'preview');
+            else card.querySelectorAll('.drive-confirm-btn').forEach(b => { b.disabled = false; });
+        });
         bar.querySelectorAll('button').forEach(b => { b.disabled = false; });
         status.textContent = '⚠ ' + String((data && data.error) || t('Réseau indisponible — réessayez.'));
         return;
@@ -3574,8 +3421,10 @@ async function resolveDriveBatch(decision, bar) {
             if (st) { st.hidden = false; st.textContent = '⚠ ' + String(payload.error || ''); }
             return;
         }
-        applyDriveDecision(card, decision, payload);
+        applyDriveDecision(card, decision, payload, cid);
     });
+    // Cartes MCP approuvées dans le lot : UNE reprise de la réponse pour toutes.
+    if (data.suite_job) startActionSuite(data.suite_job, cid);
     syncDriveBatchBar();
     syncContinueButton();
 }
@@ -3860,7 +3709,9 @@ function setMailDraftStatus(card, msg) {
 // Corps édité → Markdown. Le serveur ne stocke qu'une forme de corps (le
 // Markdown restreint que MailHtml convertit) : on y ramène le HTML de
 // l'éditeur — paragraphes, retours à la ligne, gras, italique, liens, listes,
-// titres. Tout le reste (soulignement, styles collés) devient du texte.
+// titres, TABLEAUX. Tout le reste (soulignement, styles collés) devient du texte.
+// Un bloc oublié ici est perdu à la première retouche : un tableau partait
+// cellules collées dans un paragraphe (email envoyé, 2026-12-17).
 // ---------------------------------------------------------------------------
 const MAIL_MD_BLOCKS = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'ul', 'ol', 'li', 'pre', 'table']);
 
@@ -3896,6 +3747,43 @@ function mailMdInline(node) {
     return out;
 }
 
+/**
+ * Tableau de l'éditeur → tableau Markdown, lu par MailHtml à l'identique :
+ * première rangée = en-tête, ligne de tirets avec l'alignement de chaque
+ * colonne (lu dans le style que MailHtml a posé), une rangée par ligne. Une
+ * cellule tient sur une ligne (un retour à la ligne y devient un blanc) et
+ * sa barre verticale est échappée ; une rangée trop courte est complétée.
+ */
+function mailTableToMarkdown(table) {
+    const rows = [];
+    Array.from(table.children).forEach(part => {
+        const tag = part.tagName.toLowerCase();
+        if (tag === 'tr') rows.push(part);
+        else if (tag === 'thead' || tag === 'tbody' || tag === 'tfoot') {
+            Array.from(part.children).forEach(tr => { if (tr.tagName.toLowerCase() === 'tr') rows.push(tr); });
+        }
+    });
+    const grid = rows
+        .map(tr => Array.from(tr.children).filter(c => /^t[dh]$/i.test(c.tagName)))
+        .filter(cells => cells.length);
+    if (!grid.length) return '';
+    const width = Math.max(...grid.map(cells => cells.length));
+    const text = cell => mailMdInline(cell).replace(/\s*\n\s*/g, ' ').trim().replace(/\|/g, '\\|');
+    const align = cell => {
+        const m = /text-align\s*:\s*(left|right|center)/i.exec(String(cell?.getAttribute('style') || ''))
+            || /^(left|right|center)$/i.exec(String(cell?.getAttribute('align') || ''));
+        const a = m ? m[1].toLowerCase() : 'left';
+        return a === 'right' ? '---:' : (a === 'center' ? ':---:' : '---');
+    };
+    const line = cells => '| ' + cells.join(' | ') + ' |';
+    const pad = cells => cells.concat(Array(width - cells.length).fill(''));
+    const head = grid[0];
+    const out = [line(pad(head.map(text)))];
+    out.push(line(Array.from({ length: width }, (_, k) => align(head[k] || grid.find(r => r[k])?.[k]))));
+    grid.slice(1).forEach(cells => out.push(line(pad(cells.map(text)))));
+    return out.join('\n');
+}
+
 function mailHtmlToMarkdown(root) {
     const blocks = [];
     let buf = '';
@@ -3918,6 +3806,12 @@ function mailHtmlToMarkdown(root) {
                         .filter(Boolean)
                         .map(txt => (tag === 'ul' ? '- ' : (i++) + '. ') + txt);
                     if (items.length) blocks.push(items.join('\n'));
+                    return;
+                }
+                if (tag === 'table') {
+                    flush();
+                    const md = mailTableToMarkdown(n);
+                    if (md) blocks.push(md);
                     return;
                 }
                 if (tag === 'div' && Array.from(n.children).some(c => MAIL_MD_BLOCKS.has(c.tagName.toLowerCase()))) {
@@ -4239,6 +4133,457 @@ async function reviseMailDraft(card, mode, fields, extra) {
 }
 
 // =========================================================
+// CARTE DE RELECTURE D'UN MESSAGE SLACK (avant publication)
+// =========================================================
+// Variante de la carte d'approbation quand le payload porte un bloc `slack`
+// (SlackDraftReview::block, côté serveur) : le message tel que Slack
+// l'affichera — où il part (canal, personne, fil), le texte mis en forme par
+// SlackMrkdwn::toHtml, les fichiers joints — et quatre issues : PUBLIER (ou
+// ENVOYER pour un message direct) d'un clic, le faire AMÉLIORER par MIA
+// (mêmes préréglages que l'email), revenir à la VERSION PRÉCÉDENTE,
+// l'ABANDONNER.
+//
+// Même principe que la carte d'un email : L'APERÇU EST L'ÉDITEUR. Le texte
+// rendu est `contenteditable` ; modifié, il est ramené en Markdown
+// (`slackHtmlToMarkdown`) et enregistré (POST /chat/{id}/slack-draft/revise)
+// AVANT toute issue — resolveDriveAction l'appelle d'elle-même (clic, voix,
+// lot) : jamais une publication de l'ancienne version. La destination, elle,
+// ne se modifie pas ici (résolue par le serveur, imposée dans un workflow).
+//
+// Les gestionnaires de saisie de la carte email (input, collage, Entrée =
+// paragraphe) sont partagés : ils ne regardent que `.mail-draft-editable`.
+// Le HTML du corps vient du serveur (tout échappé, liens http(s)/mailto
+// seulement) : il est injecté tel quel.
+const SLACK_DRAFT_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+
+function renderSlackDraftCard(target, data) {
+    const card = document.createElement('div');
+    card.className = 'drive-confirm-card slack-draft-card';
+    card.dataset.actionId = String(data.id);
+    card.__preview = data;
+    card.__history = [];
+    card.__bodyDirty = false;
+    card.addEventListener('click', onSlackDraftCardClick);
+    card.addEventListener('keydown', onSlackDraftCardKeydown);
+    card.addEventListener('input', onMailDraftCardInput);
+    card.addEventListener('paste', onMailDraftCardPaste);
+    card.addEventListener('focusin', onMailDraftCardFocusin);
+    card.addEventListener('focusout', onSlackDraftCardFocusout);
+    paintSlackDraftCard(card, 'preview');
+    target.appendChild(card);
+    return card;
+}
+
+/** Bloc `slack` du dernier état ENREGISTRÉ. */
+function slackDraftState(card) {
+    return (card.__preview && card.__preview.slack) || {};
+}
+
+/** Le texte affiché : HTML rendu par le serveur, ou le texte brut mis en paragraphes (message trop long). */
+function slackDraftBodyHtml(s) {
+    if (s.texte_html) return String(s.texte_html);
+    return String(s.texte || '').split(/\n{2,}/)
+        .map(par => '<p>' + escHtml(par).replace(/\n/g, '<br>') + '</p>').join('');
+}
+
+/** Libellé du bouton qui publie : le geste dit où part le message. */
+function slackDraftPublishLabel(s) {
+    if (s.direct) return t('Envoyer');
+    if (s.fil) return t('Répondre dans le fil');
+    return t('Publier');
+}
+
+/** Rangée d'actions. */
+function slackDraftActionsHtml(card, mode) {
+    const s = slackDraftState(card);
+    return `
+        <div class="drive-confirm-actions mail-draft-actions slack-draft-actions">
+            <button type="button" class="drive-confirm-btn drive-confirm-approve mail-draft-btn-send" data-act="approve">${MAIL_DRAFT_ICONS.plane} ${escHtml(slackDraftPublishLabel(s))}</button>
+            <button type="button" class="drive-confirm-btn mail-draft-btn-ghost${mode === 'improve' ? ' is-active' : ''}" data-act="improve">${MAIL_DRAFT_ICONS.sparkles} ${escHtml(t('Améliorer'))}</button>
+            ${card.__history.length ? `<button type="button" class="drive-confirm-btn mail-draft-btn-ghost" data-act="undo">${MAIL_DRAFT_ICONS.undo} ${escHtml(t('Version précédente'))}</button>` : ''}
+            <button type="button" class="drive-confirm-btn drive-confirm-cancel mail-draft-discard" data-act="cancel">${escHtml(t('Abandonner'))}</button>
+        </div>`;
+}
+
+/**
+ * Repeint toute la carte depuis card.__preview (les modifications non
+ * enregistrées sont PERDUES : les appelants passent d'abord par
+ * flushSlackDraftEdits).
+ * mode : 'preview' (relecture, texte éditable en place) |
+ *        'improve' (panneau de consignes ouvert sous l'aperçu).
+ * opts : {error} message à afficher, {busy} libellé d'attente (lecture seule).
+ */
+function paintSlackDraftCard(card, mode = 'preview', opts = {}) {
+    const p = card.__preview || {};
+    const s = slackDraftState(card);
+    const icon = escAttr(String(p.icone || '/assets/img/slack.svg'));
+    const editable = !opts.busy && s.modifiable !== false && !s.tronque;
+
+    let html = `
+        <div class="mail-draft-head">
+            <img src="${icon}" alt="" width="20" height="20">
+            <div class="mail-draft-head-text">
+                <div class="drive-confirm-title">${escHtml(String(p.action || 'Slack'))}</div>
+                <div class="drive-confirm-sub">${escHtml(t('Relisez le message : rien ne sera publié sans votre accord.'))}</div>
+            </div>
+            ${mailDraftVersionHtml(s)}
+        </div>`;
+
+    // --- Où il part, puis le message ---------------------------------------
+    const ouKey = s.direct ? t('À') : t('Dans');
+    let ou = escHtml(String(s.destination || p.fichier || ''));
+    if (s.direct) ou += ` <span class="slack-draft-tag">${escHtml(t('message direct'))}</span>`;
+    if (s.fil) ou += ` <span class="slack-draft-tag">${escHtml(t('dans le fil'))}</span>`;
+    const fichiers = Array.isArray(s.fichiers) ? s.fichiers.filter(Boolean) : [];
+    html += `
+        <div class="mail-draft-envelope slack-draft-envelope${editable ? ' is-editable' : ''}">
+            <div class="mail-draft-meta">
+                <div class="mail-draft-row"><span class="mail-draft-key">${escHtml(ouKey)}</span>
+                    <span class="mail-draft-val slack-draft-dest">${ou}</span></div>
+                ${fichiers.length ? `<div class="mail-draft-row"><span class="mail-draft-key">${escHtml(t('Fichiers'))}</span>
+                    <span class="mail-draft-val">${fichiers.map(f => '« ' + escHtml(String(f)) + ' »').join(', ')}</span></div>` : ''}
+            </div>
+            <div class="mail-draft-body slack-draft-body${editable ? ' mail-draft-editable' : ''}"${editable
+                ? ` contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true" aria-label="${escAttr(t('Texte du message'))}"`
+                : ''}>${slackDraftBodyHtml(s)}</div>
+            ${s.tronque
+                ? `<div class="mail-draft-hint">${escHtml(t('Seul l\'aperçu est raccourci : le message complet sera publié.'))}</div>`
+                : (editable
+                    ? `<div class="mail-draft-hint mail-draft-edit-hint">${MAIL_DRAFT_ICONS.pencil} ${escHtml(t('Cliquez dans le message pour le modifier directement.'))}</div>`
+                    : (s.modifiable === false && !opts.busy ? `<div class="mail-draft-hint">${escHtml(t('Message trop long pour être modifié ici : demandez à MIA de le raccourcir, ou publiez-le tel quel.'))}</div>` : ''))}
+            ${(p.impacts || []).length ? `<div class="mail-draft-foot">${SLACK_DRAFT_ICON}<span>${(p.impacts || []).map(i => `<span class="mail-draft-impact">${escHtml(String(i))}</span>`).join('')}</span></div>` : ''}
+            ${provenanceHtml(p)}
+        </div>`;
+
+    if (mode === 'improve') {
+        const chips = (s.presets || []).map(pr =>
+            `<button type="button" class="mail-draft-chip" data-act="preset" data-preset="${escAttr(String(pr.key))}">${escHtml(String(pr.label))}</button>`
+        ).join('');
+        html += `
+        <div class="mail-draft-panel">
+            <div class="mail-draft-panel-head">
+                <span class="mail-draft-panel-title">${MAIL_DRAFT_ICONS.sparkles} ${escHtml(t('Que voulez-vous changer ?'))}</span>
+                <button type="button" class="mail-draft-panel-close" data-act="panel-close" aria-label="${escAttr(t('Fermer'))}">${MAIL_DRAFT_ICONS.close}</button>
+            </div>
+            <div class="mail-draft-chips">${chips}</div>
+            <div class="mail-draft-instruction-row">
+                <input class="mail-draft-instruction" maxlength="500" autocomplete="off"
+                    placeholder="${escAttr(t('Ou dites-le avec vos mots : « ajoute la date de livraison »…'))}">
+                <button type="button" class="drive-confirm-btn drive-confirm-approve mail-draft-apply" data-act="apply">${escHtml(t('Appliquer'))}</button>
+            </div>
+        </div>`;
+    }
+
+    // État AVANT les actions (cf. paintMailDraftCard : sous des boutons
+    // empilés, il sortait de l'écran au doigt).
+    html += `<div class="drive-confirm-status"${opts.error || opts.busy ? '' : ' hidden'}>${opts.busy
+        ? `<span class="mail-draft-spinner" aria-hidden="true"></span>${escHtml(String(opts.busy))}`
+        : (opts.error ? '⚠ ' + escHtml(String(opts.error)) : '')}</div>`;
+
+    if (!opts.busy) html += voiceHintHtml(t('À la voix : « approuver » ou « annuler ».'));
+    html += slackDraftActionsHtml(card, mode);
+
+    card.innerHTML = html;
+    card.dataset.mode = mode;
+    card.__bodyDirty = false;
+    card.classList.toggle('is-busy', !!opts.busy);
+    if (opts.busy) card.querySelectorAll('button, input').forEach(el => { el.disabled = true; });
+    card.querySelectorAll('.slack-draft-body a').forEach(a => { a.target = '_blank'; a.rel = 'noopener'; });
+    if (mode === 'improve' && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+        card.querySelector('.mail-draft-instruction')?.focus();
+    }
+}
+
+/** Plus rien d'éditable : publication en cours, faite ou abandonnée. */
+function lockSlackDraftEditor(card) {
+    card.querySelectorAll('.mail-draft-editable').forEach(el => {
+        el.removeAttribute('contenteditable');
+        el.classList.remove('mail-draft-editable');
+    });
+    card.querySelector('.slack-draft-envelope')?.classList.remove('is-editable');
+    card.querySelector('.mail-draft-edit-hint')?.remove();
+}
+
+// ---------------------------------------------------------------------------
+// Texte édité → Markdown, la forme que le serveur convertit en mrkdwn
+// (SlackMrkdwn::toMrkdwn). Plus large que celui de l'email : Slack affiche
+// aussi le barré, le code et les citations, que l'aperçu rend.
+// ---------------------------------------------------------------------------
+const SLACK_MD_BLOCKS = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'ul', 'ol', 'li', 'pre', 'table']);
+
+function slackMdInline(node) {
+    let out = '';
+    node.childNodes.forEach(n => {
+        if (n.nodeType === Node.TEXT_NODE) {
+            out += n.nodeValue.replace(/\u00a0/g, ' ').replace(/\s*\n\s*/g, ' ');
+            return;
+        }
+        if (n.nodeType !== Node.ELEMENT_NODE) return;
+        const tag = n.tagName.toLowerCase();
+        if (tag === 'br') { out += '\n'; return; }
+        if (SLACK_MD_BLOCKS.has(tag)) { out += '\n' + slackMdInline(n).trim() + '\n'; return; }
+        if (tag === 'code') { const c = n.textContent || ''; out += c.trim() === '' ? c : '`' + c.replace(/`/g, '') + '`'; return; }
+        const inner = slackMdInline(n);
+        if (tag === 'strong' || tag === 'b') { out += mailMdWrap(inner, '**'); return; }
+        if (tag === 'em' || tag === 'i') { out += mailMdWrap(inner, '*'); return; }
+        if (tag === 'del' || tag === 's' || tag === 'strike') { out += mailMdWrap(inner, '~~'); return; }
+        if (tag === 'a') {
+            const href = String(n.getAttribute('href') || '').trim();
+            const label = inner.trim();
+            if (!/^(https?:|mailto:)/i.test(href) || label === '') { out += inner; return; }
+            out += label === href ? href : `[${label.replace(/[[\]]/g, '')}](${href})`;
+            return;
+        }
+        out += inner;
+    });
+    return out;
+}
+
+function slackHtmlToMarkdown(root) {
+    const blocks = [];
+    let buf = '';
+    const clean = txt => String(txt).split('\n').map(l => l.replace(/[ \t]+/g, ' ').trim()).join('\n')
+        .replace(/\n{3,}/g, '\n\n').trim();
+    const push = txt => { const c = clean(txt); if (c !== '') blocks.push(c); };
+    const flush = () => { push(buf); buf = ''; };
+    const walk = parent => {
+        parent.childNodes.forEach(n => {
+            if (n.nodeType === Node.ELEMENT_NODE) {
+                const tag = n.tagName.toLowerCase();
+                if (tag === 'ul' || tag === 'ol') {
+                    flush();
+                    let i = 1;
+                    const items = Array.from(n.children)
+                        .filter(li => li.tagName.toLowerCase() === 'li')
+                        .map(li => slackMdInline(li).replace(/\s*\n\s*/g, ' ').trim())
+                        .filter(Boolean)
+                        .map(txt => (tag === 'ul' ? '- ' : (i++) + '. ') + txt);
+                    if (items.length) blocks.push(items.join('\n'));
+                    return;
+                }
+                if (tag === 'pre') {
+                    flush();
+                    const code = String(n.textContent || '').replace(/^\n+|\n+$/g, '');
+                    if (code.trim() !== '') blocks.push('```\n' + code + '\n```');
+                    return;
+                }
+                if (tag === 'blockquote') {
+                    flush();
+                    const lines = clean(slackMdInline(n)).split('\n').filter(l => l !== '');
+                    if (lines.length) blocks.push(lines.map(l => '> ' + l).join('\n'));
+                    return;
+                }
+                if (tag === 'div' && Array.from(n.children).some(c => SLACK_MD_BLOCKS.has(c.tagName.toLowerCase()))) {
+                    flush();
+                    walk(n);
+                    return;
+                }
+                if (SLACK_MD_BLOCKS.has(tag)) {
+                    flush();
+                    push(slackMdInline(n));
+                    return;
+                }
+                if (tag === 'br') { buf += '\n'; return; }
+                const wrap = document.createElement('span');
+                wrap.appendChild(n.cloneNode(true));
+                buf += slackMdInline(wrap);
+                return;
+            }
+            if (n.nodeType === Node.TEXT_NODE) {
+                buf += n.nodeValue.replace(/\u00a0/g, ' ').replace(/\s*\n\s*/g, ' ');
+            }
+        });
+    };
+    walk(root);
+    flush();
+    return blocks.join('\n\n');
+}
+
+/**
+ * Enregistre le texte modifié, SANS repeindre la carte (le curseur reste où
+ * il est). true si l'état enregistré est celui qu'affiche la carte (rien à
+ * faire, ou enregistrement réussi) ; false sinon — l'appelant ne publie
+ * alors RIEN.
+ */
+async function flushSlackDraftEdits(card) {
+    if (card.__saving) {
+        const ok = await card.__saving;
+        if (!ok) return false;
+    }
+    const body = card.querySelector('.slack-draft-body.mail-draft-editable');
+    if (!body || !card.__bodyDirty) return true;
+    const md = slackHtmlToMarkdown(body);
+    const fichiers = slackDraftState(card).fichiers || [];
+    if (md.trim() === '' && !fichiers.length) {
+        setMailDraftStatus(card, t('Le message est vide.'));
+        return false;
+    }
+    card.__bodyDirty = false; // une frappe PENDANT l'enregistrement le repasse à vrai
+    card.__saving = saveSlackDraftText(card, md);
+    try {
+        return await card.__saving;
+    } finally {
+        card.__saving = null;
+    }
+}
+
+async function saveSlackDraftText(card, md) {
+    const before = String(slackDraftState(card).texte_md || '');
+    const fd = new FormData();
+    fd.append('action_id', card.dataset.actionId || '');
+    fd.append('mode', 'edit');
+    fd.append('texte', md);
+    let data = null;
+    try {
+        const res = await fetchWithSessionGuard(`/chat/${convId()}/slack-draft/revise`, {
+            method: 'POST', headers: { 'X-CSRF-Token': csrfToken }, body: fd,
+        });
+        data = await res.json();
+    } catch (err) {
+        data = { error: t('Réseau indisponible — réessayez.') };
+    }
+    if (!(data && data.ok && data.preview && data.preview.slack)) {
+        card.__bodyDirty = true;
+        setMailDraftStatus(card, String((data && data.error) || t('Erreur inattendue.')));
+        return false;
+    }
+    if (before !== '') card.__history.push(before);
+    card.__preview = Object.assign({ id: card.dataset.actionId }, data.preview);
+    setMailDraftStatus(card, '');
+    const head = card.querySelector('.mail-draft-head');
+    head?.querySelector('.mail-draft-version')?.remove();
+    head?.insertAdjacentHTML('beforeend', mailDraftVersionHtml(slackDraftState(card)));
+    // « Version précédente » apparaît, INSÉRÉ sans remplacer la rangée (un
+    // bouton remplacé entre l'appui et le relâchement perdrait le clic).
+    const discard = card.querySelector('.slack-draft-actions .mail-draft-discard');
+    if (discard && card.__history.length && !card.querySelector('[data-act="undo"]')) {
+        discard.insertAdjacentHTML('beforebegin',
+            `<button type="button" class="drive-confirm-btn mail-draft-btn-ghost" data-act="undo">${MAIL_DRAFT_ICONS.undo} ${escHtml(t('Version précédente'))}</button>`);
+    }
+    return true;
+}
+
+/** Le focus QUITTE la carte : ce qui a été modifié est enregistré. */
+function onSlackDraftCardFocusout(e) {
+    const card = e.currentTarget;
+    if (e.relatedTarget && card.contains(e.relatedTarget)) return;
+    if (card.classList.contains('is-busy') || card.classList.contains('is-done') || card.classList.contains('is-cancelled')) return;
+    flushSlackDraftEdits(card);
+}
+
+function onSlackDraftCardKeydown(e) {
+    const card = e.currentTarget;
+    if (card.classList.contains('is-busy')) return;
+    if (e.target.classList.contains('mail-draft-instruction') && e.key === 'Enter') {
+        e.preventDefault();
+        runSlackDraftAct(card, 'apply', null);
+        return;
+    }
+    // Ctrl/⌘ + Entrée : enregistrer — jamais publier (un message part pour de bon).
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        flushSlackDraftEdits(card);
+        return;
+    }
+    if (card.dataset.mode === 'improve' && e.key === 'Escape') {
+        e.preventDefault();
+        runSlackDraftAct(card, 'panel-close', null);
+    }
+}
+
+function onSlackDraftCardClick(e) {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    const card = e.currentTarget;
+    if (card.classList.contains('is-busy') || btn.disabled) return;
+    runSlackDraftAct(card, btn.dataset.act, btn);
+}
+
+/**
+ * Toute issue passe d'abord par flushSlackDraftEdits (resolveDriveAction le
+ * fait elle-même pour « Publier ») : ce qui part, est amélioré ou remplacé
+ * est TOUJOURS la version affichée.
+ */
+async function runSlackDraftAct(card, act, btn) {
+    if (card.__acting) return 'busy';
+    card.__acting = true;
+    try {
+        if (act === 'cancel') return await resolveDriveAction(card, 'cancel');
+        if (act === 'approve') return await resolveDriveAction(card, 'approve');
+        if (!(await flushSlackDraftEdits(card))) return 'refused';
+        switch (act) {
+            case 'improve':     paintSlackDraftCard(card, card.dataset.mode === 'improve' ? 'preview' : 'improve'); return 'panel';
+            case 'panel-close': paintSlackDraftCard(card, 'preview'); return 'closed';
+            case 'preset':      return await reviseSlackDraft(card, 'improve', { preset: (btn && btn.dataset.preset) || '' });
+            case 'apply': {
+                const input = card.querySelector('.mail-draft-instruction');
+                const instruction = (input?.value || '').trim();
+                if (instruction === '') { input?.focus(); return 'none'; }
+                return await reviseSlackDraft(card, 'improve', { instruction: instruction.slice(0, 500) });
+            }
+            case 'undo': {
+                const prev = card.__history.pop();
+                if (prev === undefined) return 'none';
+                return await reviseSlackDraft(card, 'edit', { texte: prev, restore: true });
+            }
+            default: return 'none';
+        }
+    } finally {
+        card.__acting = false;
+    }
+}
+
+/**
+ * Révision qui REMPLACE l'affichage (amélioration par MIA, version
+ * précédente) : enregistrée côté serveur puis repeinte depuis sa réponse.
+ * Rend 'revised' ou 'error' (la raison est dans la carte).
+ */
+async function reviseSlackDraft(card, mode, extra) {
+    const before = String(slackDraftState(card).texte_md || '');
+    paintSlackDraftCard(card, 'preview', { busy: mode === 'improve' ? t('MIA réécrit le message…') : t('Enregistrement…') });
+
+    const fd = new FormData();
+    fd.append('action_id', card.dataset.actionId || '');
+    fd.append('mode', mode);
+    if (typeof extra.texte === 'string') fd.append('texte', extra.texte);
+    if (extra.preset)      fd.append('preset', extra.preset);
+    if (extra.instruction) fd.append('instruction', extra.instruction);
+    if (extra.restore)     fd.append('restore', '1');
+
+    let data = null;
+    try {
+        const res = await fetchWithSessionGuard(`/chat/${convId()}/slack-draft/revise`, {
+            method: 'POST', headers: { 'X-CSRF-Token': csrfToken }, body: fd,
+        });
+        data = await res.json();
+    } catch (err) {
+        data = { error: t('Réseau indisponible — réessayez.') };
+    }
+
+    if (data && data.ok && data.preview && data.preview.slack) {
+        if (!extra.restore && before !== '') card.__history.push(before);
+        card.__preview = Object.assign({ id: card.dataset.actionId }, data.preview);
+        paintSlackDraftCard(card, 'preview');
+        if (data.conversation_credits_total !== undefined) {
+            applyConversationCreditsTotal(data.conversation_credits_total);
+            applyQuotaStatus(data.quota_status || null);
+        }
+        return 'revised';
+    }
+    if (extra.restore) card.__history.push(extra.texte);
+    if (data && handleQuotaExceededPayload(data)) {
+        paintSlackDraftCard(card, 'preview', { error: String(data.error || t('Quota mensuel atteint : l\'amélioration par MIA est indisponible, la modification à la main reste possible.')) });
+        return 'error';
+    }
+    paintSlackDraftCard(card, mode === 'improve' ? 'improve' : 'preview', { error: String((data && data.error) || t('Erreur inattendue.')) });
+    if (extra.instruction) {
+        const input = card.querySelector('.mail-draft-instruction');
+        if (input) input.value = extra.instruction;
+    }
+    return 'error';
+}
+
+// =========================================================
 // CARTES EN ATTENTE, À LA VOIX (conversation vocale)
 // =========================================================
 // En conversation vocale, les boutons d'une carte se DISENT : « approuve »,
@@ -4478,6 +4823,11 @@ function appendMessage(role, text, files = [], streaming = false, options = {}) 
     content.className = `msg-content${streaming ? ' streaming' : ''}`;
     content.dataset.raw = text;
     if (messageId) content.dataset.messageId = String(messageId);
+    // Sources web de la réponse (agent_json.web, historique JSON) : lues par
+    // le rendu, la bulle des numéros et la mise à jour des icônes.
+    if (role === 'assistant' && options?.web && typeof options.web === 'object') {
+        content.dataset.web = JSON.stringify(options.web);
+    }
 
     if (role === 'assistant') {
         if (streaming) {
@@ -4486,18 +4836,20 @@ function appendMessage(role, text, files = [], streaming = false, options = {}) 
 
         const md = document.createElement('span');
         md.className = 'md-render';
+        // Rattaché AVANT le rendu : la finition (bloc Google des sources,
+        // boutons « Copier » des blocs de code) cherche dans .msg-content.
+        content.appendChild(md);
         if (text && !streaming && !hasRichAttachment) {
             if (looksLikeErrorMessage(text)) {
                 // Erreur API persistée → bloc d'erreur élégant (cohérent avec le live).
                 md.innerHTML = buildErrorBlockHtml(errorPayloadFromText(text));
                 content.dataset.errorBlock = '1';
             } else {
-                md.innerHTML = renderMarkdown(text);
+                md.innerHTML = renderAssistantMarkdown(text, webOfContent(content));
                 hydrateGeneratedFiles(md);
                 initCodeCopyBtns(content);
             }
         }
-        content.appendChild(md);
 
         // Boutons d'action — adaptés au contenu (image vs texte) dès le rendu.
         // Sinon un message image chargé depuis l'historique (navigation SPA)
@@ -4903,6 +5255,32 @@ function renderMarkdown(text, options = {}) {
     return formatNumericCitationLinks(html);
 }
 
+/**
+ * Rendu final d'une réponse de l'assistant : le Markdown, puis la pastille
+ * des sources web quand le texte finit par le bloc « Sources: » du serveur
+ * ou que la réponse en porte (web-sources.js). Utilisé aux quatre rendus
+ * finaux — relevé d'une tâche, historique, fin d'écriture, chargement de la
+ * page. Pendant l'écriture, le bloc s'affiche en liste : il devient la
+ * pastille à la fin.
+ */
+function renderAssistantMarkdown(raw, web) {
+    return window.MiaWebSources
+        ? window.MiaWebSources.renderBody(raw, web, renderMarkdown)
+        : renderMarkdown(raw);
+}
+
+/** Sources web posées sur un .msg-content (data-web) ; null si absentes ou illisibles. */
+function webOfContent(contentEl) {
+    const raw = contentEl?.dataset?.web || '';
+    if (!raw) return null;
+    try {
+        const web = JSON.parse(raw);
+        return web && typeof web === 'object' && !Array.isArray(web) ? web : null;
+    } catch (_) {
+        return null;
+    }
+}
+
 function formatNumericCitationLinks(html) {
     if (!html) return html;
     const container = document.createElement('div');
@@ -4940,6 +5318,8 @@ function formatNumericCitationLinks(html) {
  */
 function hydrateGeneratedFiles(mdEl) {
     if (mdEl && window.MiaFiles) window.MiaFiles.hydrate(mdEl);
+    // Suggestions de Google (Gemini) : posées dans leur iframe isolée.
+    if (mdEl) window.MiaWebSources?.hydrate(mdEl);
 }
 
 function initCodeCopyBtns(container) {
@@ -5233,6 +5613,12 @@ function externalImagesToLinks(wrapper) {
 }
 
 function neutralizeClipboardStyles(wrapper) {
+    // Pastille des sources web : redevient la liste d'origine (titres et
+    // liens) ; le bloc de Google n'est jamais copié — web-sources.js.
+    window.MiaWebSources?.flattenForExport(wrapper);
+    // Fiche illustrée : « Titre — sous-titre », ses faits, « Source : adresse »,
+    // sans image (web-fiche.js).
+    window.MiaWebFiche?.flattenForExport(wrapper);
     // Cartes de fichier et boutons d'image : remplacés par leur contenu
     // (nom du fichier + aperçu) avant tout le reste — generated-files.js.
     window.MiaFiles?.flattenForExport(wrapper);
@@ -5266,8 +5652,10 @@ function buildAssistantClipboardPayload(copyBtn) {
     const contentEl = msgBody?.querySelector('.msg-content');
     const mdEl = contentEl?.querySelector('.md-render');
     const raw = contentEl?.dataset?.raw || '';
-    // Blocs de choix : la question et la liste des options, pas la syntaxe.
-    const plainText = (raw ? (window.MiaChoices ? window.MiaChoices.toPlainText(raw) : raw) : (mdEl?.textContent || '')).trim();
+    // Blocs de choix : la question et la liste des options, pas la syntaxe ;
+    // fiche illustrée : son titre, ses faits et sa source, en texte.
+    const plainSource = raw ? (window.MiaChoices ? window.MiaChoices.toPlainText(raw) : raw) : (mdEl?.textContent || '');
+    const plainText = (raw && window.MiaWebFiche ? window.MiaWebFiche.toPlainText(plainSource) : plainSource).trim();
 
     if (!mdEl) {
         return { html: '', plainText };
@@ -5616,6 +6004,7 @@ const STREAM_PHASE_LABELS = {
     drive_search:              t('Recherche dans votre Google Drive…'),
     drive_read:                t('Lecture du document Google Drive…'),
     drive_list:                t('Contenu du dossier Google Drive…'),
+    drive_recent:              t('Fichiers récents de votre Google Drive…'),
     gmail_search:              t('Recherche dans vos emails Gmail…'),
     gmail_read:                t('Lecture de l\'email…'),
     gmail_attachment:          t('Lecture de la pièce jointe…'),
@@ -5651,8 +6040,11 @@ const STREAM_PHASE_LABELS = {
     slack_read:                t('Lecture de la conversation Slack…'),
     teams_search:              t('Recherche dans vos conversations Teams…'),
     teams_read:                t('Lecture de la conversation Teams…'),
+    sharepoint_search:         t('Recherche dans SharePoint…'),
+    sharepoint_read:           t('Lecture dans SharePoint…'),
     n8n_list:                t('Recherche de l\u2019automatisation n8n…'),
     n8n_run:                   t('Exécution de l\u2019automatisation n8n…'),
+    mcp_call:                  t('Appel au connecteur…'),
     gamma_generate:            t('Préparation de la présentation Gamma…'),
     drive_write:               t('Écriture dans votre Google Drive…'),
     // Rangement : phase distincte de drive_write — à ce stade MIA ne fait que
@@ -5730,11 +6122,19 @@ function renderActionTrace(bodyEl, actions, running = []) {
  */
 const PLAN_STATUS_LABELS = {
     a_faire: () => t('À faire'),
-    en_cours: () => t('En cours'),
+    en_cours: (live) => (live ? t('En cours') : t('Non terminée')),
+    attente: () => t('À valider'),
     fait: () => t('Fait'),
     abandonne: () => t('Abandonnée'),
 };
-function renderPlanCard(bodyEl, plan) {
+/**
+ * Carte du plan de travail. `live` : la réponse s'écrit encore — seule une
+ * carte vivante anime ses étapes « en cours ». Une réponse finie n'a plus rien
+ * qui tourne : une étape restée « en cours » n'a pas été terminée, une étape
+ * « en attente » attend la décision sur une carte (PlanTools::WAITING).
+ * NOTE SYNCHRONISATION : templates/partials/message.php (rendu d'une réponse finie).
+ */
+function renderPlanCard(bodyEl, plan, live = false) {
     if (!bodyEl || !plan || !Array.isArray(plan.etapes) || plan.etapes.length === 0) return;
     let card = bodyEl.querySelector(':scope > .msg-plan');
     if (!card) {
@@ -5742,13 +6142,14 @@ function renderPlanCard(bodyEl, plan) {
         card.className = 'msg-plan';
         bodyEl.insertBefore(card, bodyEl.firstChild);
     }
+    card.classList.toggle('is-live', !!live);
     const done = plan.etapes.filter(s => s && s.statut === 'fait').length;
     const steps = plan.etapes.map(s => {
         const statut = PLAN_STATUS_LABELS[s && s.statut] ? s.statut : 'a_faire';
         return `<li class="msg-plan-step" data-status="${escHtml(statut)}">`
             + `<span class="msg-plan-mark" aria-hidden="true"></span>`
             + `<span class="msg-plan-title">${escHtml(String((s && s.titre) || ''))}</span>`
-            + `<span class="msg-plan-status">${escHtml(PLAN_STATUS_LABELS[statut]())}</span></li>`;
+            + `<span class="msg-plan-status">${escHtml(PLAN_STATUS_LABELS[statut](!!live))}</span></li>`;
     }).join('');
     const note = plan.commentaire ? `<div class="msg-plan-note">${escHtml(String(plan.commentaire))}</div>` : '';
     // « Refaire en workflow » : même rendu que templates/partials/message.php.
@@ -6152,17 +6553,13 @@ function finalizeAssistantMessage(contentEl) {
     if (mdEl) {
         // Mise à jour par différence : ce qui est déjà écrit ne clignote pas,
         // une image affichée ne se recharge pas.
-        window.MiaStream.swap(mdEl, renderMarkdown(raw));
+        window.MiaStream.swap(mdEl, renderAssistantMarkdown(raw, webOfContent(contentEl)));
         hydrateGeneratedFiles(mdEl);
         initCodeCopyBtns(contentEl);
         renderMermaidBlocks(contentEl);
     }
     // Image-only assistant message → swap "Exporter PDF" pour "Sauvegarder"
     refreshAssistantActions(contentEl.closest('.message'));
-    if (isSonarProConversation()) {
-        const messageEl = contentEl.closest('.message');
-        if (messageEl) openSourcesViewerForMessage(messageEl);
-    }
     scrollBottom();
 }
 
@@ -6284,6 +6681,8 @@ document.getElementById('chatMessages')?.addEventListener('click', async e => {
         const msgDiv  = regenBtn.closest('.message');
         const cid     = convId();
         if (!cid || !msgDiv) return;
+        // Une réponse s'écrit déjà dans cette conversation : rien à rejouer.
+        if (activeStreams.has(String(cid))) return;
 
         // Remplace par un placeholder streaming
         const body    = msgDiv.querySelector('.msg-body');
@@ -6305,246 +6704,100 @@ document.getElementById('chatMessages')?.addEventListener('click', async e => {
         newContent.insertBefore(buildStreamPhaseEl('analyzing'), newContent.firstChild);
         body.appendChild(newContent);
 
+        // Boutons rendus à la réponse quand rien n'a pu être lancé.
+        const restoreActions = () => {
+            if (body.querySelector('.msg-actions')) return;
+            const el = document.createElement('div');
+            el.className = 'msg-actions';
+            el.innerHTML = buildAssistantActionsHtml(newContent.dataset?.raw || '');
+            body.appendChild(el);
+        };
+
+        // Mêmes options qu'un envoi : la demande est rejouée par le MÊME tour
+        // côté serveur (outils, connecteurs cochés, recherche Internet).
         const fd = new FormData();
         fd.append('llm', llmSelect?.value || 'openai');
-        fd.append('tz', clientTimeZone());
+        appendTurnOptions(fd);
         // Régénération d'une image : l'outil image engagé départage, côté
         // serveur, deux outils du moteur qui a produit l'image.
         if (selectedTool?.type === 'image') fd.append('tool_id', String(selectedTool.id));
 
-        const inlineCtl = new AbortController();
-        const inlineState = { controller: inlineCtl, done: false, aborted: false, el: newContent, watchdogAction: null };
-        inlineControllers.set(String(cid), inlineState);
-        refreshSendStopUi();
-
-        // Même surveillance que le flux d'envoi : silence serveur → texte de
-        // phase mis à jour puis interruption propre (pas de retry auto ici,
-        // le bouton Regénérer reste sous la main).
-        const inlineWatchdog = startStreamWatchdog(inlineState, {
-            canAutoRetry: () => false,
-            getRawLength: () => (newContent.dataset.raw || '').length,
-            isVisible: () => true,
-        });
-        let sawDone = false;
-
+        let response;
         try {
-            const response = await fetch(`/chat/${cid}/regenerate`, { method: 'POST', headers: { 'X-CSRF-Token': csrfToken }, body: fd, signal: inlineCtl.signal });
-            // Réponse de l'outil image : le serveur relance une IMAGE (job
-            // `image`, même outil, même demande) au lieu d'un flux texte.
-            // Traité AVANT guardStreamResponse, qui prendrait ce JSON pour une
-            // erreur.
-            const replyType = response.headers.get('Content-Type') || '';
-            if (replyType.includes('application/json') && response.status !== 429) {
-                const payload = await response.clone().json().catch(() => ({}));
-                if (response.ok && payload.job_id) {
-                    newContent.querySelector('.stream-phase')?.remove();
-                    // Badge et crédits de l'ancienne image : ils ne valent plus.
-                    body.querySelector('.msg-llm-badge')?.remove();
-                    // Conteneur des actions, rempli à la fin du job
-                    // (JOB_TYPES.image → refreshAssistantActions).
-                    const jobActions = document.createElement('div');
-                    jobActions.className = 'msg-actions';
-                    body.appendChild(jobActions);
-                    attachJob(payload.job_id, { type: 'image', convId: String(cid), el: newContent, data: payload });
-                    setJobStatus(newContent, jobStatusLabel({ type: 'image', data: {} }));
-                    return;
-                }
-                if (payload.kept) {
-                    // Refus AVANT toute suppression (outil d'origine retiré,
-                    // demande introuvable) : l'image est intacte, on la remet.
-                    newContent.remove();
-                    if (oldContent) body.insertBefore(oldContent, oldContentNext && oldContentNext.parentNode === body ? oldContentNext : null);
-                    if (actions) body.appendChild(actions);
-                    showToast(payload.error || t('Impossible de regénérer cette image.'), 'error');
-                    return;
-                }
-            }
-            if (response.status === 429) {
-                const data = await response.clone().json().catch(() => ({}));
-                if (handleQuotaExceededPayload(data)) {
-                    newContent.__streamRenderFinalized = true;
-                    const md = newContent.querySelector('.md-render');
-                    if (md) md.textContent = t('Quota crédits mensuel atteint.');
-                    newContent.classList.remove('streaming');
-                    newContent.querySelector('.stream-phase')?.remove();
-                    return;
-                }
-            }
-            // Statut d'erreur ou corps non-SSE : bloc d'erreur immédiat au lieu
-            // d'un placeholder qui resterait affiché indéfiniment.
-            if (!(await guardStreamResponse(response, newContent))) return;
-            const reader   = response.body.getReader();
-            const decoder  = new TextDecoder();
-            let buffer     = '';
-
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                inlineState.lastEventAt = Date.now();
-                buffer += decoder.decode(value, { stream: true });
-                const lines = buffer.split('\n');
-                buffer = lines.pop();
-
-                for (const line of lines) {
-                    if (!line.startsWith('data: ')) {
-                        if (looksLikeAuthFailure(line)) {
-                            try { reader.cancel(); } catch (_) {}
-                            showSessionExpiredModal();
-                            return;
-                        }
-                        continue;
-                    }
-                    let json;
-                    try { json = JSON.parse(line.slice(6)); }
-                    catch (_p) {
-                        if (looksLikeAuthFailure(line)) {
-                            try { reader.cancel(); } catch (_) {}
-                            showSessionExpiredModal();
-                            return;
-                        }
-                        continue;
-                    }
-                    if (json.error === 'session_expired' || json.authenticated === false) {
-                        try { reader.cancel(); } catch (_) {}
-                        showSessionExpiredModal(json.login_url || LOGIN_PATH);
-                        return;
-                    }
-                    if (json.phase) {
-                        updateStreamPhase(newContent, json.phase);
-                    }
-                    if (json.chunk) {
-                        newContent.querySelector('.stream-phase')?.remove();
-                        newContent.dataset.raw = (newContent.dataset.raw || '') + json.chunk;
-                        scheduleStreamingMarkdownRender(newContent);
-                    }
-                    if (json.llm_fallback) {
-                        announceLlmFallback(json.llm_fallback);
-                    }
-                    if (json.llm_error) {
-                        renderInlineError(newContent, json.llm_error);
-                        if (!body.querySelector('.msg-actions')) {
-                            const errActions = document.createElement('div');
-                            errActions.className = 'msg-actions';
-                            errActions.innerHTML = buildAssistantActionsHtml(newContent.dataset?.raw || '');
-                            body.appendChild(errActions);
-                        }
-                    }
-                    if (json.done) {
-                        sawDone = true;
-                        await new Promise((written) => window.MiaStream.drain(newContent, written));
-                        // La trace affichée était celle de la réponse REMPLACÉE :
-                        // elle cède la place à celle de la nouvelle (recherches
-                        // dans les bases, modèle de secours) — ou disparaît.
-                        if (Array.isArray(json.actions)) {
-                            if (json.actions.length) {
-                                renderActionTrace(body, json.actions);
-                            } else {
-                                body.querySelector(':scope > .msg-trace')?.remove();
-                            }
-                        }
-                        if (json.msg_id) {
-                            newContent.dataset.messageId = String(json.msg_id);
-                            msgDiv.setAttribute('data-message-id', String(json.msg_id));
-                        }
-                        applyQuotaStatus(json.quota_status || null);
-                        applyConversationCreditsTotal(json.conversation_credits_total || 0);
-                        finalizeAssistantMessage(newContent);
-                        // Remettre les boutons (avec choix Sauvegarder vs Exporter PDF).
-                        // Sur erreur, le bloc llm_error a déjà posé les actions.
-                        if (!body.querySelector('.msg-actions')) {
-                            const newActions = document.createElement('div');
-                            newActions.className = 'msg-actions';
-                            newActions.innerHTML = buildAssistantActionsHtml(newContent.dataset?.raw || '');
-                            body.appendChild(newActions);
-                        }
-                        applyLlmBadge(msgDiv, json.llm_badge || null, Number(json.credits ?? 0));
-                    }
-                }
-            }
-
-            // Flux terminé sans événement final (y compris coupure watchdog
-            // pendant que la boucle se terminait) : ne jamais laisser le
-            // placeholder affiché — partiel conservé, sinon erreur claire.
-            if (!sawDone && !inlineState.aborted) {
-                const partial = (newContent.dataset.raw || '').trim();
-                if (partial !== '') {
-                    newContent.dataset.raw = partial + "\n\n" + t("*[Réponse incomplète : la connexion avec le serveur s'est terminée prématurément.]*");
-                    newContent.querySelector('.stream-phase')?.remove();
-                    finalizeAssistantMessage(newContent);
-                } else {
-                    renderInlineError(newContent, {
-                        kind: 'server',
-                        title: t('Réponse interrompue'),
-                        message: t('Le serveur a interrompu la réponse avant de commencer. Cliquez sur « Regénérer » pour réessayer.'),
-                    });
-                }
-                if (!body.querySelector('.msg-actions')) {
-                    const endActions = document.createElement('div');
-                    endActions.className = 'msg-actions';
-                    endActions.innerHTML = buildAssistantActionsHtml(newContent.dataset?.raw || '');
-                    body.appendChild(endActions);
-                }
-            }
+            response = await fetchWithSessionGuard(`/chat/${cid}/regenerate`, { method: 'POST', headers: { 'X-CSRF-Token': csrfToken }, body: fd });
         } catch (err) {
-            if (inlineState.watchdogAction === 'stall') {
-                const marker = t("\n\n*[Réponse interrompue : le serveur a cessé de répondre.]*");
-                const cur = newContent.dataset.raw || '';
-                if (!cur.endsWith(marker)) {
-                    newContent.dataset.raw = cur.trimEnd() + marker;
-                }
-                newContent.querySelector('.stream-phase')?.remove();
-                finalizeAssistantMessage(newContent);
-                if (!body.querySelector('.msg-actions')) {
-                    const stallActions = document.createElement('div');
-                    stallActions.className = 'msg-actions';
-                    stallActions.innerHTML = buildAssistantActionsHtml(newContent.dataset?.raw || '');
-                    body.appendChild(stallActions);
-                }
-            } else if (inlineState.watchdogAction === 'timeout') {
-                renderInlineError(newContent, {
-                    kind: 'server',
-                    title: t('Le modèle ne répond pas'),
-                    message: t('Aucune réponse du modèle. Le fournisseur rencontre probablement un incident — cliquez sur « Regénérer » pour réessayer dans quelques instants.'),
-                });
-                if (!body.querySelector('.msg-actions')) {
-                    const timeoutActions = document.createElement('div');
-                    timeoutActions.className = 'msg-actions';
-                    timeoutActions.innerHTML = buildAssistantActionsHtml('');
-                    body.appendChild(timeoutActions);
-                }
-            } else if (inlineState.aborted || (err && err.name === 'AbortError')) {
-                const marker = "\n\n" + t("*[Réponse interrompue par l'utilisateur]*");
-                const cur = newContent.dataset.raw || '';
-                if (!cur.endsWith(marker)) {
-                    newContent.dataset.raw = cur.trimEnd() + marker;
-                }
-                newContent.querySelector('.stream-phase')?.remove();
-                finalizeAssistantMessage(newContent);
-                const newActions = document.createElement('div');
-                newActions.className = 'msg-actions';
-                newActions.innerHTML = buildAssistantActionsHtml(newContent.dataset?.raw || '');
-                body.appendChild(newActions);
-            } else {
-                renderInlineError(newContent, {
-                    kind: 'network',
-                    title: t('Connexion interrompue'),
-                    message: t('La connexion au serveur a été perdue. Réessayez.'),
-                });
-                if (!body.querySelector('.msg-actions')) {
-                    const errActions = document.createElement('div');
-                    errActions.className = 'msg-actions';
-                    errActions.innerHTML = buildAssistantActionsHtml(newContent.dataset?.raw || '');
-                    body.appendChild(errActions);
-                }
-            }
-        } finally {
-            inlineState.done = true;
-            clearInterval(inlineWatchdog);
-            inlineControllers.delete(String(cid));
-            refreshSendStopUi();
-            // Nouvelle réponse : nouvelle suggestion de suite.
-            if (sawDone && String(cid) === String(visibleConvId)) syncComposerSuggestion();
+            if (err instanceof Error && err.message === 'SESSION_EXPIRED') return;
+            renderInlineError(newContent, {
+                kind: 'network',
+                title: t('Connexion impossible'),
+                message: t('Impossible de contacter le serveur. Vérifiez votre connexion puis réessayez.'),
+            });
+            restoreActions();
+            return;
         }
+        const payload = await response.json().catch(() => ({}));
+
+        if (response.status === 429 && handleQuotaExceededPayload(payload)) {
+            newContent.__streamRenderFinalized = true;
+            const md = newContent.querySelector('.md-render');
+            if (md) md.textContent = t('Quota crédits mensuel atteint.');
+            newContent.classList.remove('streaming');
+            newContent.querySelector('.stream-phase')?.remove();
+            return;
+        }
+        if (payload.kept || (!response.ok && response.status < 500)) {
+            // Refus AVANT toute suppression côté serveur (outil d'origine
+            // retiré, modèle non autorisé, conversation de workflow, demande
+            // introuvable) : la réponse est intacte, on la remet.
+            newContent.remove();
+            if (oldContent) body.insertBefore(oldContent, oldContentNext && oldContentNext.parentNode === body ? oldContentNext : null);
+            if (actions) body.appendChild(actions);
+            showToast(payload.error || (payload.kept ? t('Impossible de regénérer cette image.') : t('La génération n\'a pas pu être lancée. Réessayez.')), 'error');
+            return;
+        }
+        if (!response.ok || !payload.job_id) {
+            renderInlineError(newContent, {
+                kind: response.status >= 500 ? 'server' : 'bad_request',
+                title: response.status >= 500 ? t('Erreur du serveur') : t('Demande refusée par le serveur'),
+                message: payload.error || t('La génération n\'a pas pu être lancée. Réessayez.'),
+            });
+            restoreActions();
+            return;
+        }
+
+        // Badge et crédits de l'ancienne réponse : ils ne valent plus.
+        body.querySelector('.msg-llm-badge')?.remove();
+
+        if (payload.type === 'chat') {
+            // Tour de chat rejoué : ce qui accompagnait la réponse remplacée
+            // (actions menées, plan, note d'avancement, cartes — closes côté
+            // serveur —, mémoire, tables) cède la place à ce que le nouveau
+            // tour affichera en direct.
+            body.querySelectorAll(':scope > .msg-trace, :scope > .msg-plan, :scope > .msg-progress, :scope > .drive-confirm-card, :scope > .memory-chip, :scope > .msg-tables')
+                .forEach(el => el.remove());
+            delete msgDiv.dataset.suite;
+            delete msgDiv.dataset.polishOffer;
+            syncDriveBatchBar();
+            syncContinueButton();
+            // Réservée sous la réponse, invisible pendant l'écriture (main.css).
+            const jobActions = document.createElement('div');
+            jobActions.className = 'msg-actions';
+            jobActions.innerHTML = buildAssistantActionsHtml('');
+            body.appendChild(jobActions);
+            attachChatJob(payload.job_id, cid, newContent);
+            return;
+        }
+
+        // Réponse de l'outil image : le serveur relance une IMAGE (job
+        // `image`, même outil, même demande).
+        newContent.querySelector('.stream-phase')?.remove();
+        // Conteneur des actions, rempli à la fin du job
+        // (JOB_TYPES.image → refreshAssistantActions).
+        const jobActions = document.createElement('div');
+        jobActions.className = 'msg-actions';
+        body.appendChild(jobActions);
+        attachJob(payload.job_id, { type: 'image', convId: String(cid), el: newContent, data: payload });
+        setJobStatus(newContent, jobStatusLabel({ type: 'image', data: {} }));
     }
 });
 
@@ -7000,9 +7253,6 @@ window.fitComposerPopover = function (panel) {
         updateLlmInfoBar(val);
         updateTopToolbarMeta({ modelLabel: label, modelCost: item.dataset.cost || 0, modelCostTitle: item.dataset.costTitle || '', modelLogo: item.dataset.logo || '' });
         updateImageToggle(val);
-        if (String(val || '').trim().toLowerCase() !== 'perplexity::sonar-pro') {
-            closeSourcesViewer();
-        }
     };
 
     // Bascule programmatique vers un modèle du picker. Renvoie false si le
@@ -7187,7 +7437,7 @@ document.querySelectorAll('.msg-content[data-role="assistant"]').forEach(el => {
         mdEl.innerHTML = buildErrorBlockHtml(errorPayloadFromText(raw));
         el.dataset.errorBlock = '1';
     } else if (mdEl && raw) {
-        mdEl.innerHTML = renderMarkdown(raw);
+        mdEl.innerHTML = renderAssistantMarkdown(raw, webOfContent(el));
         hydrateGeneratedFiles(mdEl);
         initCodeCopyBtns(el);
         renderMermaidBlocks(el);
@@ -7524,7 +7774,9 @@ function updateImageToggle(llmKey) {}
             const img = e.target.closest('.md-render img, img.msg-image');
             if (!img) return;
             // Exclut avatars, logos de badge LLM, etc.
-            if (img.closest('.msg-avatar, .msg-llm-badge')) return;
+            if (img.closest('.msg-avatar, .msg-llm-badge, .web-sources')) return;
+            // Image d'une fiche illustrée : sa légende mène à la page d'origine.
+            if (img.closest('.web-fiche')) return;
             openLightbox(img.currentSrc || img.src, img.alt);
         });
 
@@ -7601,6 +7853,7 @@ function updateImageToggle(llmKey) {}
     const msCalendarToggle = document.getElementById('mscalendarAccessToggle');
     const msTodoToggle   = document.getElementById('mstodoAccessToggle');
     const teamsToggle    = document.getElementById('teamsAccessToggle');
+    const sharepointToggle = document.getElementById('sharepointAccessToggle');
     const slackToggle    = document.getElementById('slackAccessToggle');
     // « Laisser MIA choisir » : traité comme un connecteur (persistance, garde
     // de modèle compatible, clic sur la ligne) — il ne charge rien lui-même.
@@ -7627,22 +7880,47 @@ function updateImageToggle(llmKey) {}
         mscalendar: msCalendarToggle,
         mstodo:   msTodoToggle,
         teams:    teamsToggle,
+        sharepoint: sharepointToggle,
         slack:    slackToggle,
         auto:     autoToggle,
     };
+    // Connecteurs MCP personnalisés : une entrée par serveur (« mcp:<id> »),
+    // même mémoire, même restauration, même garde de modèle que les autres.
+    const mcpToggles = Array.from(document.querySelectorAll('input[data-mcp-id]'));
+    mcpToggles.forEach(i => { connectorToggles['mcp:' + i.dataset.mcpId] = i; });
     // Vrai pendant une restauration ou une coupure forcée par le modèle : ces
     // bascules ne viennent pas de l'utilisateur, elles ne doivent rien écraser.
     let persistPaused = false;
     let connectorPrefs = {};
     try { connectorPrefs = JSON.parse(localStorage.getItem(CONNECTOR_PREFS_KEY) || '{}') || {}; }
     catch { connectorPrefs = {}; }
-    const saveConnectorPrefs = () => {
+    // Règle par défaut et rangement : connector-prefs.js (module pur). Un
+    // connecteur MCP de l'organisation est ALLUMÉ tant que la personne ne l'a
+    // pas éteint ; les « éteint » rangés par la règle d'avant (écrits sans
+    // geste) sont oubliés une fois.
+    const CP = window.MiaConnectorPrefs;
+    try {
+        const migrated = CP.migrate(connectorPrefs, Number(localStorage.getItem(CONNECTOR_PREFS_KEY + ':v') || 0));
+        connectorPrefs = migrated.prefs;
+        if (migrated.changed) {
+            localStorage.setItem(CONNECTOR_PREFS_KEY, JSON.stringify(connectorPrefs));
+            localStorage.setItem(CONNECTOR_PREFS_KEY + ':v', String(CP.VERSION));
+        }
+    } catch { /* navigation privée : la règle s'applique pour cette page */ }
+    const saveConnectorPrefs = (ev) => {
         if (persistPaused) return;
+        // Un toggle indisponible (connecteur non connecté) ne reflète pas une
+        // intention : on garde l'ancien choix. Un connecteur MCP n'est écrit
+        // que s'il est celui qu'on vient de toucher (sinon un « éteint » jamais
+        // choisi serait rangé, et la règle par défaut ne jouerait plus).
+        const states = {};
+        let changed = '';
         Object.entries(connectorToggles).forEach(([name, t]) => {
-            // Un toggle indisponible (connecteur non connecté) ne reflète pas
-            // une intention : on garde l'ancien choix.
-            if (t && !t.disabled) connectorPrefs[name] = !!t.checked;
+            if (!t) return;
+            states[name] = { checked: !!t.checked, disabled: !!t.disabled };
+            if (ev && ev.target === t) changed = name;
         });
+        connectorPrefs = CP.toSave(connectorPrefs, states, changed);
         try { localStorage.setItem(CONNECTOR_PREFS_KEY, JSON.stringify(connectorPrefs)); }
         catch { /* quota plein ou navigation privée : pas de persistance, tant pis */ }
     };
@@ -7664,10 +7942,11 @@ function updateImageToggle(llmKey) {}
     // Restauration : jamais sur une ligne indisponible.
     const restoreConnectorToggle = (name) => {
         const bascule = connectorToggles[name];
-        if (!bascule || typeof connectorPrefs[name] !== 'boolean') return;
-        if (bascule.disabled || bascule.checked === connectorPrefs[name]) return;
+        const wanted  = CP.effective(connectorPrefs, name);
+        if (!bascule || typeof wanted !== 'boolean') return;
+        if (bascule.disabled || bascule.checked === wanted) return;
         persistPaused = true;
-        bascule.checked = connectorPrefs[name];
+        bascule.checked = wanted;
         bascule.dispatchEvent(new Event('change'));
         persistPaused = false;
     };
@@ -7685,6 +7964,7 @@ function updateImageToggle(llmKey) {}
         const msCalOn    = !!msCalendarToggle?.checked;
         const msTodoOn   = !!msTodoToggle?.checked;
         const teamsOn    = !!teamsToggle?.checked;
+        const sharepointOn = !!sharepointToggle?.checked;
         const slackOn    = !!slackToggle?.checked;
         const autoOn     = !!autoToggle?.checked;
         // Point ambre : une connexion à reconnecter, rien d'autre. Internet
@@ -7703,8 +7983,10 @@ function updateImageToggle(llmKey) {}
         if (msCalOn)     notes.push(t('Agenda Outlook activé'));
         if (msTodoOn)    notes.push(t('Microsoft To Do activé'));
         if (teamsOn)     notes.push(t('Teams activé'));
+        if (sharepointOn) notes.push(t('SharePoint activé'));
         if (slackOn)     notes.push(t('Slack activé'));
         if (autoOn)      notes.push(t('MIA choisit ses connecteurs'));
+        mcpToggles.filter(i => i.checked).forEach(i => notes.push(t('{service} activé', { service: i.closest('.plus-menu-row')?.dataset.label || '' })));
         reconnectRows.forEach(row => notes.push(t('{service} à reconnecter', { service: row.dataset.service || row.dataset.label || '' })));
         btn.title = t('Fichiers, outils et connecteurs') + (notes.length ? ' — ' + notes.join(', ') : '');
         syncConnectorSummary();
@@ -7850,8 +8132,10 @@ function updateImageToggle(llmKey) {}
         { name: 'mscalendar', row: document.getElementById('plusMenuMsCalendarRow'), toggle: msCalendarToggle },
         { name: 'mstodo',   row: document.getElementById('plusMenuMsTodoRow'),    toggle: msTodoToggle },
         { name: 'teams',    row: document.getElementById('plusMenuTeamsRow'),     toggle: teamsToggle },
+        { name: 'sharepoint', row: document.getElementById('plusMenuSharePointRow'), toggle: sharepointToggle },
         { name: 'slack',    row: document.getElementById('plusMenuSlackRow'),     toggle: slackToggle },
         { name: 'auto',     row: document.getElementById('plusMenuAutoRow'),      toggle: autoToggle },
+        ...mcpToggles.map(i => ({ name: 'mcp:' + i.dataset.mcpId, row: i.closest('.plus-menu-row'), toggle: i })),
     ].filter(c => c.row && c.toggle);
     connectorRows.forEach(c => {
         c.row.dataset.baseTitle = c.row.title;
@@ -7968,7 +8252,7 @@ function updateImageToggle(llmKey) {}
     gmailToggle?.addEventListener('change', syncOptionIndicators);
     calendarToggle?.addEventListener('change', syncOptionIndicators);
     tasksToggle?.addEventListener('change', syncOptionIndicators);
-    [outlookToggle, msCalendarToggle, msTodoToggle, teamsToggle, slackToggle, autoToggle].forEach(b => b?.addEventListener('change', syncOptionIndicators));
+    [outlookToggle, msCalendarToggle, msTodoToggle, teamsToggle, sharepointToggle, slackToggle, autoToggle, ...mcpToggles].forEach(b => b?.addEventListener('change', syncOptionIndicators));
     Object.values(connectorToggles).forEach(bascule => bascule?.addEventListener('change', saveConnectorPrefs));
     Object.keys(connectorToggles).forEach(restoreConnectorToggle);
     syncOptionIndicators();
@@ -7987,7 +8271,7 @@ function updateImageToggle(llmKey) {}
             if (c.row.dataset.disabled === '1') {
                 const reason = c.row.dataset.reason;
                 if (reason === 'connect')   window.location.href = '/settings/connections';
-                if (reason === 'reconnect') window.location.href = '/settings/connections#connector-' + c.name;
+                if (reason === 'reconnect') window.location.href = '/settings/connections#connector-' + c.name.replace(':', '-');
                 return;
             }
             if (e.target.closest('.ios-switch')) return;
@@ -8731,9 +9015,6 @@ let currentVideoUrl    = '';
 let currentVideoMsgId  = null;
 let currentVideoMeta   = null;
 let currentVideoFilename = 'video.mp4';
-let currentSourceItems = [];
-let currentSourceSelectedUrl = '';
-let currentSourceSelectedIndex = null;
 
 // Sélecteur de l'outil image pour « Site illustré » (choix utilisateur au chat).
 // Les outils dont le fournisseur n'a pas de clé API enregistrée sont grisés/désactivés.
@@ -10161,140 +10442,16 @@ function buildVideoCard(msgId, videoUrl, metaText, filename) {
     </div>`;
 }
 
-function isSonarProConversation() {
-    return String(llmSelect?.value || '').trim().toLowerCase() === 'perplexity::sonar-pro';
-}
-
-function normalizeHttpUrl(url) {
-    const value = String(url || '').trim();
-    if (!/^https?:\/\//i.test(value)) return '';
-    return value;
-}
-
-function citationDomain(url) {
-    try {
-        return new URL(url).hostname || url;
-    } catch (e) {
-        return url;
-    }
-}
-
-function collectCitationItemsFromMessage(messageEl) {
-    if (!messageEl) return [];
-
-    const dedup = new Map();
-    messageEl.querySelectorAll('.msg-content a.citation-link[href]').forEach((a) => {
-        const idxRaw = Number(a.dataset.citationIndex || 0);
-        const index = Number.isFinite(idxRaw) && idxRaw > 0 ? idxRaw : null;
-        const url = normalizeHttpUrl(a.getAttribute('href') || '');
-        if (!index || !url) return;
-
-        const key = `${index}|${url}`;
-        if (!dedup.has(key)) {
-            dedup.set(key, { index, url, domain: citationDomain(url) });
-        }
-    });
-
-    return Array.from(dedup.values()).sort((a, b) => a.index - b.index);
-}
-
-function setSourcesViewerSelection(index) {
-    const selected = currentSourceItems.find((item) => item.index === index) || null;
-    currentSourceSelectedIndex = selected ? selected.index : null;
-    currentSourceSelectedUrl = selected ? selected.url : '';
-
-    document.querySelectorAll('#sourcesViewerList .sources-viewer-item').forEach((el) => {
-        const itemIndex = Number(el.dataset.index || 0);
-        el.classList.toggle('active', itemIndex === currentSourceSelectedIndex);
-    });
-
-    const openBtn = document.getElementById('sourcesViewerOpen');
-    if (openBtn) openBtn.disabled = !currentSourceSelectedUrl;
-}
-
-function renderSourcesViewer(items, preferredIndex = null) {
-    const emptyEl = document.getElementById('sourcesViewerEmpty');
-    const listEl = document.getElementById('sourcesViewerList');
-    const countEl = document.getElementById('sourcesViewerCount');
-    const openBtn = document.getElementById('sourcesViewerOpen');
-    const copyBtn = document.getElementById('sourcesViewerCopy');
-    if (!emptyEl || !listEl) return;
-
-    currentSourceItems = Array.isArray(items) ? items : [];
-    const hasItems = currentSourceItems.length > 0;
-
-    if (!hasItems) {
-        listEl.style.display = 'none';
-        listEl.innerHTML = '';
-        emptyEl.style.display = '';
-        currentSourceSelectedIndex = null;
-        currentSourceSelectedUrl = '';
-        if (countEl) countEl.textContent = '0';
-        if (openBtn) openBtn.disabled = true;
-        if (copyBtn) copyBtn.disabled = true;
-        return;
-    }
-
-    const fallbackIndex = currentSourceItems[0].index;
-    const activeIndex = Number(preferredIndex || fallbackIndex) || fallbackIndex;
-    const html = currentSourceItems.map((item) => {
-        const activeClass = item.index === activeIndex ? ' active' : '';
-        return `<button type="button" class="sources-viewer-item${activeClass}" data-index="${item.index}" data-url="${escAttr(item.url)}">
-            <div class="sources-viewer-item-row">
-                <span class="sources-viewer-index">[${item.index}]</span>
-                <span class="sources-viewer-domain">${escHtml(item.domain)}</span>
-            </div>
-            <div class="sources-viewer-url">${escHtml(item.url)}</div>
-        </button>`;
-    }).join('');
-
-    listEl.innerHTML = html;
-    listEl.style.display = '';
-    emptyEl.style.display = 'none';
-    if (countEl) countEl.textContent = String(currentSourceItems.length);
-    if (copyBtn) copyBtn.disabled = false;
-    setSourcesViewerSelection(activeIndex);
-}
-
-function openSourcesViewerForMessage(messageEl, preferredIndex = null) {
-    if (!isSonarProConversation()) return false;
-
-    const viewer = document.getElementById('sourcesViewer');
-    if (!viewer) return false;
-
-    const items = collectCitationItemsFromMessage(messageEl);
-    if (items.length === 0) return false;
-
-    closeHtmlViewer();
-    closeVideoViewer();
-    closeMapViewer();
-    closeDeckViewer();
-    closeTablesViewer();
-    viewer.classList.add('open');
-    renderSourcesViewer(items, preferredIndex);
-    setViewerLayoutState();
-    return true;
-}
-
-function closeSourcesViewer() {
-    document.getElementById('sourcesViewer')?.classList.remove('open');
-    currentSourceItems = [];
-    currentSourceSelectedUrl = '';
-    currentSourceSelectedIndex = null;
-    setViewerLayoutState();
-}
-
 // =========================================================
 // VIEWER HTML
 // =========================================================
 function setViewerLayoutState() {
     const htmlOpen = document.getElementById('htmlViewer')?.classList.contains('open');
     const videoOpen = document.getElementById('videoViewer')?.classList.contains('open');
-    const sourcesOpen = document.getElementById('sourcesViewer')?.classList.contains('open');
     const mapOpen = document.getElementById('mapViewer')?.classList.contains('open');
     const deckOpen = document.getElementById('deckViewer')?.classList.contains('open');
     const tablesOpen = document.getElementById('tablesViewer')?.classList.contains('open');
-    document.querySelector('.app')?.classList.toggle('viewer-open', !!(htmlOpen || videoOpen || sourcesOpen || mapOpen || deckOpen || tablesOpen));
+    document.querySelector('.app')?.classList.toggle('viewer-open', !!(htmlOpen || videoOpen || mapOpen || deckOpen || tablesOpen));
 }
 
 /** Ferme le volet présentation (deck.js peut ne pas être chargé). */
@@ -10311,7 +10468,6 @@ function openHtmlViewer(html, msgId, loading) {
     const viewer = document.getElementById('htmlViewer');
     if (!viewer) return;
     closeVideoViewer();
-    closeSourcesViewer();
     closeMapViewer();
     closeDeckViewer();
     closeTablesViewer();
@@ -10608,7 +10764,6 @@ function openVideoViewer(videoUrl, msgId, loading, metaText, filename) {
     if (!viewer) return;
     if (!loading && !videoUrl) return;
     closeHtmlViewer();
-    closeSourcesViewer();
     closeMapViewer();
     closeDeckViewer();
     closeTablesViewer();
@@ -10729,7 +10884,6 @@ function openMapViewer(spec, msgId, loading) {
     if (!viewer) return;
     closeHtmlViewer();
     closeVideoViewer();
-    closeSourcesViewer();
     closeDeckViewer();
     closeTablesViewer();
     viewer.classList.add('open');
@@ -11297,36 +11451,9 @@ function bindViewerControls() {
         window.open(currentVideoUrl, '_blank', 'noopener,noreferrer');
     });
 
-    document.getElementById('sourcesViewerClose')?.addEventListener('click', closeSourcesViewer);
-
-    document.getElementById('sourcesViewerOpen')?.addEventListener('click', function () {
-        if (!currentSourceSelectedUrl) return;
-        window.open(currentSourceSelectedUrl, '_blank', 'noopener,noreferrer');
-    });
-
-    document.getElementById('sourcesViewerCopy')?.addEventListener('click', async function () {
-        if (!currentSourceItems.length) return;
-        const payload = currentSourceItems.map((item) => `[${item.index}] ${item.url}`).join('\n');
-        try {
-            await navigator.clipboard.writeText(payload);
-            showToast(t('Sources copiées dans le presse-papiers.'), 'info');
-        } catch (err) {
-            showToast(t('Impossible de copier les sources.'), 'error');
-        }
-    });
-
-    document.getElementById('sourcesViewerList')?.addEventListener('click', function (e) {
-        const item = e.target.closest('.sources-viewer-item');
-        if (!item) return;
-        const idx = Number(item.dataset.index || 0);
-        if (!idx) return;
-        setSourcesViewerSelection(idx);
-    });
-
     // Évite toute ouverture résiduelle (BFCache/navigation) au chargement.
     closeHtmlViewer();
     closeVideoViewer();
-    closeSourcesViewer();
     closeMapViewer();
     closeDeckViewer();
     closeTablesViewer();
@@ -11571,27 +11698,11 @@ async function handleRichCardClick(e) {
     }
 }
 
-function handleCitationLinkClick(e) {
-    const citationLink = e.target.closest('a.citation-link');
-    if (!citationLink) return;
-    if (!isSonarProConversation()) return;
-
-    const messageEl = citationLink.closest('.message');
-    if (!messageEl) return;
-
-    const preferredIndex = Number(citationLink.dataset.citationIndex || 0) || null;
-    if (!openSourcesViewerForMessage(messageEl, preferredIndex)) return;
-
-    e.preventDefault();
-    e.stopPropagation();
-}
-
 function bindRichCardsDelegation() {
     if (richCardsDelegationBound) return;
     richCardsDelegationBound = true;
     const chatMessagesEl = document.getElementById('chatMessages');
     chatMessagesEl?.addEventListener('click', handleRichCardClick);
-    chatMessagesEl?.addEventListener('click', handleCitationLinkClick);
 }
 
 function initRichAttachmentsUi() {
@@ -14084,6 +14195,35 @@ function createVoxtralTranscriber(opts) {
     } else {
         run();
     }
+})();
+
+// ---- Ce qui attend votre décision ----
+// favicon-status.js lit GET /jobs/status et émet `mia:activity` : quand une
+// décision attend (favicon orange), un lien dit combien et mène à la
+// conversation de la carte (ou à l'exécution de workflow qui attend).
+(function initWaitingLink() {
+    const link = document.getElementById('jobsWaiting');
+    const label = document.getElementById('jobsWaitingLabel');
+    if (!link || !label) return;
+
+    function apply(d) {
+        const n = d && d.waiting > 0 ? d.waiting : 0;
+        const url = d && typeof d.waitingUrl === 'string' ? d.waitingUrl : null;
+        link.hidden = n === 0 || !url;
+        if (link.hidden) return;
+        label.textContent = tn(n, '{n} décision vous attend', '{n} décisions vous attendent');
+        link.setAttribute('href', url);
+    }
+
+    link.addEventListener('click', (e) => {
+        const m = /^\/chat\/(\d+)$/.exec(link.getAttribute('href') || '');
+        if (m && typeof switchConversation === 'function') {
+            e.preventDefault();
+            switchConversation(m[1]);
+        }
+    });
+    window.addEventListener('mia:activity', (e) => apply(e.detail));
+    if (window.MiaFaviconStatus && window.MiaFaviconStatus.last) apply(window.MiaFaviconStatus.last);
 })();
 
 // ---- Tiroir des générations en cours + notifications de fin ----

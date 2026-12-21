@@ -75,8 +75,9 @@ final class ImageRegenerationTest extends TestCase
         $corps = $this->corps('regenerate');
         $image = strpos($corps, 'Message::isImageToolAnswer(');
         $this->assertIsInt($image, 'regenerate() ne distingue pas une réponse de l\'outil image.');
-        $this->assertLessThan(strpos($corps, 'Message::deleteLastAssistant('), $image);
-        $this->assertLessThan(strpos($corps, "header('Content-Type: text/event-stream')"), $image);
+        $this->assertLessThan(strpos($corps, 'self::discardLastAnswer($convId'), $image);
+        // Un texte, lui, repart en tour de chat (job `chat` → runSend).
+        $this->assertLessThan(strpos($corps, "JobQueue::enqueue(\n            'chat'"), $image);
 
         $regen = $this->corps('regenerateImage');
         $this->assertStringContainsString("JobQueue::enqueue(\n            'image'", $regen);
@@ -89,12 +90,13 @@ final class ImageRegenerationTest extends TestCase
         $js    = (string)file_get_contents(ROOT . '/public/assets/js/chat.js');
         $debut = strpos($js, "const regenBtn = e.target.closest('.btn-regen');");
         $this->assertIsInt($debut);
-        $corps = substr($js, (int)$debut, 9000);
+        $corps = substr($js, (int)$debut, 12000);
 
         $job   = strpos($corps, "attachJob(payload.job_id, { type: 'image'");
-        $garde = strpos($corps, 'guardStreamResponse(response, newContent)');
+        $chat  = strpos($corps, 'attachChatJob(payload.job_id, cid, newContent);');
         $this->assertIsInt($job, 'La réponse « job image » de /regenerate n\'est pas attachée.');
-        $this->assertLessThan($garde, $job, 'Le garde du flux prendrait la réponse JSON pour une erreur.');
+        $this->assertIsInt($chat, 'Un tour de chat rejoué s\'attache comme un envoi.');
+        $this->assertLessThan($chat, strpos($corps, "if (payload.type === 'chat') {"), 'Le type du job décide.');
         // L'outil engagé part avec la demande : il départage deux outils du même moteur.
         $this->assertStringContainsString("selectedTool?.type === 'image'", $corps);
     }

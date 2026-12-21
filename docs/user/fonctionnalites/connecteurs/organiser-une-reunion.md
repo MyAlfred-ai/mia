@@ -46,7 +46,8 @@ Ce que vous pouvez préciser :
 | *« marque-moi absent »*, *« en provisoire »* | La **disponibilité** affichée dans votre agenda |
 | *« en privé »*, *« important »* | La **confidentialité**, l'**importance** |
 
-Une répétition plus fine (le deuxième jeudi du mois…) se règle dans Outlook.
+Une répétition plus fine (le deuxième jeudi du mois…) se règle dans Outlook. Une réunion qui n'a lieu
+qu'une fois est toujours créée seule, jamais en série d'une seule date.
 
 ## Réserver une salle
 

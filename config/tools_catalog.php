@@ -107,9 +107,14 @@ return [
                 // au token que 2.5, mêmes tailles recommandées, qualités jusqu'à
                 // `max`, fond transparent en png/webp ; /v1/images/generations et
                 // /v1/images/edits seulement (Responses API non prise en charge).
+                // GIF animé (`output_format: gif`, guide relu le 2026-12-09,
+                // « Generate animated GIF output ») : proposé par MIA — cf.
+                // ImageOptions. 2 à 16 images (9 par défaut), 200 ms chacune,
+                // taille `auto` ; « Requires access to the GIF preview » : une
+                // organisation sans accès reçoit un refus, présenté comme tel.
                 // Nouveautés que MIA n'emploie pas : réglage `complexity`
-                // (défaut `high`), retouche guidée par annotations, sortie SVG
-                // et GIF animé. Remplaçants désignés de GPT Image 2, arrêté le
+                // (défaut `high`), retouche guidée par annotations, sortie SVG.
+                // Remplaçants désignés de GPT Image 2, arrêté le
                 // 10/02/2027. Flare devient le modèle proposé à la CRÉATION d'un
                 // outil (même prix que 2.5 Flare) ; les outils existants gardent
                 // le leur. Sunburst, le plus capable, n'est jamais un défaut.
@@ -121,7 +126,7 @@ return [
                     'sizes'          => ['auto', '1024x1024', '1536x1024', '1024x1536'],
                     'qualities'      => ['auto', 'low', 'medium', 'high', 'xhigh', 'max'],
                     'backgrounds'    => ['transparent'],
-                    'output_formats' => ['png', 'jpeg', 'webp'],
+                    'output_formats' => ['png', 'jpeg', 'webp', 'gif'],
                     'pricing' => [
                         'tokens_usd_per_1m' => ['text_input' => 5.00, 'image_input' => 8.00, 'image_output' => 30.00],
                         'source_url'        => 'https://developers.openai.com/api/docs/models/gpt-image-2.6-flare',
@@ -135,7 +140,7 @@ return [
                     'sizes'          => ['auto', '1024x1024', '1536x1024', '1024x1536'],
                     'qualities'      => ['auto', 'low', 'medium', 'high', 'xhigh', 'max'],
                     'backgrounds'    => ['transparent'],
-                    'output_formats' => ['png', 'jpeg', 'webp'],
+                    'output_formats' => ['png', 'jpeg', 'webp', 'gif'],
                     'pricing' => [
                         'tokens_usd_per_1m' => ['text_input' => 5.00, 'image_input' => 8.00, 'image_output' => 30.00],
                         'source_url'        => 'https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst',
@@ -292,7 +297,7 @@ return [
         // -------- Gemini --------
         'gemini' => [
             'label'         => 'Gemini (Nano Banana / Imagen)',
-            'default_model' => 'gemini-nano-banana-2.1',
+            'default_model' => 'gemini-nano-banana-3',
             'endpoints' => [
                 // {model} est substitué à l'exécution
                 'generate_content' => 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent',
@@ -300,16 +305,38 @@ return [
             ],
             'aspect_ratios' => ['1:1', '16:9', '9:16', '4:3', '3:4'],
             'models' => [
+                // Nano Banana 3 (GA 8 décembre 2026 — changelog, grille,
+                // dépréciations et référence `generateContent` relus en
+                // verbatim le 2026-12-09) : même appel `generateContent`, même
+                // tarif à l'image 1K que Nano Banana 2.1 (1 120 jetons de
+                // sortie à 30 $/M), niveau payant seulement. Ajoute le fond
+                // transparent natif (`imageConfig.background = TRANSPARENT`,
+                // PNG RGBA) et une réflexion réglable (défaut `medium`, jetons
+                // de réflexion à 7,50 $/M, NON comptés ici : MIA tarife à
+                // l'image) ; ses « images de réflexion » intermédiaires sont
+                // écartées de la réponse (ImageGenerator, parties `thought`).
+                // Google le désigne comme remplaçant de Nano Banana 2, Pro et
+                // Imagen 4. Modèle proposé à la CRÉATION d'un outil Gemini (les
+                // outils existants gardent le leur).
+                'gemini-nano-banana-3' => [
+                    'label'       => 'Nano Banana 3',
+                    'routing'     => 'generate_content',
+                    'default'     => true,
+                    'backgrounds' => ['transparent'],
+                    'pricing' => [
+                        'per_image_usd' => 0.0336,
+                        'source_url'    => 'https://ai.google.dev/gemini-api/docs/pricing#gemini-nano-banana-3',
+                        'note'          => 'Tarif officiel Google, niveau payant, image 1K — la résolution que MIA demande (aucune taille envoyée) ; jetons de réflexion non comptés. Vérifié le 2026-12-09.',
+                    ],
+                ],
                 // Nano Banana 2.1 (GA 6 octobre 2026, fiche et grille relues le
                 // 2026-11-10) : mise à jour de Nano Banana 2, à moitié prix,
                 // meilleure qualité et rendu du texte ; même appel
-                // `generateContent`, jusqu'à 14 images de référence. Modèle
-                // proposé à la CRÉATION d'un outil Gemini (les outils existants
-                // gardent le leur).
+                // `generateContent`, jusqu'à 14 images de référence. Toujours
+                // servi, sans date d'arrêt (dépréciations relues le 2026-12-09).
                 'gemini-nano-banana-2.1' => [
                     'label'   => 'Nano Banana 2.1 (Flash)',
                     'routing' => 'generate_content',
-                    'default' => true,
                     'pricing' => [
                         'per_image_usd' => 0.0336,
                         'source_url'    => 'https://ai.google.dev/gemini-api/docs/pricing#gemini-nano-banana-2.1',
@@ -320,8 +347,8 @@ return [
                 // (gemini-3.1-flash-image-preview, gemini-3-pro-image-preview)
                 // sont coupés par Google depuis le 25 juin 2026 — remappés en
                 // base par la migration 052. Nano Banana 2 est déprécié depuis
-                // le 06/10/2026 SANS date d'arrêt (remplaçant : Nano Banana
-                // 2.1) : aucun bloc `retirement` tant que Google n'en fixe pas.
+                // le 06/10/2026 SANS date d'arrêt (remplaçant désigné par
+                // Google au 2026-12-09 : Nano Banana 3) : aucun bloc `retirement` tant que Google n'en fixe pas.
                 'gemini-3.1-flash-image' => [
                     'label'   => 'Nano Banana 2 (Flash)',
                     'routing' => 'generate_content',
@@ -348,7 +375,7 @@ return [
                     'retirement' => [
                         'date'       => '2026-08-17',
                         'source_url' => 'https://ai.google.dev/gemini-api/docs/deprecations',
-                        'note'       => 'Google a arrêté Imagen 4. Remplaçant conseillé : Nano Banana 2.1 (Flash).',
+                        'note'       => 'Google a arrêté Imagen 4. Remplaçant conseillé : Nano Banana 3.',
                         'verified'   => '2026-09-10',
                     ],
                 ],

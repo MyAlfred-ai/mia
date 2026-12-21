@@ -168,9 +168,10 @@ final class CompanyProfileTest extends TestCase
     public function testLEntrepriseEstDonneeAuxTroisPrompts(): void
     {
         $chat = self::source('src/Controllers/ChatController.php');
-        $this->assertSame(3, substr_count($chat, 'CompanyProfile::promptFragment()'));
+        // Envoi (la régénération y passe aussi) et présentation.
+        $this->assertSame(2, substr_count($chat, 'CompanyProfile::promptFragment()'));
 
-        foreach (['function runSend(', 'function regenerate('] as $method) {
+        foreach (['function runSend('] as $method) {
             $body = substr($chat, (int)strpos($chat, $method), 60000);
             $profile = strpos($body, "\$systemPrompt = \$profile['system_prompt'] ?? 'Tu es un assistant utile.';");
             $company = strpos($body, '$systemPrompt .= CompanyProfile::promptFragment();');

@@ -142,10 +142,12 @@ final class PwaSafeAreaTest extends TestCase
     {
         // Sur mobile ces volets couvrent 100 % de la largeur en `top: 0` : sans
         // réserve, leur bouton « Fermer » — seul retour vers les menus — se
-        // retrouve sous l'horloge. Les trois barres sont mutualisées : la carte
-        // et la présentation réutilisent la coque `.html-viewer`.
+        // retrouve sous l'horloge. Les deux barres sont mutualisées : la carte
+        // et la présentation réutilisent la coque `.html-viewer`. (L'ancien
+        // volet des sources de Sonar Pro a laissé la place à la pastille des
+        // sources, sous la réponse.)
         $this->assertMatchesRegularExpression(
-            '/\.html-viewer-bar,\s*\.video-viewer-bar,\s*\.sources-viewer-bar\s*\{\s*'
+            '/\.html-viewer-bar,\s*\.video-viewer-bar\s*\{\s*'
                 . 'height:\s*calc\(46px \+ var\(--safe-top\)\);\s*'
                 . 'padding-top:\s*var\(--safe-top\);/',
             self::css(),

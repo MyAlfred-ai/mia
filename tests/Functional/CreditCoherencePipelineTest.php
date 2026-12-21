@@ -75,13 +75,21 @@ final class CreditCoherencePipelineTest extends DatabaseTestCase
         $texte = 'Souviens-toi que je préfère les réponses courtes';
         $question = Message::create($conv, 'user', $texte);
 
-        $r = (new ChatController())->runSend(
+        $chat = new ChatController();
+        $done = $chat->runSend(
             ['content' => $texte, 'llm' => 'openai::o3', 'user_msg_id' => (int)$question['id'], 'needs_title' => true],
             self::UTILISATEUR,
             $conv
         );
-
-        $this->assertTrue($r['done'] ?? false);
+        $this->assertTrue($done['done'] ?? false);
+        $this->assertNull($done['conversation_title'], 'Le titre ne retarde plus la fin du tour : il suit, après `done`.');
+        // Ce que ChatJob émet après `done` : le titre, et le coût relu avec lui.
+        $after = $chat->afterTurn();
+        $this->assertNotNull($after);
+        $this->assertTrue($after['turn_update']);
+        $this->assertNotSame('', (string)$after['conversation_title']);
+        $this->assertNull($chat->afterTurn(), 'Rédigé une seule fois.');
+        $r = $after + $done;
         $msg = (int)$r['msg_id'];
         // Le tour a payé : la réponse, le juge de la mémoire et le titre.
         $sources = $this->db()->query("SELECT source, message_id FROM usage_logs WHERE conversation_id = $conv ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);

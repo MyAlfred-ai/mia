@@ -56,7 +56,7 @@ final class UsageInsights
     ];
 
     /** Types de la trace d'actions qui disent « un connecteur a servi ». */
-    private const CONNECTOR_PREFIXES = ['drive_', 'gmail_', 'outlook_', 'calendar_', 'mscalendar_', 'tasks_', 'mstodo_', 'slack_', 'teams_'];
+    private const CONNECTOR_PREFIXES = ['drive_', 'gmail_', 'outlook_', 'calendar_', 'mscalendar_', 'tasks_', 'mstodo_', 'slack_', 'teams_', 'sharepoint_'];
     private const CONNECTOR_ACTIONS  = [
         'emails_search', 'agendas_search', 'everywhere_search', 'envoyer_message_slack', 'envoyer_message_teams', 'connecteur_active',
         'creer_google_doc', 'modifier_google_doc', 'creer_google_sheet', 'modifier_google_sheet',
@@ -64,6 +64,9 @@ final class UsageInsights
         'mettre_en_forme_google_doc', 'mettre_en_forme_google_sheet',
         'creer_brouillon_gmail', 'creer_brouillon_outlook', 'creer_evenement_agenda', 'creer_evenement_agenda_outlook', 'modifier_evenement_agenda', 'modifier_evenement_agenda_outlook',
         'creer_tache', 'modifier_tache', 'supprimer_tache', 'creer_tache_todo', 'modifier_tache_todo',
+        'creer_fichier_sharepoint', 'modifier_fichier_sharepoint', 'creer_dossier_sharepoint', 'deplacer_sharepoint',
+        'copier_sharepoint', 'supprimer_sharepoint', 'creer_element_liste_sharepoint',
+        'modifier_element_liste_sharepoint', 'supprimer_element_liste_sharepoint',
     ];
 
     /** Nombre de lignes détaillées avant « Autres » (modèles, assistants). */
@@ -208,13 +211,16 @@ final class UsageInsights
     }
 
     /**
-     * Modèles : part des réponses, temps médian et 9ᵉ décile, taux de relance.
+     * Modèles : part des réponses, temps médian et 9ᵉ décile, délai médian
+     * avant le premier mot, taux de relance, entrée moyenne par réponse et part
+     * de l'entrée relue en cache.
      *
-     * @param list<array{llm_provider:?string,llm_model:?string,response_ms:?int}> $responses réponses abouties
+     * @param list<array{llm_provider:?string,llm_model:?string,response_ms:?int,first_token_ms?:?int}> $responses réponses abouties
      * @param list<array{llm_provider:string,model:string,source:string,n:int}>    $regen     lignes chat/regenerate du grand livre
      * @param callable(string,string):string $label
+     * @param list<array{llm_provider:string,model:string,n:int,input:int,cached:int}> $tokens jetons d'entrée chat/regenerate du grand livre
      */
-    public static function modelStats(array $responses, array $regen, callable $label): array
+    public static function modelStats(array $responses, array $regen, callable $label, array $tokens = []): array
     {
         $groups = [];
         foreach ($responses as $r) {
@@ -224,20 +230,31 @@ final class UsageInsights
                 continue;
             }
             $k = $p . '::' . $m;
-            $groups[$k] ??= ['provider' => $p, 'model' => $m, 'responses' => 0, 'ms' => []];
+            $groups[$k] ??= ['provider' => $p, 'model' => $m, 'responses' => 0, 'ms' => [], 'first' => []];
             $groups[$k]['responses']++;
             if ((int)($r['response_ms'] ?? 0) > 0) {
                 $groups[$k]['ms'][] = (int)$r['response_ms'];
             }
+            if ((int)($r['first_token_ms'] ?? 0) > 0) {
+                $groups[$k]['first'][] = (int)$r['first_token_ms'];
+            }
         }
         $regenBy = [];
         foreach ($regen as $r) {
-            $k = (string)$r['llm_provider'] . '::' . (string)$r['model'];
+            $k = self::ledgerKey((string)$r['llm_provider'], (string)$r['model']);
             $regenBy[$k][(string)$r['source']] = ($regenBy[$k][(string)$r['source']] ?? 0) + (int)$r['n'];
+        }
+        $tokensBy = [];
+        foreach ($tokens as $r) {
+            $k = self::ledgerKey((string)$r['llm_provider'], (string)$r['model']);
+            $tokensBy[$k]['n']      = ($tokensBy[$k]['n'] ?? 0) + (int)$r['n'];
+            $tokensBy[$k]['input']  = ($tokensBy[$k]['input'] ?? 0) + (int)$r['input'];
+            $tokensBy[$k]['cached'] = ($tokensBy[$k]['cached'] ?? 0) + (int)$r['cached'];
         }
         $total = array_sum(array_column($groups, 'responses'));
         $rows  = [];
         foreach ($groups as $k => $g) {
+            $t = $tokensBy[$k] ?? ['n' => 0, 'input' => 0, 'cached' => 0];
             $rows[] = [
                 'provider'   => $g['provider'],
                 'model'      => $g['model'],
@@ -246,11 +263,34 @@ final class UsageInsights
                 'share'      => $total > 0 ? round($g['responses'] / $total * 100, 1) : 0.0,
                 'median_ms'  => self::quantile($g['ms'], 0.5),
                 'p90_ms'     => self::quantile($g['ms'], 0.9),
+                'first_ms'   => self::quantile($g['first'], 0.5),
                 'regen_rate' => self::regenRate((int)($regenBy[$k]['chat'] ?? 0), (int)($regenBy[$k]['regenerate'] ?? 0)),
+                'input_avg'  => $t['n'] > 0 ? (int)round($t['input'] / $t['n']) : null,
+                'cache_rate' => self::cacheRate($t['input'], $t['cached']),
             ];
         }
         usort($rows, static fn(array $a, array $b): int => $b['responses'] <=> $a['responses']);
         return self::withOthers($rows, 'responses', $total);
+    }
+
+    /**
+     * Clé « fournisseur::modèle » d'une ligne du grand livre : `llm_provider`
+     * y porte le slug complet (« anthropic::claude-opus-5 ») depuis le grand
+     * livre (UsageMeter), le seul fournisseur avant. Pure.
+     */
+    public static function ledgerKey(string $llmProvider, string $model): string
+    {
+        $provider = explode('::', $llmProvider, 2)[0];
+        if ($model === '' && str_contains($llmProvider, '::')) {
+            $model = explode('::', $llmProvider, 2)[1];
+        }
+        return $provider . '::' . $model;
+    }
+
+    /** Part (%) de l'entrée relue en cache, null sans entrée. Pure. */
+    public static function cacheRate(int $input, int $cached): ?float
+    {
+        return $input > 0 ? round(min($cached, $input) / $input * 100, 1) : null;
     }
 
     /**
@@ -398,7 +438,7 @@ final class UsageInsights
         // Réponses de la période : modèle, temps, erreur, assistant — une seule lecture.
         [$where, $params] = self::messageWindow($from, $to, $userId);
         $stmt = $db->prepare(
-            "SELECT m.llm_provider, m.llm_model, m.response_ms, (m.content LIKE '⚠%') AS err,
+            "SELECT m.llm_provider, m.llm_model, m.response_ms, m.first_token_ms, (m.content LIKE '⚠%') AS err,
                     c.profile_id, c.user_id, c.id AS conversation_id
              FROM messages m JOIN conversations c ON c.id = m.conversation_id
              WHERE m.role = 'assistant'$where"
@@ -408,6 +448,7 @@ final class UsageInsights
         $errors    = count(array_filter($responses, static fn(array $r): bool => (int)$r['err'] === 1));
         $ok        = array_values(array_filter($responses, static fn(array $r): bool => (int)$r['err'] === 0));
         $allMs     = array_map(static fn(array $r): int => (int)$r['response_ms'], array_filter($ok, static fn(array $r): bool => (int)$r['response_ms'] > 0));
+        $firstMs   = array_map(static fn(array $r): int => (int)$r['first_token_ms'], array_filter($ok, static fn(array $r): bool => (int)($r['first_token_ms'] ?? 0) > 0));
 
         // Relances : grand livre, par modèle et par assistant.
         [$lw, $lp] = self::ledgerWindow($from, $to, $userId);
@@ -424,6 +465,19 @@ final class UsageInsights
             $regenByProfile[$k][(string)$r['source']] = ($regenByProfile[$k][(string)$r['source']] ?? 0) + (int)$r['n'];
             if ($r['source'] === 'chat') { $chatTotal += (int)$r['n']; } else { $regenTotal += (int)$r['n']; }
         }
+
+        // Entrée des réponses (cache compris) : ce que chaque réponse relit, et
+        // la part servie depuis le cache du fournisseur.
+        $stmt = $db->prepare(
+            "SELECT llm_provider, model, COUNT(*) AS n, COALESCE(SUM(tokens_input), 0) AS input,
+                    COALESCE(SUM(tokens_input_cached), 0) AS cached
+             FROM usage_logs WHERE source IN ('chat', 'regenerate')$lw GROUP BY llm_provider, model"
+        );
+        $stmt->execute($lp);
+        $tokenRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $inputAll  = (int)array_sum(array_column($tokenRows, 'input'));
+        $cachedAll = (int)array_sum(array_column($tokenRows, 'cached'));
+        $turnsAll  = (int)array_sum(array_column($tokenRows, 'n'));
 
         $names = [];
         $activeProfiles = [];
@@ -450,7 +504,9 @@ final class UsageInsights
             static function (string $provider, string $model): string {
                 $m = $model !== '' ? LlmCatalog::model($provider, $model) : null;
                 return (string)($m['label'] ?? ($model !== '' ? $model : ucfirst($provider)));
-            }
+            },
+            array_map(static fn(array $r): array => ['llm_provider' => (string)$r['llm_provider'], 'model' => (string)$r['model'],
+                'n' => (int)$r['n'], 'input' => (int)$r['input'], 'cached' => (int)$r['cached']], $tokenRows)
         );
 
         // Bases : contributions depuis leur création, et celles qui dorment.
@@ -480,6 +536,9 @@ final class UsageInsights
             'regen_rate'   => self::regenRate($chatTotal, $regenTotal),
             'median_ms'    => self::quantile($allMs, 0.5),
             'p90_ms'       => self::quantile($allMs, 0.9),
+            'first_median_ms' => self::quantile($firstMs, 0.5),
+            'input_avg'    => $turnsAll > 0 ? (int)round($inputAll / $turnsAll) : null,
+            'cache_rate'   => self::cacheRate($inputAll, $cachedAll),
             'models'       => $models,
             'assistants'   => array_slice($assistants, 0, self::TOP_ROWS),
             'assistants_more' => max(0, count($assistants) - self::TOP_ROWS),

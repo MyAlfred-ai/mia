@@ -22,8 +22,9 @@ declare(strict_types=1);
  * qu'un client_id existe (peu importe d'où il vient).
  *
  * Les statiques pures (normalizeDomains, domainAllowed, guardLockout,
- * mergeDesiredState, normalizeLoginMessage, providerFromState) sont testables
- * sans base ni réseau — convention du repo.
+ * mergeDesiredState, normalizeLoginMessage, providerFromState,
+ * isPageNavigation, portalSilentProvider, tenantIsPrecise, ssoArrival) sont testables sans base ni réseau —
+ * convention du repo.
  */
 final class SsoRegistry
 {
@@ -103,7 +104,7 @@ final class SsoRegistry
      * puis devient un retour de connecteur traité comme une tentative de
      * connexion le jour où cet ordre bouge. (`gtasks_` y manquait.)
      */
-    public const CONNECTOR_PREFIXES = ['drive_', 'gmail_', 'gcal_', 'gtasks_', 'outlook_', 'mscal_', 'mstodo_', 'msteams_', 'onedrive_', 'slack_'];
+    public const CONNECTOR_PREFIXES = ['drive_', 'gmail_', 'gcal_', 'gtasks_', 'outlook_', 'mscal_', 'mstodo_', 'msteams_', 'mssharepoint_', 'onedrive_', 'slack_'];
 
     public const MAX_DOMAINS = 20;
 
@@ -220,14 +221,24 @@ final class SsoRegistry
     }
 
     /**
-     * True si le tenant désigne UNE organisation précise. Le rapprochement d'un
-     * compte Microsoft avec un compte existant par e-mail n'est sûr que dans ce
-     * cas (ou par domaine déclaré) : sur `common`, l'administrateur d'un tenant
-     * tiers peut placer n'importe quelle adresse dans l'annuaire.
+     * True si le tenant désigne UNE organisation (ID ou domaine vérifié) : sert
+     * au choix du flux de test des identifiants. Pour la CONFIANCE accordée aux
+     * adresses (rapprochement, création), voir tenantIsPrecise().
      */
     public static function microsoftTenantIsNamed(): bool
     {
         return !in_array(self::microsoftTenant(), ['common', 'organizations', 'consumers'], true);
+    }
+
+    /**
+     * True si le tenant est un IDENTIFIANT d'annuaire (GUID). Plus strict que
+     * microsoftTenantIsNamed() : un domaine vérifié (contoso.onmicrosoft.com)
+     * ne se compare pas au `tid` du jeton, donc n'atteste rien. Même règle que
+     * MicrosoftSsoProvider::mapClaims(), qui la lit ici. Pur, testable.
+     */
+    public static function tenantIsPrecise(string $tenant): bool
+    {
+        return preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $tenant) === 1;
     }
 
     // ---- Activation --------------------------------------------------------
@@ -487,6 +498,71 @@ final class SsoRegistry
         return self::domainAllowed($email, self::allowedDomains());
     }
 
+    // ---- Arrivée d'une identité SSO ----------------------------------------
+
+    public const ARRIVEE_CONNEXION     = 'login';  // identité déjà rattachée
+    public const ARRIVEE_RAPPROCHEMENT = 'link';   // compte existant trouvé par e-mail
+    public const ARRIVEE_CREATION      = 'create';
+
+    /**
+     * Que faire d'une identité SSO vérifiée par son fournisseur (pure, testable,
+     * appelée par AuthController::openSsoSession) ? Rend une des constantes
+     * ARRIVEE_*, sinon le code d'erreur de la page de connexion.
+     *
+     * Règles :
+     *  - identité déjà rattachée : elle se connecte quels que soient les
+     *    réglages (changer la liste de domaines n'éjecte personne), sauf
+     *    compte inactif ;
+     *  - RAPPROCHEMENT avec un compte existant : uniquement sur adresse
+     *    ATTESTÉE par le fournisseur. Un domaine déclaré n'atteste rien : sur
+     *    un annuaire ouvert, le tenant d'un tiers peut porter n'importe quelle
+     *    adresse de ce domaine ;
+     *  - un compte EXISTANT inactif est refusé avant tout rattachement ;
+     *  - CRÉATION par Microsoft sur un annuaire ouvert (pas d'identifiant
+     *    d'annuaire précis) : domaine listé ET adresse attestée. Liste vide =
+     *    personne — sinon tout compte Microsoft du monde ouvrirait un compte.
+     *    Annuaire précis, ou Google : liste vide = tout le monde (historique).
+     *
+     * @param array<string,mixed>|null $parIdentite compte trouvé par (fournisseur, sujet)
+     * @param array<string,mixed>|null $parEmail    compte trouvé par e-mail
+     * @param list<string>             $domaines    domaines autorisés normalisés
+     */
+    public static function ssoArrival(
+        string $provider,
+        string $email,
+        bool $emailVerified,
+        ?array $parIdentite,
+        ?array $parEmail,
+        array $domaines,
+        bool $tenantPrecis
+    ): string {
+        if ($parIdentite !== null) {
+            return empty($parIdentite['is_active']) ? 'inactive' : self::ARRIVEE_CONNEXION;
+        }
+        if ($email === '') {
+            return 'no_email';
+        }
+        // Restriction de domaine : seulement à l'arrivée d'un compte non rattaché.
+        if (!self::domainAllowed($email, $domaines)) {
+            return 'domain_denied';
+        }
+        if ($parEmail !== null) {
+            if (!$emailVerified) {
+                return 'email_taken';
+            }
+            return empty($parEmail['is_active']) ? 'inactive' : self::ARRIVEE_RAPPROCHEMENT;
+        }
+        if ($provider === self::MICROSOFT && !$tenantPrecis) {
+            if ($domaines === []) {
+                return 'domain_denied';
+            }
+            if (!$emailVerified) {
+                return 'email_unverified';
+            }
+        }
+        return self::ARRIVEE_CREATION;
+    }
+
     // ---- Message de la page de connexion -----------------------------------
 
     /**
@@ -546,6 +622,70 @@ final class SsoRegistry
             }
         }
         return self::GOOGLE;
+    }
+
+    // ---- Arrivée depuis le portail interne (connexion sans clic) -----------
+
+    /**
+     * Paramètre d'URL posé par le portail interne sur la page de connexion :
+     * `/auth/login?sso=google`. C'est un OPT-IN : le même code tourne chez des
+     * clients qui se connectent par Microsoft ou par mot de passe, et une
+     * visite directe (sans ce paramètre) doit rester exactement ce qu'elle
+     * était.
+     */
+    public const PORTAL_PARAM = 'sso';
+
+    /**
+     * La requête est-elle une vraie navigation de page ? (pur, testable)
+     *
+     * Seule une navigation peut être renvoyée chez un fournisseur d'identité :
+     * rediriger un `fetch()` vers un autre site ne connecterait personne et
+     * ferait échouer l'appel sans message. `Sec-Fetch-Mode` tranche quand le
+     * navigateur l'envoie ; à défaut (navigateurs anciens), `Accept` doit
+     * demander du HTML.
+     */
+    public static function isPageNavigation(string $methode, ?string $secFetchMode, string $accept): bool
+    {
+        if ($methode !== 'GET') {
+            return false;
+        }
+        if ($secFetchMode !== null && $secFetchMode !== '') {
+            return strtolower($secFetchMode) === 'navigate';
+        }
+        return stripos($accept, 'text/html') !== false;
+    }
+
+    /**
+     * Fournisseur vers lequel partir SANS afficher la page de connexion, ou
+     * null pour l'afficher comme d'habitude (pur, testable).
+     *
+     * Toutes les conditions sont requises :
+     *  - le signal exact `sso=google` (rien d'autre : Microsoft et le mot de
+     *    passe gardent leur page de connexion) ;
+     *  - aucun `error` dans l'URL : un refus ou un échec revenu du fournisseur
+     *    s'affiche avec son message et ne relance JAMAIS le départ (pas de
+     *    boucle) ;
+     *  - une vraie navigation de page (cf. isPageNavigation) ;
+     *  - hors application mobile : Google refuse sa page de connexion dans une
+     *    WebView, l'application passe par son bouton natif ;
+     *  - Google activé ET configuré (`usableProviders()`), sinon le signal est
+     *    ignoré.
+     *
+     * @param array<string,mixed> $query       paramètres de l'URL ($_GET)
+     * @param list<string>        $utilisables fournisseurs activés et configurés
+     */
+    public static function portalSilentProvider(array $query, bool $navigation, bool $appMobile, array $utilisables): ?string
+    {
+        if (($query[self::PORTAL_PARAM] ?? null) !== self::GOOGLE) {
+            return null;
+        }
+        if (array_key_exists('error', $query)) {
+            return null;
+        }
+        if (!$navigation || $appMobile) {
+            return null;
+        }
+        return in_array(self::GOOGLE, $utilisables, true) ? self::GOOGLE : null;
     }
 
     // ---- Interne -----------------------------------------------------------

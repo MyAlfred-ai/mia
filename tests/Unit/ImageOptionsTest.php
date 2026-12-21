@@ -49,7 +49,14 @@ final class ImageOptionsTest extends TestCase
         foreach (ImageOptions::catalogCapabilities() as $provider => $models) {
             foreach ($models as $model => $caps) {
                 $this->assertSame([], array_diff($caps['output_formats'], ImageOptions::OUTPUT_FORMATS), "$provider/$model : format inconnu.");
-                if ($caps['transparent']) {
+                if ($caps['transparent'] && $provider === 'gemini') {
+                    // Gemini : aucun type MIME envoyé ; avec `background:
+                    // TRANSPARENT` et sans type, Google rend un PNG (référence
+                    // generateContent, ImageConfig.background, relue le
+                    // 2026-12-09). Aucun format ne doit donc être proposé :
+                    // un JPEG choisi partirait en 400.
+                    $this->assertSame([], $caps['output_formats'], "$provider/$model : transparence sans type MIME envoyé.");
+                } elseif ($caps['transparent']) {
                     $this->assertNotSame([], array_intersect($caps['output_formats'], ImageOptions::TRANSPARENT_FORMATS), "$provider/$model : transparence sans format qui la garde.");
                 }
             }
@@ -62,7 +69,7 @@ final class ImageOptionsTest extends TestCase
         $this->assertSame('png', ImageOptions::normalize(['background' => 'transparent', 'output_format' => 'jpeg'])['output_format']);
         $this->assertSame('webp', ImageOptions::normalize(['background' => 'transparent', 'output_format' => 'webp'])['output_format']);
         $this->assertSame('jpeg', ImageOptions::normalize(['output_format' => 'JPG'])['output_format']);
-        $this->assertSame(['background' => '', 'output_format' => '', 'format' => ''], ImageOptions::normalize(['background' => 'vert', 'output_format' => 'gif', 'format' => 'panorama']));
+        $this->assertSame(['background' => '', 'output_format' => '', 'format' => ''], ImageOptions::normalize(['background' => 'vert', 'output_format' => 'bmp', 'format' => 'panorama']));
 
         $nano = ImageOptions::capabilities('gemini', 'gemini-3.1-flash-image');
         $this->assertSame(['background' => '', 'output_format' => '', 'format' => 'portrait'],
@@ -90,7 +97,7 @@ final class ImageOptionsTest extends TestCase
         $this->assertSame(['size' => '1024x1024'], ImageOptions::resolve('openai', 'gpt-image-2', ['size' => '3840x2160', 'format' => 'square']));
         $this->assertSame(['aspect_ratio' => '9:16'], ImageOptions::resolve('gemini', 'gemini-3-pro-image', ['format' => 'portrait', 'background' => 'transparent']));
         $this->assertSame(['size' => '1024x1024'], ImageOptions::resolve('openai', 'dall-e-3', ['size' => '1024x1024', 'output_format' => 'png']), 'DALL-E : ni fond ni format.');
-        $this->assertSame(['background' => 'transparent'], ImageGenerator::outputFields(['background' => 'transparent', 'output_format' => 'gif']));
+        $this->assertSame(['background' => 'transparent'], ImageGenerator::outputFields(['background' => 'transparent', 'output_format' => 'tiff']));
         $this->assertSame('jpg', ImageOptions::extension('jpeg'));
         $this->assertSame('png', ImageOptions::extension(''));
         $this->assertSame(['responseModalities' => ['TEXT', 'IMAGE']], ImageGenerator::geminiGenerationConfig('gemini-3.1-flash-image', '7:3'), 'Un rapport inconnu du modèle : pas de bloc, l’API le refuserait.');

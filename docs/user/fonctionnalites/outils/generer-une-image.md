@@ -13,8 +13,9 @@ engage la conversation : [Les outils](index.md).
 1. Cliquez le bouton **+** sous le champ de saisie, section **Créer**, puis choisissez un outil
    **image**. Vous pouvez aussi accepter la suggestion **Utiliser …** qui s'affiche quand votre
    message décrit une image.
-2. Décrivez l'image voulue : sujet, style, cadrage, couleurs. Vous pouvez joindre une image de
-   départ.
+2. Décrivez l'image voulue : sujet, style, cadrage, couleurs. Vous pouvez joindre une ou plusieurs
+   images de départ et des documents — une fiche, un brief, une charte — dont l'image doit tenir
+   compte.
 3. Envoyez. Le message « 🎨 Génération en cours… (15–30 s) » s'affiche.
 
 ## Résultat
@@ -23,10 +24,30 @@ L'image apparaît avec ses actions : **Copier**, **Regénérer**, **Télécharge
 **Partager**.
 
 Le format — carré, portrait, paysage —, la qualité, le **fond transparent** et le **format du
-fichier** (PNG, JPEG, WebP) sont réglés par votre administrateur sur l'outil ; un assistant peut
+fichier** (PNG, JPEG, WebP, ou **GIF animé** sur GPT Image 2.6) sont réglés par votre administrateur sur l'outil ; un assistant peut
 les préciser pour ses propres images. Pour un autre format, demandez-le dans votre description : le
 moteur en tient compte s'il le peut. Une image à fond transparent s'enregistre en PNG (ou WebP) et
 se pose telle quelle sur un document ou une page.
+
+## Faire un GIF animé
+
+Avec un outil image sur **GPT Image 2.6** (Flare ou Sunburst), MIA rend aussi des **GIF animés** :
+quelques images en boucle (neuf, un peu moins de deux secondes).
+
+1. Choisissez l'outil image, comme pour une image.
+2. Demandez un GIF : *« fais un GIF d'un chat qui saute »*, *« une image animée de notre logo »*,
+   ou, après une image, *« anime-la »*. Décrivez le **mouvement** et la **boucle** voulus : *« la
+   lanterne monte, s'allume, puis redescend »*.
+3. Envoyez. Le GIF s'affiche animé, se télécharge en **.gif**, se partage et apparaît dans
+   **Mes créations**.
+
+Un assistant qui génère des images vous le rend de la même façon, s'il se sert d'un tel outil.
+
+- Un GIF prend un peu plus de temps qu'une image — une vingtaine de secondes. Son coût s'affiche
+  dessous, comme pour une image.
+- OpenAI choisit sa taille : l'orientation et le fond transparent ne s'y appliquent pas.
+- Un style *« dessin animé »* reste une image fixe : demandez un GIF ou une image animée.
+- Pour repartir d'un GIF (*« la même en bleu »*), MIA part de sa première image.
 
 ## Ajuster sans tout recommencer
 
@@ -39,6 +60,22 @@ Pour repartir de zéro, formulez une **nouvelle** demande : *« génère une nou
 La conversation est prise en compte : après avoir discuté d'une affiche, *« fais-en une version
 verticale »* suffit. Avec un assistant, sa personnalité et ses documents — une charte graphique,
 un logo — guident aussi l'image.
+
+## Vos fichiers et vos images
+
+Le moteur d'image ne lit ni la conversation ni vos documents : MIA écrit pour lui une description
+complète à partir de ce que vous avez envoyé.
+
+- **Documents joints** — texte, Word, PDF… — à la demande ou plus tôt dans la conversation : leur
+  contenu est repris. Après avoir joint la fiche d'une mascotte, *« dessine la mascotte de la
+  fiche »* suffit.
+- **Images jointes à la demande** : toutes partent au moteur — *« combine ces deux images »*,
+  *« mets ce personnage sur une plage »*.
+- **Une photo envoyée plus tôt** est reprise quand votre demande en parle : *« notre personnage au
+  ski »*, *« mets le personnage de ma photo à côté du sapin »*.
+- **5 images** au plus par génération, toutes origines confondues.
+- La ligne **Génération d'une image — D'après « … »**, sous l'image, nomme les documents et images
+  qui ont servi.
 
 ## Reprendre les images d'un assistant ou d'une base
 
@@ -81,4 +118,7 @@ personnage, le produit ou le logo.
 | « Aucun outil de génération d'image autorisé sélectionné ou introuvable. » | L'outil a été retiré, désactivé ou n'est plus autorisé pour votre groupe. En choisir un autre dans le menu **+**. |
 | « L'outil qui a créé cette image n'est plus disponible… » après **Regénérer** | Choisir un outil image dans le menu **+**, puis cliquer à nouveau **Regénérer** — ou redemander l'image. |
 | Chaque demande crée une image sans tenir compte de la précédente | Le moteur ne sait pas retoucher. Voir avec un administrateur. |
+| « GIF animé impossible avec cet outil » | Le modèle de l'outil ne fait pas de GIF. Choisir dans le menu **+** un outil image sur GPT Image 2.6, ou demander à un administrateur d'en créer un. |
+| « OpenAI n'a pas rendu le GIF animé… en aperçu chez OpenAI » | Votre organisation n'a pas encore accès au GIF chez OpenAI. Demander une image fixe, et prévenir un administrateur. |
 | L'image ne reprend pas le modèle voulu, pas de ligne « D'après … » | Nommez l'image (son nom de fichier) dans la demande. Vérifiez que sa base est cochée sous le champ de saisie, ou liée à l'assistant. Le moteur doit savoir partir d'une image. |
+| L'image ignore le document joint | Vérifiez la ligne « D'après … » : sans le nom du document, il n'a pas été lu — un PDF numérisé (une photo de page) n'a pas de texte. Recopiez l'essentiel dans votre demande. |

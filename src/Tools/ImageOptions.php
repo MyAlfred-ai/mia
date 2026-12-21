@@ -16,6 +16,17 @@ declare(strict_types=1);
  * `aspect_ratios`) : un écran ne propose que ce que l'API du modèle accepte,
  * et ImageGenerator n'envoie que cela (resolve). Tout est pur, sauf la
  * lecture du catalogue.
+ *
+ * GIF ANIMÉ (`output_format: gif`, GPT Image 2.6 Flare et Sunburst — guide
+ * « Image generation » d'OpenAI, section « Generate animated GIF output »,
+ * relu le 2026-12-09) : un format de fichier comme les autres pour les trois
+ * niveaux, plus une demande au fil de la conversation (wantsAnimation : « fais
+ * un GIF de… »). Il l'emporte sur un fond transparent (GIF et transparence ne
+ * se cumulent pas chez OpenAI, qui n'accepte la transparence qu'en PNG ou
+ * WebP) et laisse OpenAI choisir la taille de chaque image de l'animation
+ * (`size: auto` — le nombre d'images × leurs dimensions doit tenir dans un
+ * budget de pixels que la doc ne chiffre pas : une taille fixe risquerait un
+ * refus). Nombre d'images et durée : ceux d'OpenAI (9 images, 200 ms).
  */
 final class ImageOptions
 {
@@ -23,7 +34,10 @@ final class ImageOptions
     public const BACKGROUNDS = ['', 'transparent'];
 
     /** Formats de fichier connus ; '' = celui du modèle (PNG chez OpenAI). */
-    public const OUTPUT_FORMATS = ['png', 'jpeg', 'webp'];
+    public const OUTPUT_FORMATS = ['png', 'jpeg', 'webp', 'gif'];
+
+    /** Le format animé : un GIF de quelques images en boucle. */
+    public const ANIMATED_FORMAT = 'gif';
 
     /** Formats qui gardent la transparence (référence OpenAI : png ou webp). */
     public const TRANSPARENT_FORMATS = ['png', 'webp'];
@@ -42,7 +56,9 @@ final class ImageOptions
      * tailles (OpenAI) ou ses rapports (Gemini) ; un modèle qui n'a rien à
      * régler rend trois listes vides — l'écran n'affiche alors rien.
      *
-     * @return array{transparent: bool, transparent_preview: bool, output_formats: list<string>, formats: list<string>}
+     * `animated` = le modèle sait rendre un GIF animé (dérivé de ses formats).
+     *
+     * @return array{transparent: bool, transparent_preview: bool, output_formats: list<string>, formats: list<string>, animated: bool}
      */
     public static function capabilities(string $provider, string $model): array
     {
@@ -75,6 +91,7 @@ final class ImageOptions
             'transparent_preview' => $transparent && !empty($info['transparent_preview']),
             'output_formats'      => $outputs,
             'formats'             => $formats,
+            'animated'            => in_array(self::ANIMATED_FORMAT, $outputs, true),
         ];
     }
 
@@ -82,9 +99,60 @@ final class ImageOptions
     public static function capabilitiesOf(array $tool): array
     {
         if (($tool['type'] ?? 'image') !== 'image') {
-            return ['transparent' => false, 'transparent_preview' => false, 'output_formats' => [], 'formats' => []];
+            return ['transparent' => false, 'transparent_preview' => false, 'output_formats' => [], 'formats' => [], 'animated' => false];
         }
         return self::capabilities((string)($tool['provider'] ?? ''), (string)($tool['model'] ?? ''));
+    }
+
+    /** L'outil sait-il rendre un GIF animé ? */
+    public static function supportsAnimation(array $tool): bool
+    {
+        return !empty(self::capabilitiesOf($tool)['animated']);
+    }
+
+    /**
+     * L'outil réglé pour rendre un GIF animé : format GIF, fond transparent
+     * retiré (le GIF l'emporte, cf. normalize) ; le reste de sa configuration
+     * ne bouge pas. Pure.
+     */
+    public static function animatedTool(array $tool): array
+    {
+        $tool = self::applyTo($tool, ['output_format' => self::ANIMATED_FORMAT]);
+        $config = json_decode((string)($tool['config_json'] ?? ''), true);
+        if (is_array($config) && array_key_exists('background', $config)) {
+            $config['background'] = '';
+            $tool['config_json'] = (string)json_encode($config, JSON_UNESCAPED_UNICODE);
+        }
+        return $tool;
+    }
+
+    /**
+     * La demande veut-elle une image ANIMÉE ? Lecture prudente (FR, EN) : un
+     * GIF, une image (logo, icône, illustration…) animée, « anime-la », « qui
+     * bouge ». Jamais le style « dessin animé » ni le style « anime », ni
+     * « en mouvement » (une photo d'un coureur en mouvement est fixe) : une
+     * image fixe rendue par erreur en GIF n'aurait ni la taille ni la qualité
+     * attendues. Pure.
+     */
+    public static function wantsAnimation(string $text): bool
+    {
+        $t = mb_strtolower($text);
+        // Le style, jamais une animation : retiré avant de chercher.
+        $t = (string)preg_replace('/(*UCP)\bdessins?\s+anim[ée]s?\b|\b(?:style|façon|manière|genre|esthétique|look)\s+(?:d[\'’]\s*)?anim[ée]s?\b|\banime\s+style\b|\bcartoons?\b/u', ' ', $t);
+        $patterns = [
+            '/(*UCP)\bgifs?\b/u',
+            '/(*UCP)\b(?:image|images|illustration|illustrations|logo|logos|icône|icônes|icone|pictogramme|pictogrammes|picto|sticker|stickers|autocollant|bannière|bannières|visuel|visuels|dessin|scène|personnage|mascotte)\s+(?:\w+\s+){0,2}animée?s?\b/u',
+            '/(*UCP)\banim(?:e|er|es|ez|ons)[\s-]+(?:la|le|les|moi|nous|l[\'’]|cette|ce|cet|ces|mon|ma|mes|notre|nos|son|sa|ses)\b/u',
+            '/(*UCP)\bfais(?:-la|-le|-les)?\s+(?:la\s+|le\s+|les\s+)?bouger\b|\bqui\s+bougen?t?\b/u',
+            '/(*UCP)\ben\s+boucle\s+anim/u',
+            '/(*UCP)\banimated\b|\banimate\s+(?:it|this|the|my|our|a|an)\b/u',
+        ];
+        foreach ($patterns as $re) {
+            if (preg_match($re, $t) === 1) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Le modèle a-t-il au moins une option à régler ? */
@@ -129,6 +197,12 @@ final class ImageOptions
                 $fmt = '';
             }
         }
+        // Un GIF animé l'emporte sur le fond transparent : OpenAI ne garde la
+        // transparence qu'en PNG ou WebP, et l'animation est la demande la
+        // plus précise (on ne demande pas un GIF par hasard).
+        if ($out === self::ANIMATED_FORMAT) {
+            $bg = '';
+        }
         if ($bg === 'transparent' && !in_array($out, self::TRANSPARENT_FORMATS, true)) {
             $possibles = $caps !== null ? (array)($caps['output_formats'] ?? []) : self::OUTPUT_FORMATS;
             $keeps = array_values(array_intersect(self::TRANSPARENT_FORMATS, $possibles));
@@ -142,7 +216,8 @@ final class ImageOptions
      * Combine des niveaux, du plus général au plus précis (outil, assistant,
      * brique) : une valeur non vide remplace celle d'avant. Un fond
      * transparent posé plus haut et un JPEG choisi plus bas se contredisent :
-     * normalize() les départage ensuite (PNG). Pure.
+     * normalize() les départage ensuite (PNG) ; avec un GIF animé, c'est le
+     * GIF qui reste. Pure.
      */
     public static function merge(array ...$layers): array
     {
@@ -232,6 +307,19 @@ final class ImageOptions
             }
         }
         unset($config['format']);
+        if ($o['output_format'] === self::ANIMATED_FORMAT) {
+            // Chaque image de l'animation : taille choisie par OpenAI dans ses
+            // limites (« Use auto to let the API choose a frame size ») — une
+            // taille fixe × 9 images peut dépasser le budget de pixels. Ni
+            // orientation ni compression (refusée avec un GIF).
+            unset($config['output_compression']);
+            if (in_array('auto', $provider === 'openai' ? self::openAiSizes($model) : [], true)) {
+                $config['size'] = 'auto';
+            } else {
+                unset($config['size']);
+            }
+            return $config;
+        }
         return $o['format'] !== '' ? self::orient($provider, $model, $config, $o['format']) : $config;
     }
 
@@ -268,6 +356,7 @@ final class ImageOptions
         return match ($outputFormat) {
             'jpeg'  => 'jpg',
             'webp'  => 'webp',
+            'gif'   => 'gif',
             default => 'png',
         };
     }
@@ -299,6 +388,7 @@ final class ImageOptions
                 'png'  => 'PNG',
                 'jpeg' => 'JPEG',
                 'webp' => 'WebP',
+                'gif'  => t('GIF animé'),
             ],
             'formats' => [
                 ''          => t('Non spécifié'),
@@ -309,6 +399,7 @@ final class ImageOptions
             'transparent'      => t('Fond transparent'),
             'transparent_hint' => t('Le sujet se détache sur un fond vide : logo, pictogramme, produit détouré. Le fichier passe en PNG (ou WebP), seuls formats qui gardent la transparence.'),
             'preview'          => t('en aperçu chez le fournisseur'),
+            'animated_hint'    => t('Quelques images en boucle, taille choisie par OpenAI. En aperçu chez OpenAI : votre organisation doit y avoir accès.'),
             'output_format'    => t('Format du fichier'),
             'format'           => t('Format'),
         ];

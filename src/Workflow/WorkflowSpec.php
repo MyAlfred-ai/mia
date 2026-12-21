@@ -291,6 +291,7 @@ final class WorkflowSpec
         'slack'      => 'slack',
         'teams'      => 'teams',
         'drive'      => 'drive',
+        'sharepoint' => 'sharepoint',
         'n8n'        => 'tool:n8n',
         'gamma'      => 'tool:gamma',
     ];
@@ -2592,24 +2593,66 @@ final class WorkflowSpec
         if (self::writesWithNothing($node)) {
             $add($k, 'write', self::LEVEL_WARN, t('L’étape peut agir, mais aucun outil n’est relié : choisissez une source à laquelle écrire.'));
         }
-        $needsTools = $node['write'] !== self::WRITE_NONE || array_filter($node['sources'], static fn($s) => $s !== 'web') !== [];
-        if ($needsTools && isset($ctx['tool_llms'])) {
-            $llm = self::effectiveLlm($node, $ctx);
-            if ($llm !== '' && empty($ctx['tool_llms'][$llm])) {
-                $add($k, 'llm', self::LEVEL_WARN, t('Le modèle de cette étape ne sait pas utiliser les connecteurs : ses sources seront ignorées.'));
+        // Gemini : sans personne devant l'écran, la recherche Google est interdite
+        // (WebSearchPolicy) — l'étape ne cherchera pas, autant le dire à la publication.
+        if (in_array('web', $node['sources'], true)) {
+            $webLlm = self::turnLlm($node, $ctx);
+            if ($webLlm !== '' && !WebSearchPolicy::googleSearchAllowed(LLMFactory::provider($webLlm), true)) {
+                $add($k, 'llm', self::LEVEL_WARN, t('Avec Gemini, cette étape ne cherche pas sur Internet : choisissez un autre modèle pour qu’elle le fasse.'));
             }
+        }
+        if (self::stepUsesConnectors($node) && self::modelLacksTools($node, $ctx)) {
+            $add($k, 'llm', self::LEVEL_WARN, t('Le modèle de cette étape ne sait pas utiliser les connecteurs : ses sources seront ignorées.'));
         }
         // Une table permanente se lit par les outils de tables : sans eux, le
         // modèle n'en voit que le début (KbTablePrompt::preview).
-        $tables = array_values(array_filter($node['kb_ids'], static fn(int $id): bool => !empty($ctx['kbs'][$id]['table'])));
-        if ($tables !== [] && isset($ctx['tool_llms'])) {
-            $llm = self::effectiveLlm($node, $ctx);
-            if ($llm !== '' && empty($ctx['tool_llms'][$llm])) {
-                $add($k, 'sources', self::LEVEL_WARN, t('Le modèle de cette étape ne sait pas utiliser les outils : la table « {nom} » ne sera lue qu’en aperçu (ses {n} premières lignes). Choisissez un modèle qui sait utiliser les connecteurs pour la lire en entier.', [
-                    'nom' => (string)$ctx['kbs'][$tables[0]]['name'], 'n' => KbTablePrompt::PREVIEW_ROWS,
-                ]));
-            }
+        $tables = self::stepTables($node, $ctx);
+        if ($tables !== [] && self::modelLacksTools($node, $ctx)) {
+            $add($k, 'sources', self::LEVEL_WARN, t('Le modèle de cette étape ne sait pas utiliser les outils : la table « {nom} » ne sera lue qu’en aperçu (ses {n} premières lignes). Choisissez un modèle qui sait utiliser les connecteurs pour la lire en entier.', [
+                'nom' => (string)$ctx['kbs'][$tables[0]]['name'], 'n' => KbTablePrompt::PREVIEW_ROWS,
+            ]));
         }
+    }
+
+    /** Une étape qui écrit, ou qui consulte un connecteur autre qu'Internet. */
+    private static function stepUsesConnectors(array $node): bool
+    {
+        return ($node['write'] ?? self::WRITE_NONE) !== self::WRITE_NONE
+            || array_filter((array)($node['sources'] ?? []), static fn($s): bool => $s !== 'web') !== [];
+    }
+
+    /** Tables permanentes que lit une étape (elles se lisent par les outils de tables). @return list<int> */
+    private static function stepTables(array $node, array $ctx): array
+    {
+        return array_values(array_filter((array)($node['kb_ids'] ?? []), static fn($id): bool => !empty($ctx['kbs'][$id]['table'])));
+    }
+
+    /** Le modèle qui travaillera pour la brique ne sait pas piloter d'outils (inconnu : on ne conclut rien). */
+    private static function modelLacksTools(array $node, array $ctx): bool
+    {
+        if (!isset($ctx['tool_llms'])) {
+            return false;
+        }
+        $llm = self::effectiveLlm($node, $ctx);
+        return $llm !== '' && empty($ctx['tool_llms'][$llm]);
+    }
+
+    /**
+     * La brique a besoin d'un modèle qui pilote des outils — une étape qui
+     * écrit, consulte un connecteur autre qu'Internet ou lit une table ; une
+     * action qui agit (lire Slack n'en demande pas) — et le modèle qui
+     * travaillera pour elle n'en pilote pas : ses sources, ses écritures, ses
+     * tables seraient ignorées. Même règle que les avertissements de
+     * « À régler ».
+     */
+    public static function ignoresTools(array $node, array $ctx): bool
+    {
+        $needs = match ($node['type'] ?? '') {
+            self::TYPE_STEP   => self::stepUsesConnectors($node) || self::stepTables($node, $ctx) !== [],
+            self::TYPE_ACTION => !self::isReadingAction($node),
+            default           => false,
+        };
+        return $needs && self::modelLacksTools($node, $ctx);
     }
 
     private static function actionIssues(array $def, array $node, array $ctx, array &$names, array $available, callable $add): void
@@ -2644,11 +2687,8 @@ final class WorkflowSpec
         }
         // Lire Slack : les messages sont lus AVANT le tour, le modèle ne fait
         // que rédiger la pièce — pas besoin qu'il pilote les connecteurs.
-        if (isset($ctx['tool_llms']) && !$reading) {
-            $llm = self::effectiveLlm($node, $ctx);
-            if ($llm !== '' && empty($ctx['tool_llms'][$llm])) {
-                $add($k, 'llm', self::LEVEL_BLOCK, t('Le modèle de cette action ne sait pas utiliser les connecteurs : choisissez-en un autre.'));
-            }
+        if (!$reading && self::modelLacksTools($node, $ctx)) {
+            $add($k, 'llm', self::LEVEL_BLOCK, t('Le modèle de cette action ne sait pas utiliser les connecteurs : choisissez-en un autre.'));
         }
     }
 
@@ -2914,6 +2954,25 @@ final class WorkflowSpec
         if ($node['can_return'] && self::returnTarget($def, $node) === null) {
             $add($k, 'returns_to', self::LEVEL_WARN, t('Aucune étape avant cette validation ne peut être refaite : « Renvoyer » ne sera pas proposé.'));
         }
+    }
+
+    /**
+     * Modèle réellement employé par le tour d'une étape, tel que le moteur le
+     * résout (ChatController::scheduledTurnLlm) : l'assistant impose le sien,
+     * même sans outils (vide = défaut de l'application) ; sans assistant,
+     * celui de l'étape s'il est encore proposé, sinon le défaut. Pure ; ne
+     * dépend pas de `tool_llms`, contrairement à effectiveLlm.
+     */
+    public static function turnLlm(array $node, array $ctx): string
+    {
+        $default = (string)($ctx['default_llm'] ?? '');
+        $pid = $node['profile_id'] ?? null;
+        if ($pid !== null && isset($ctx['profiles'][$pid])) {
+            $own = trim((string)($ctx['profiles'][$pid]['default_llm'] ?? ''));
+            return $own !== '' ? $own : $default;
+        }
+        $llm = (string)($node['llm'] ?? '');
+        return $llm !== '' && isset($ctx['llms'][$llm]) ? $llm : $default;
     }
 
     /** Modèle qui travaillera pour une étape ou une action (règle du tour). */

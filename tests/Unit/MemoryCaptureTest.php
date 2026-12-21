@@ -263,7 +263,8 @@ final class MemoryCaptureTest extends TestCase
         $this->assertStringNotContainsString('function parseMemoryExtractionJson', $src);
         // Ni capture ni injection quand l'administrateur a coupé la mémoire, et
         // jamais de capture dans un tour sans personne.
-        $this->assertStringContainsString('($memoryOn && !$unattended)', $src);
+        // Ni dans une régénération : la demande a déjà été traitée une fois.
+        $this->assertStringContainsString('($memoryOn && !$unattended && !$replaying)', $src);
         $this->assertStringContainsString('UserMemory::promptFragment((int)$user[\'id\'], $unattended)', $src);
     }
 }

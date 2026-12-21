@@ -1847,7 +1847,8 @@ class UserOutlookCalendarService extends MicrosoftUserApiService
         $interval = is_numeric($args['recurrence_intervalle'] ?? null)
             ? max(1, min(99, (int)$args['recurrence_intervalle']))
             : 1;
-        $dow = (int)$start->format('N');
+        $dow  = (int)$start->format('N');
+        $days = [];
 
         if ($type === 'quotidienne') {
             $pattern = ['type' => 'daily', 'interval' => $interval];
@@ -1892,7 +1893,19 @@ class UserOutlookCalendarService extends MicrosoftUserApiService
                 'numberOfOccurrences' => min(999, (int)$args['recurrence_occurrences']),
             ];
         }
-        return ['pattern' => $pattern, 'range' => $range];
+        // Une « série » d'une seule date (fin au jour même, une seule fois)
+        // n'en est pas une : évènement unique (cf. UserCalendarService::singleOccurrence).
+        $single = UserCalendarService::singleOccurrence([
+            'type'       => $type,
+            'interval'   => $type === 'jours_ouvres' ? 1 : $interval,
+            'days'       => $days,
+            'monthly'    => 'meme_date',
+            'nth'        => 0,
+            'until'      => (string)($range['endDate'] ?? ''),
+            'count'      => (int)($range['numberOfOccurrences'] ?? 0),
+            'exceptions' => [],
+        ], $start);
+        return $single ? null : ['pattern' => $pattern, 'range' => $range];
     }
 
     /**
@@ -2218,6 +2231,17 @@ class UserOutlookCalendarService extends MicrosoftUserApiService
         };
         if ($label === '') {
             return '';
+        }
+        // Une seule date : pas de série, la carte n'en parle pas (cf. recurrencePayload).
+        try {
+            $start = UserCalendarService::parseDateInput(
+                trim((string)($args['debut'] ?? '')), false, UserCalendarService::argTimeZone($args)
+            );
+            if ($start !== null && self::recurrencePayload($args, $start) === null) {
+                return '';
+            }
+        } catch (\RuntimeException) {
+            // Récurrence invalide : la création la refusera, le libellé reste tel quel.
         }
         $jours = trim((string)(is_scalar($args['recurrence_jours'] ?? null) ? $args['recurrence_jours'] : ''));
         if ($type === 'hebdomadaire' && $jours !== '') {

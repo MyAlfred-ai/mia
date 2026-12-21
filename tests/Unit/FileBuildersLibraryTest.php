@@ -402,6 +402,64 @@ final class FileBuildersLibraryTest extends TestCase
         $this->assertStringContainsString('paragraphe', $document);
     }
 
+    /**
+     * Tableaux Word en largeur FIXE, à la largeur de la page (2026-12-11) :
+     * en ajustement automatique, Word élargit une colonne plutôt que de
+     * couper un mot long et le tableau sort de la marge. Au-delà de six
+     * colonnes, page en paysage, comme le PDF ; export d'une réponse compris.
+     */
+    public function testTableauxWordDansLaLargeurDeLaPage(): void
+    {
+        self::exiger(\PhpOffice\PhpWord\PhpWord::class, 'PhpWord');
+        $lire = static fn (string $octets): string => self::relire($octets, 'docx', static function (string $chemin): string {
+            $zip = new ZipArchive();
+            $zip->open($chemin);
+            $xml = (string)$zip->getFromName('word/document.xml');
+            $zip->close();
+
+            return $xml;
+        });
+        $grille = static function (string $xml): int {
+            preg_match('/<w:tblGrid>(.*?)<\/w:tblGrid>/s', $xml, $g);
+            preg_match_all('/<w:gridCol w:w="(\d+)"/', $g[1] ?? '', $c);
+
+            return array_sum(array_map('intval', $c[1]));
+        };
+
+        $etroit = $lire(self::fabriquer('liens.docx', "| Client | Lien |\n|---|---|\n| Dupont | https://www.exemple-entreprise.fr/espace-client/factures/2026/11/FA-2026-11-000123 |", 'markdown')->bytes);
+        $this->assertStringContainsString('<w:tblLayout w:type="fixed"/>', $etroit);
+        $this->assertStringContainsString('<w:tblW w:w="9638" w:type="dxa"/>', $etroit);
+        $this->assertSame(9638, $grille($etroit));
+        $this->assertStringNotContainsString('w:orient="landscape"', $etroit);
+
+        $huit = "| Réf | Client | Contact | Email | Site | IBAN | Montant | Statut |\n|---|---|---|---|---|---|---:|---|\n"
+            . "| A1 | Transformationsnumériquesassociées | Jean | jean.dupont@entreprise-exemple.com | https://www.entreprise-exemple.com/espace-client | FR7630006000011234567890189 | 12 500 € | Payé |";
+        $large = $lire(self::fabriquer('suivi.docx', $huit, 'markdown')->bytes);
+        $this->assertStringContainsString('w:orient="landscape"', $large);
+        $this->assertSame(14570, $grille($large), 'A4 paysage, marges de 2 cm.');
+
+        // Export d'une réponse : HTML du chat, chaque cellule était à « 100 % ».
+        $export = $lire((new DocxExportService())->buildFromHtml(MarkdownHtml::render(MarkdownDocument::parse($huit))));
+        $this->assertStringContainsString('<w:tblLayout w:type="fixed"/>', $export);
+        $this->assertStringContainsString('w:orient="landscape"', $export);
+        $this->assertSame(15398, $grille($export), 'A4 paysage, marges de 1,27 cm.');
+        $this->assertStringNotContainsString('<w:tcW w:w="5000" w:type="pct"/>', $export);
+    }
+
+    /** Export PDF d'une réponse : un tableau de huit colonnes passe en paysage et se mesure (2026-12-11). */
+    public function testExportPdfDUneReponseTableauLarge(): void
+    {
+        self::exiger(\Dompdf\Dompdf::class, 'Dompdf');
+        $huit = "| Réf | Client | Contact | Email | Site | IBAN | Montant | Statut |\n|---|---|---|---|---|---|---:|---|\n"
+            . "| A1 | Transformationsnumériquesassociées | Jean | jean.dupont@entreprise-exemple.com | https://www.entreprise-exemple.com/espace-client | FR7630006000011234567890189 | 12 500 € | Payé |";
+        $html = MarkdownHtml::render(MarkdownDocument::parse($huit));
+
+        $paysage  = (new PdfExportService())->buildFromHtml($html, 'Export', [], 'auto');
+        $portrait = (new PdfExportService())->buildFromHtml('<p>Sans tableau</p>', 'Export', [], 'auto');
+        $this->assertMatchesRegularExpression('#/MediaBox \[0\.000 0\.000 841\.890 595\.280\]#', $paysage);
+        $this->assertMatchesRegularExpression('#/MediaBox \[0\.000 0\.000 595\.280 841\.890\]#', $portrait);
+    }
+
     /** Deux documents de suite dans le même processus (worker) : aucune numérotation ne fuit de l'un à l'autre. */
     public function testDeuxDocumentsDeSuiteSontIndependants(): void
     {

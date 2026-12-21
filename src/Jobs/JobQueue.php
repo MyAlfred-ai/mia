@@ -44,8 +44,10 @@ class JobQueue
      * en consommation, la bloquer sur le quota personnel de l'admin n'aurait
      * aucun sens. `mybrain_feed` suit un dépôt au cerveau MyBrain déjà fait :
      * aucun crédit MIA en jeu, et le bloquer ferait perdre son issue.
+     * `web_meta` lit l'en-tête des pages citées par une réponse déjà payée
+     * (WebMetaJob) : aucun appel au modèle, rien au grand livre.
      */
-    private const QUOTA_EXEMPT = ['gamma', 'credits_refresh', 'mybrain_feed'];
+    private const QUOTA_EXEMPT = ['gamma', 'credits_refresh', 'mybrain_feed', 'web_meta'];
     private const MAX_ATTEMPTS = 2;
     /** Purge du flux rejouable une fois le job terminé depuis un moment. */
     private const EVENTS_TTL_MIN = 60;
@@ -179,6 +181,12 @@ class JobQueue
     {
         if ($type === 'maintenance') {
             return self::PRIORITY_MAINTENANCE;
+        }
+        // Icônes et extraits des sources d'une réponse DÉJÀ affichée : personne
+        // n'attend, ils passent après les réponses en cours (même rang qu'une
+        // tâche programmée), avant la maintenance.
+        if ($type === 'web_meta') {
+            return self::PRIORITY_SCHEDULED;
         }
         $scheduled = $payload['scheduled'] ?? null;
         if (is_array($scheduled) && $scheduled !== [] && empty($scheduled['manual'])) {
@@ -589,6 +597,7 @@ class JobQueue
             'maintenance'  => new MaintenanceJob(),
             'credits_refresh' => new CreditsRefreshJob(),
             'workflow'     => new WorkflowJob(),
+            'web_meta'     => new WebMetaJob(),
             default        => null,
         };
     }
@@ -1038,11 +1047,15 @@ class JobQueue
             WorkflowEngine::maintain();
             ScheduledTaskRun::maintain(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
             NativeDeckStore::purgeExpired();
+            PageMeta::purgeExpired();
+            WorkflowImprovement::purge();
             // Mémoire : apprentissage (par le fork, jamais dans cette requête) et entretien.
             MemoryLearner::tick();
             MemoryLearner::maintain();
             // Dates d'arrêt des modèles : le relevé part par le fork, jamais ici.
             LlmShutdownWatch::tick();
+            // Outils des connecteurs MCP personnalisés : relecture par le fork.
+            McpToolsRefresh::tick();
         } catch (\Throwable $e) {
             // L'entretien ne doit jamais casser une requête utilisateur.
             error_log('[JobQueue] entretien paresseux : ' . $e->getMessage());
@@ -1084,17 +1097,41 @@ class JobQueue
      */
     public static function gcEvents(): void
     {
+        // En DEUX temps : une lecture ordinaire (aucun verrou), puis une
+        // suppression par identifiants. L'ancien DELETE … JOIN async_jobs posait
+        // un verrou partagé sur CHAQUE ligne d'async_jobs parcourue, jobs en
+        // cours compris : un job qui écrivait au même instant un évènement
+        // (INSERT job_events puis UPDATE async_jobs.last_seq) se trouvait en
+        // interblocage et MySQL l'annulait — le tour finissait en « Génération
+        // impossible » après avoir enregistré sa réponse (client, 2026-12-09).
         $db = Database::getInstance();
-        $db->exec(
-            'DELETE je FROM job_events je
+        $ids = $db->query(
+            'SELECT DISTINCT je.job_id FROM job_events je
              JOIN async_jobs j ON j.id = je.job_id
              WHERE j.finished_at IS NOT NULL
-               AND j.finished_at < NOW() - INTERVAL ' . self::EVENTS_TTL_MIN . ' MINUTE'
-        );
-        $db->exec(
-            'DELETE FROM async_jobs
+               AND j.finished_at < NOW() - INTERVAL ' . self::EVENTS_TTL_MIN . ' MINUTE
+             LIMIT ' . self::GC_MAX_JOBS
+        )->fetchAll(PDO::FETCH_COLUMN) ?: [];
+        self::deleteByIds('DELETE FROM job_events WHERE job_id IN', $ids);
+
+        $ids = $db->query(
+            'SELECT id FROM async_jobs
              WHERE finished_at IS NOT NULL
-               AND finished_at < NOW() - INTERVAL ' . self::JOBS_TTL_DAYS . ' DAY'
-        );
+               AND finished_at < NOW() - INTERVAL ' . self::JOBS_TTL_DAYS . ' DAY
+             LIMIT ' . self::GC_MAX_JOBS
+        )->fetchAll(PDO::FETCH_COLUMN) ?: [];
+        self::deleteByIds('DELETE FROM async_jobs WHERE id IN', $ids);
+    }
+
+    /** Jobs traités au plus par passage du ménage (le suivant prend la suite). */
+    private const GC_MAX_JOBS = 2000;
+
+    /** Suppression par lots d'identifiants entiers (jamais une valeur reçue). */
+    private static function deleteByIds(string $sql, array $ids): void
+    {
+        $ids = array_values(array_filter(array_map('intval', $ids), static fn(int $v): bool => $v > 0));
+        foreach (array_chunk($ids, 200) as $chunk) {
+            Database::getInstance()->exec($sql . ' (' . implode(',', $chunk) . ')');
+        }
     }
 }

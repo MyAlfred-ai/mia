@@ -116,12 +116,22 @@ final class GoogleCalendarTools extends AbstractToolProvider
                 // récurrence, visibilité, disponibilité) : une erreur revient
                 // au modèle, jamais dans une carte cassée ni après l'approbation.
                 try {
-                    UserCalendarService::buildEventPayload($args, $calendarService->accountEmail());
+                    $payload = UserCalendarService::buildEventPayload($args, $calendarService->accountEmail());
                     UserCalendarService::normalizeCalendarId((string)($args['agenda'] ?? ''));
                 } catch (\RuntimeException $e) {
                     return ['error' => $e->getMessage()];
                 }
-                return $queueConnectorWrite(UserCalendarService::TOOL_CREATE, $args, null);
+                // Répétition qui ne donne qu'une date : évènement unique, et la
+                // carte comme la file d'approbation n'en gardent aucune trace.
+                $single = UserCalendarService::singleDateArgs($args, isset($payload['recurrence']));
+                if ($single !== null) {
+                    $args = $single;
+                }
+                $result = $queueConnectorWrite(UserCalendarService::TOOL_CREATE, $args, null);
+                if ($single !== null && !isset($result['error'])) {
+                    $result['note'] = trim((string)($result['note'] ?? '') . ' ' . UserCalendarService::SINGLE_OCCURRENCE_NOTE);
+                }
+                return $result;
             };
             $toolHandlers['modifier_evenement_agenda'] = function (array $args) use ($queueConnectorWrite, $calendarService) {
                 $this->sseEmit(['phase' => 'calendar_read']);
@@ -250,11 +260,11 @@ final class GoogleCalendarTools extends AbstractToolProvider
                         'invites' => ['type' => 'string', 'description' => "Adresses email des invités OBLIGATOIRES, séparées par des virgules. Vide = évènement personnel, sans invité."],
                         'invites_optionnels' => ['type' => 'string', 'description' => "Adresses email des invités FACULTATIFS, séparées par des virgules."],
                     ] + $options + [
-                        'recurrence' => ['type' => 'string', 'enum' => UserCalendarService::RECURRENCES, 'description' => "Répétition. Omets pour un évènement unique."],
+                        'recurrence' => ['type' => 'string', 'enum' => UserCalendarService::RECURRENCES, 'description' => "Répétition, SEULEMENT si l'utilisateur demande une réunion qui revient (chaque semaine, chaque mois…). Réunion unique : omets `recurrence` et tous les `recurrence_*`."],
                         'recurrence_intervalle' => ['type' => 'integer', 'description' => "Tous les N jours / semaines / mois / ans (défaut : 1 ; 2 = une semaine sur deux). Sans effet sur jours_ouvres."],
                         'recurrence_jours' => ['type' => 'string', 'description' => "Récurrence hebdomadaire : jours, séparés par des virgules (ex. « lundi, jeudi »). Défaut : le jour du début."],
                         'recurrence_mensuelle' => ['type' => 'string', 'enum' => UserCalendarService::MONTHLY_MODES, 'description' => "Récurrence mensuelle : meme_date (défaut : le même quantième, ex. le 15), meme_jour_semaine (le même rang du jour, ex. le 2e mardi — déduit du début), dernier_jour_semaine (le dernier mardi du mois — le début doit en être un)."],
-                        'recurrence_fin' => ['type' => 'string', 'description' => "Dernier jour de la série, AAAA-MM-JJ (optionnel)."],
+                        'recurrence_fin' => ['type' => 'string', 'description' => "Dernier jour de la série, AAAA-MM-JJ (optionnel). Jamais la date de la réunion elle-même : ce n'est pas sa fin (cf. `fin`)."],
                         'recurrence_occurrences' => ['type' => 'integer', 'description' => "Nombre d'occurrences, si aucune date de fin (optionnel). Ni l'un ni l'autre = sans fin."],
                         'recurrence_exceptions' => ['type' => 'string', 'description' => "Dates de la série à sauter (ex. jours fériés), AAAA-MM-JJ séparées par des virgules (optionnel). Chacune doit être un jour où la réunion aurait lieu."],
                         'agenda'  => ['type' => 'string', 'description' => "Id de l'agenda cible. Défaut : primary."],

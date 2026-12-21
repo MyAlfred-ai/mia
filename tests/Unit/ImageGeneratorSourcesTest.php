@@ -99,6 +99,10 @@ file_put_contents(__DIR__ . "/req-" . md5($path) . ".json", json_encode([
     "body" => base64_encode((string)file_get_contents("php://input")),
 ]));
 $png = trim(file_get_contents(__DIR__ . "/png.b64"));
+// Génération lente (GIF animé) : le client doit battre le cœur du job pendant l\'attente.
+if (str_contains((string)file_get_contents("php://input"), "LENTEMENT")) {
+    sleep(3);
+}
 header("Content-Type: application/json");
 if (str_starts_with($path, "/v1/images/")) {
     echo json_encode(["data" => [["b64_json" => $png]]]);
@@ -280,6 +284,70 @@ if (str_starts_with($path, "/v1/images/")) {
         $this->assertStringEndsWith('.jpg', $r['image_url']);
     }
 
+    public function testUnGifAnimePartAvecSaTailleAutoEtSEnregistreEnGif(): void
+    {
+        $r = $this->generate('openai', 'gpt-image-2.6-flare', null, ['output_format' => 'gif', 'background' => 'transparent', 'format' => 'landscape', 'size' => '1536x1024']);
+        $payload = json_decode(self::request('/v1/images/generations')['body'], true);
+        $this->assertSame('gif', $payload['output_format']);
+        $this->assertSame('auto', $payload['size'], 'Taille de chaque image choisie par OpenAI.');
+        $this->assertArrayNotHasKey('background', $payload, 'Le GIF l’emporte sur le fond transparent.');
+        $this->assertArrayNotHasKey('output_compression', $payload);
+        $this->assertStringEndsWith('.gif', $r['image_url']);
+
+        // Un modèle qui ne le rend pas : GIF écarté, image fixe en PNG.
+        $r = $this->generate('openai', 'gpt-image-2.5-flare', null, ['output_format' => 'gif']);
+        $this->assertArrayNotHasKey('output_format', json_decode(self::request('/v1/images/generations')['body'], true));
+        $this->assertStringEndsWith('.png', $r['image_url']);
+    }
+
+    public function testUnGifSourcePartEnPngEtLaRetouchePeutRendreUnGif(): void
+    {
+        $gif = imagecreatetruecolor(16, 16);
+        imagefill($gif, 0, 0, imagecolorallocate($gif, 200, 30, 30));
+        ob_start();
+        imagegif($gif);
+        $bytes = (string)ob_get_clean();
+
+        $r = $this->generate('openai', 'gpt-image-2.6-sunburst', [['b64' => base64_encode($bytes), 'mime' => 'image/gif']], ['output_format' => 'gif']);
+        $req = self::request('/v1/images/edits');
+        $files = self::multipartFiles($req['body'], $req['content_type']);
+        $this->assertSame('image/png', $files[0]['type'], 'Les API de retouche ne prennent pas le GIF : sa première image part en PNG.');
+        $this->assertSame('source.png', $files[0]['filename']);
+        $this->assertStringStartsWith("\x89PNG", $files[0]['data']);
+        $this->assertStringContainsString("name=\"output_format\"\r\n\r\ngif", $req['body']);
+        $this->assertStringContainsString("name=\"size\"\r\n\r\nauto", $req['body']);
+        $this->assertStringEndsWith('.gif', $r['image_url']);
+    }
+
+    public function testUneGenerationLongueBatLeCoeurDuJobEtHonoreLeStop(): void
+    {
+        $beats = 0;
+        LlmAdapterHelpers::setStopProbe(static function () use (&$beats): bool {
+            $beats++;
+            return false;
+        });
+        try {
+            $r = ImageGenerator::generate(
+                ['provider' => 'openai', 'model' => 'gpt-image-2.6-flare', 'config_json' => '{"output_format":"gif"}', 'api_key_enc' => Encryption::encrypt('sk-test')],
+                'un phare qui clignote LENTEMENT'
+            );
+            $this->written[] = (string)($r['image_url'] ?? '');
+            $this->assertArrayNotHasKey('error', $r);
+            $this->assertGreaterThanOrEqual(2, $beats, 'Trois secondes d’attente : le cœur du job bat (sinon le job passerait pour mort au-delà de 120 s).');
+
+            LlmAdapterHelpers::setStopProbe(static fn(): bool => true);
+            $start = microtime(true);
+            $r = ImageGenerator::generate(
+                ['provider' => 'openai', 'model' => 'gpt-image-2.6-flare', 'config_json' => '{"output_format":"gif"}', 'api_key_enc' => Encryption::encrypt('sk-test')],
+                'un phare qui clignote LENTEMENT'
+            );
+            $this->assertSame(['error' => 'Génération arrêtée.'], $r);
+            $this->assertLessThan(2.5, microtime(true) - $start, 'Stop : le transfert est coupé sans attendre la réponse.');
+        } finally {
+            LlmAdapterHelpers::setStopProbe(null);
+        }
+    }
+
     public function testNanoBananaRecoitLOrientationEtIgnoreFondEtFormat(): void
     {
         $this->generate('gemini', 'gemini-3.1-flash-image', null, ['format' => 'landscape', 'background' => 'transparent', 'output_format' => 'webp']);
@@ -291,5 +359,31 @@ if (str_starts_with($path, "/v1/images/")) {
         $this->generate('gemini', 'gemini-3.1-flash-image', null);
         $payload = json_decode(self::request('/gemini/gemini-3.1-flash-image:generateContent')['body'], true);
         $this->assertArrayNotHasKey('imageConfig', $payload['generationConfig'], 'Sans orientation : la requête de toujours.');
+    }
+
+    public function testNanoBanana3RecoitLeFondTransparent(): void
+    {
+        $r = $this->generate('gemini', 'gemini-nano-banana-3', null, ['format' => 'square', 'background' => 'transparent', 'output_format' => 'jpeg']);
+        $payload = json_decode(self::request('/gemini/gemini-nano-banana-3:generateContent')['body'], true);
+        $this->assertSame(['aspectRatio' => '1:1', 'background' => 'TRANSPARENT'], $payload['generationConfig']['imageConfig']);
+        $this->assertStringNotContainsString('jpeg', json_encode($payload), 'Aucun type MIME envoyé : un JPEG avec TRANSPARENT serait refusé.');
+        $this->assertStringEndsWith('.png', $r['image_url']);
+
+        $this->generate('gemini', 'gemini-nano-banana-3', null);
+        $payload = json_decode(self::request('/gemini/gemini-nano-banana-3:generateContent')['body'], true);
+        $this->assertArrayNotHasKey('imageConfig', $payload['generationConfig'], 'Fond non coché : celui du modèle.');
+    }
+
+    public function testLesImagesDeReflexionSontEcartees(): void
+    {
+        $parts = [
+            ['text' => 'Je compose…', 'thought' => true],
+            ['inlineData' => ['mimeType' => 'image/png', 'data' => 'BROUILLON'], 'thought' => true],
+            ['text' => 'Voici l’image.'],
+            ['inlineData' => ['mimeType' => 'image/png', 'data' => 'FINALE']],
+        ];
+        $this->assertSame('FINALE', ImageGenerator::geminiFinalImagePart($parts)['inlineData']['data']);
+        $this->assertNull(ImageGenerator::geminiFinalImagePart([$parts[1]]), 'Rien que des pensées : aucune image.');
+        $this->assertNull(ImageGenerator::geminiFinalImagePart([]));
     }
 }

@@ -159,33 +159,17 @@ class DeepSeekAdapter implements LLMInterface
                 continue;
             }
             $url = trim((string)($a['url_citation']['url'] ?? ''));
-            if ($url === '' || preg_match('#^https?://#i', $url) !== 1 || isset($seen[$url])) {
+            if (!SourceList::isUsableUrl($url) || isset($seen[$url])) {
                 continue;
             }
             $title = trim((string)($a['url_citation']['title'] ?? ''));
             $sources[] = ['url' => $url, 'title' => $title === $url ? '' : $title];
             $seen[$url] = true;
+            if (count($sources) >= SourceList::MAX) {
+                break;
+            }
         }
         return $sources;
-    }
-
-    /**
-     * Recherches FACTURÉES d'une réponse : `tool_search` + `tool_fetch` +
-     * `tool_image_search` de `usage.server_tool_use` (même prix chez
-     * DeepSeek). `web_search_requests` / `web_fetch_requests` ne servent qu'à
-     * l'affichage (« not billed counts ») et sont ignorés. Pure.
-     */
-    public static function billedSearches(mixed $usage): int
-    {
-        $tools = is_array($usage) ? ($usage['server_tool_use'] ?? null) : null;
-        if (!is_array($tools)) {
-            return 0;
-        }
-        $n = 0;
-        foreach (['tool_search', 'tool_fetch', 'tool_image_search'] as $key) {
-            $n += max(0, (int)($tools[$key] ?? 0));
-        }
-        return $n;
     }
 
     public function stream(array $messages, string $systemPrompt, callable $onChunk, ?float $temperature = null, bool $webSearch = false): array
@@ -241,7 +225,6 @@ class DeepSeekAdapter implements LLMInterface
         $tokensOut = 0;
         $tokensInCached    = 0;
         $tokensOutReasoning = 0;
-        $searches  = 0;     // recherches facturées (usage.server_tool_use)
         $sources   = [];    // sources citées (annotations du dernier fragment)
         $rawBuffer = '';
         $hasText   = false; // du texte est-il parti vers l'appelant ?
@@ -286,7 +269,6 @@ class DeepSeekAdapter implements LLMInterface
                     ?? $usage['reasoning_tokens']
                     ?? 0
                 );
-                $searches = max($searches, self::billedSearches($usage));
             }
 
             if (isset($json['error'])) {
@@ -322,8 +304,10 @@ class DeepSeekAdapter implements LLMInterface
 
         // Sources en fin de réponse, comme chez Claude — seulement sous un
         // texte écrit, jamais après une erreur ni un arrêt demandé.
+        $sourcesEmitted = false;
         if ($hasText && !$errorSent && $sources !== [] && !LlmAdapterHelpers::clientAborted()) {
             $onChunk(LlmAdapterHelpers::sourcesMarkdown($sources));
+            $sourcesEmitted = true;
         }
 
         // Erreur restée en tampon, arrêt anormal du modèle (longueur, filtre…),
@@ -343,8 +327,13 @@ class DeepSeekAdapter implements LLMInterface
             'input_cached' => $tokensInCached,
             'input_cache_write' => 0,
             'output_reasoning' => $tokensOutReasoning,
-            'web_searches' => $searches,
-        ] + ($stop !== null ? ['stop' => $stop] : []);
+            // Recherches et lectures de page de `deepseek_web_search` : plus
+            // facturées depuis le 18/11/2026 04:00 UTC (« no longer billed »,
+            // page Pricing relue le 2026-12-09) — leurs résultats entrent dans
+            // les jetons d'entrée, déjà comptés. Aucune recherche à facturer.
+            'web_searches' => 0,
+        ] + ($stop !== null ? ['stop' => $stop] : [])
+          + ($sourcesEmitted ? ['sources' => $sources] : []);
     }
 
     private static function emptyTokens(): array

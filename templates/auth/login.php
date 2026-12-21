@@ -36,6 +36,8 @@
                     'oauth_failed'         => te('Erreur lors de la connexion. Veuillez réessayer.'),
                     'invalid'              => te('Requête invalide.'),
                     'expired'              => te('Session expirée. Merci de réessayer.'),
+                    'account_changed'      => te('Votre session a été fermée : votre compte a changé. Reconnectez-vous.'),
+                    'restored'             => te('Sauvegarde restaurée : les comptes ont été remplacés. Reconnectez-vous.'),
                     'invalid_password'     => te('Mot de passe incorrect.'),
                     'invalid_credentials'  => te('Email ou mot de passe incorrect.'),
                     'too_many_attempts'    => te('Trop de tentatives. Réessayez dans 15 minutes.'),
@@ -53,6 +55,7 @@
                     'domain_denied'        => te('Votre adresse e-mail n\'appartient pas à un domaine autorisé sur cette application.'),
                     'no_email'             => te('Aucune adresse e-mail n\'a été transmise par le fournisseur : impossible de créer votre compte.'),
                     'email_taken'          => te('Un compte existe déjà avec cette adresse. Connectez-vous avec votre méthode habituelle, ou demandez à un administrateur de rattacher ce mode de connexion.'),
+                    'email_unverified'     => te('Votre fournisseur d\'identité n\'atteste pas votre adresse e-mail : impossible de créer votre compte automatiquement. Demandez à un administrateur de vous ouvrir un accès.'),
                     default                => te('Une erreur est survenue.'),
                 }; ?>
             </div>

@@ -144,8 +144,8 @@ final class MyBrainKbContractTest extends TestCase
     {
         $chat = self::lire('src/Controllers/ChatController.php');
         $this->assertStringNotContainsString('KnowledgeBase::forProfile(', $chat);
-        $this->assertSame(7, substr_count($chat, 'KnowledgeBase::forProfileAndUser('),
-            'envoi, régénération, présentation, sélecteur (page + JSON), validation de la sélection, images de référence de l\'outil Image');
+        $this->assertSame(6, substr_count($chat, 'KnowledgeBase::forProfileAndUser('),
+            'envoi (la régénération y passe aussi), présentation, sélecteur (page + JSON), validation de la sélection, images de référence de l\'outil Image');
     }
 
     public function testLePointDEntreeUniqueInterrogeLesBasesEnDirect(): void
@@ -156,10 +156,10 @@ final class MyBrainKbContractTest extends TestCase
         $this->assertStringContainsString('MyBrainContext::query(', $ctx);
         $this->assertStringContainsString("'mybrain_search'", $ctx);
         $this->assertStringContainsString('KnowledgeBase::markUsed([(int)$rkb[\'id\']])', $ctx);
-        // Les trois sites passent l'historique (questions de suite) ; seuls
-        // l'envoi et la régénération posent la trace.
-        $this->assertSame(3, substr_count($chat, "'history' =>"));
-        $this->assertSame(2, substr_count($chat, "'trace'   => true"));
+        // Les deux sites passent l'historique (questions de suite) ; seul
+        // l'envoi (la régénération y passe aussi) pose la trace.
+        $this->assertSame(2, substr_count($chat, "'history' =>"));
+        $this->assertSame(1, substr_count($chat, "'trace'   => true"));
         $this->assertArrayHasKey('mybrain_search', ChatController::ACTION_LABELS);
         $this->assertSame('kb', ChatController::ACTION_ICONS['mybrain_search']);
     }

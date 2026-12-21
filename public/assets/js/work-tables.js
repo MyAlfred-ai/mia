@@ -363,7 +363,7 @@
     function open(tableId) {
         if (!conv()) return;
         // Un seul volet à la fois (fonctions de chat.js, chacune peut manquer).
-        ['closeHtmlViewer', 'closeVideoViewer', 'closeSourcesViewer', 'closeMapViewer', 'closeDeckViewer'].forEach(function (name) {
+        ['closeHtmlViewer', 'closeVideoViewer', 'closeMapViewer', 'closeDeckViewer'].forEach(function (name) {
             if (typeof window[name] === 'function') window[name]();
         });
         viewer.classList.add('open');

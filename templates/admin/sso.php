@@ -202,9 +202,9 @@ $noteDeSection = static function (string $section) use ($success, $error, $saved
                 <?= strtr(teb("{common} accepte tout compte Microsoft, professionnel ou personnel ; {organizations} les seuls comptes professionnels ; l'{b}ID de l'annuaire{/b} de votre organisation la restreint à elle seule."), ['{common}' => '<code>common</code>', '{organizations}' => '<code>organizations</code>']) ?>
             </p>
         </div>
-        <?php if (!$microsoftTenantIsNamed): ?>
+        <?php if (!$microsoftTenantPrecis): ?>
             <p style="font-size:12px;color:var(--text-muted);margin-top:10px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-sm)">
-                <?= strtr(teb("{b}Annuaire ouvert.{/b} Microsoft ne garantit pas qu'une adresse e-mail appartient réellement à la personne qui se connecte : n'importe qui peut créer un annuaire et y déclarer l'adresse de son choix. Un compte Microsoft ne sera donc jamais rattaché à un compte existant, sauf si vous activez le champ facultatif {claim} sur l'application (Entra → Configuration du jeton → ajouter le champ facultatif {champ}, puis cocher l'option), ou si vous renseignez les domaines de votre organisation ci-dessous."), ['{claim}' => '<code>xms_edov</code>', '{champ}' => '<code>email</code>']) ?>
+                <?= strtr(teb("{b}Annuaire ouvert.{/b} Microsoft ne garantit pas qu'une adresse e-mail appartient réellement à la personne qui se connecte : n'importe qui peut créer un annuaire et y déclarer l'adresse de son choix. Un compte Microsoft n'est donc rattaché à un compte existant que si son adresse est attestée : activez le champ facultatif {claim} sur l'application (Entra → Configuration du jeton → ajouter le champ facultatif {champ}, puis cocher l'option). Pour CRÉER un compte, il faut en plus que son domaine figure ci-dessous : liste vide, aucun compte n'est créé par Microsoft."), ['{claim}' => '<code>xms_edov</code>', '{champ}' => '<code>email</code>']) ?>
             </p>
         <?php endif; ?>
         <?php if ($msSecretSet): ?>
@@ -271,6 +271,7 @@ $noteDeSection = static function (string $section) use ($success, $error, $saved
         <p style="font-size:12px;color:var(--text-muted);margin-bottom:10px">
             <?= te('Un domaine par ligne. Seules les adresses de ces domaines peuvent créer un compte par Google ou Microsoft.') ?>
             <?= strtr(teb("{b}Laissez vide pour n'imposer aucune restriction.{/b} La règle ne s'applique qu'à la {i}création{/i} : un compte déjà existant continue de se connecter même si son domaine sort de la liste."), ['{i}' => '<em>', '{/i}' => '</em>']) ?>
+            <?php if ($microsoftEnabled && !$microsoftTenantPrecis): ?><?= te("Annuaire Microsoft ouvert : liste vide, aucun compte n'est créé par Microsoft.") ?><?php endif; ?>
             <?= strtr(te("L'activation automatique des nouveaux comptes se règle dans {lien}."), ['{lien}' => '<a href="/admin/users">' . te('Utilisateurs') . '</a>']) ?>
         </p>
         <div class="form-group" style="margin:0;max-width:420px">

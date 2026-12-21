@@ -93,6 +93,13 @@ final class WorkflowContentView
         'modifier_evenement_agenda_outlook' => 'Outlook',
         'envoyer_message_slack'          => 'Slack',
         'envoyer_message_teams'          => 'Teams',
+        'creer_fichier_sharepoint'       => 'SharePoint',
+        'modifier_fichier_sharepoint'    => 'SharePoint',
+        'creer_dossier_sharepoint'       => 'SharePoint',
+        'deplacer_sharepoint'            => 'SharePoint',
+        'copier_sharepoint'              => 'SharePoint',
+        'creer_element_liste_sharepoint' => 'SharePoint',
+        'modifier_element_liste_sharepoint' => 'SharePoint',
     ];
 
     // ==================================================================
@@ -117,7 +124,16 @@ final class WorkflowContentView
         $mail = MailDraftReview::isMailTool($tool);
 
         $rows = [];
+        // SharePoint : les arguments portent des RÉFÉRENCES (« liste~… »,
+        // « doc~… »), illisibles ; l'aperçu de la carte porte les noms.
+        $sharePoint = in_array($tool, UserSharePointService::WRITE_TOOLS, true);
+        if ($sharePoint) {
+            $rows = self::sharePointRows($preview);
+        }
         foreach (self::HEADER_ARGS as $key => $label) {
+            if ($sharePoint) {
+                break;
+            }
             if ($key === 'lieu' && in_array($tool, self::NO_PLACE_TOOLS, true)) {
                 continue;
             }
@@ -165,7 +181,8 @@ final class WorkflowContentView
             $body .= self::json($args['donnees']);
         }
         // Rien dans les arguments (outil inconnu, action ancienne) : l'extrait de la carte.
-        if ($body === '' && $rows === []) {
+        // SharePoint : les colonnes d'un élément de liste ne vivent que là.
+        if ($body === '' && ($rows === [] || $sharePoint)) {
             $excerpt = trim((string)($preview['apercu'] ?? ''));
             if ($excerpt !== '') {
                 $body = self::pre($excerpt);
@@ -185,6 +202,27 @@ final class WorkflowContentView
                 . implode('', array_map(static fn(string $s): string => '<li>' . self::esc($s) . '</li>', $sources)) . '</ul></div>';
         }
         return $html;
+    }
+
+    /**
+     * En-têtes d'une action SharePoint, lus dans l'aperçu de sa carte (noms
+     * et non références) : l'élément visé, puis ce que la carte annonçait
+     * (emplacement, destination, liste…).
+     *
+     * @return list<array{0: string, 1: string}>
+     */
+    private static function sharePointRows(array $preview): array
+    {
+        $rows = [];
+        $nom = trim((string)($preview['fichier'] ?? ''));
+        if ($nom !== '') {
+            $rows[] = [t('Élément'), self::esc($nom)];
+        }
+        $impacts = array_values(array_filter(array_map(static fn($i): string => trim((string)$i), (array)($preview['impacts'] ?? [])), static fn(string $i): bool => $i !== ''));
+        if ($impacts !== []) {
+            $rows[] = [t('Détail'), implode('<br>', array_map(static fn(string $i): string => self::esc($i), $impacts))];
+        }
+        return $rows;
     }
 
     /** Libellé du dépliant d'une action : « Voir l'email » pour un email, sinon « Voir le contenu ». */

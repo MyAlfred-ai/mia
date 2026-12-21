@@ -108,10 +108,13 @@ final class ActionJournalTest extends TestCase
         $src = AgentSource::chat();
         $this->assertStringContainsString("'tz'              => \$timeZone,", $src, 'Le fuseau voyage dans la charge du job.');
         $this->assertStringContainsString('$systemPrompt .= self::nowLine($timeZone);', $src);
-        $this->assertStringContainsString("\$systemPrompt .= self::nowLine(self::sanitizeTimeZone((string)(\$_POST['tz'] ?? '')));", $src);
+        // La régénération est un tour comme un autre : le fuseau y arrive par la
+        // même lecture de la requête (turnOptionsFromPost).
+        $this->assertStringContainsString("\$timeZone       = self::sanitizeTimeZone((string)(\$_POST['tz'] ?? ''));", $src);
 
         $js = (string)file_get_contents(ROOT . '/public/assets/js/chat.js');
-        $this->assertSame(3, substr_count($js, "append('tz', clientTimeZone())"), 'Envoi, régénération et nouvelle tentative automatique.');
+        $this->assertSame(1, substr_count($js, "append('tz', clientTimeZone())"), 'Une seule fois : appendTurnOptions.');
+        $this->assertSame(4, substr_count($js, 'appendTurnOptions(fd);'), 'Envoi, régénération, carte et lot (reprise après l\'accord d\'une carte MCP).');
         $this->assertStringContainsString('Intl.DateTimeFormat().resolvedOptions().timeZone', $js);
     }
 

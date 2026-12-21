@@ -98,7 +98,7 @@ final class UsageMeterContractTest extends TestCase
         foreach (['generateConversationTitle', 'captureUserMemory', 'captureTaskRule', 'prepareImageRequest', 'improveMailDraft', 'summarizeConversationStart', 'condenseToolResult'] as $fn) {
             $pos = strpos($chat, 'function ' . $fn . '(');
             self::assertNotFalse($pos, $fn);
-            $body = substr($chat, $pos, 6000);
+            $body = substr($chat, $pos, 8000);
             self::assertStringContainsString('UsageMeter::llm(', $body, "$fn appelle le LLM sans compter");
         }
         // Images : un seul chemin (logImageToolUsage → UsageMeter::tool), quel que soit l'outil.

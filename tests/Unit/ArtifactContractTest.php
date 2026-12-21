@@ -36,6 +36,39 @@ final class ArtifactContractTest extends TestCase
         $this->assertNotSame('', $sans['error'], 'La raison est rendue au modèle.');
     }
 
+    /**
+     * Une étape « Liste » qui a cherché sur Internet : le bloc « Sources: »
+     * ajouté en fin de réponse et les numéros que MIA pose après une phrase
+     * citée par Claude ne sont pas des éléments (une boucle les paierait).
+     */
+    public function testUneListeSourceeNeCompteNiSesSourcesNiSesNumeros(): void
+    {
+        $reponse = "Les villes :\n- Paris [1](https://a.example.org/paris) [2](https://b.example.org/x)\n- **Lyon**\n3. Marseille"
+            . LlmAdapterHelpers::sourcesMarkdown([
+                ['url' => 'https://a.example.org/paris', 'title' => 'Paris — Wikipédia'],
+                ['url' => 'https://b.example.org/x', 'title' => 'B'],
+            ]);
+        $this->assertSame(['Paris', 'Lyon', 'Marseille'], ArtifactContract::listItems($reponse));
+        $r = ArtifactContract::extract(self::piece('list'), $reponse);
+        $this->assertSame(['Paris', 'Lyon', 'Marseille'], $r['content']['items']);
+        // Un lien ordinaire dans un élément reste.
+        $this->assertSame(['Voir [la fiche](https://a.example.org/f)'], ArtifactContract::listItems("- Voir [la fiche](https://a.example.org/f)"));
+        // Réponse coupée : la note est avant le bloc, elle n'est pas un élément non plus.
+        $coupee = "- Un\n- Deux\n\n*[Réponse interrompue : x]*\n\nSources:\n1. [A](https://a.example.org/)\n";
+        $this->assertSame(['Un', 'Deux'], ArtifactContract::listItems($coupee));
+    }
+
+    /** Fichier brut sans bloc de code, demande d'image : le bloc de sources n'en fait pas partie. */
+    public function testUnFichierBrutOuUneDemandeDeCreationNePortentPasLeBloc(): void
+    {
+        $bloc = LlmAdapterHelpers::sourcesMarkdown([['url' => 'https://a.example.org/', 'title' => 'A']]);
+        $csv = ArtifactContract::extract(self::piece('document', ['format' => 'csv']), "ville;prix\nParis;12" . $bloc);
+        $this->assertTrue($csv['ok']);
+        $this->assertSame("ville;prix\nParis;12", $csv['content']['source']);
+        $image = ArtifactContract::extract(self::piece('image'), 'Une affiche bleue [1](https://a.example.org/) avec la tour.' . $bloc);
+        $this->assertSame('Une affiche bleue avec la tour.', $image['content']['text']);
+    }
+
     public function testUnTableauEstLePremierTableauMarkdown(): void
     {
         $reply = "Intro\n\n| Qui | Quoi |\n|---|---|\n| Paul | Devis |\n| Marie | Planning |\n\nFin";

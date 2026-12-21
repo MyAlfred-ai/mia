@@ -242,7 +242,7 @@ final class AttentionDotsTest extends TestCase
         $this->assertStringContainsString("MajorFeatures::anchorDot('office-addin')", self::lire('templates/settings/partials/office-addin-card.php'));
         foreach (MajorFeatures::CATALOG as $id => $f) {
             if (!empty($f['ancre'])) {
-                $this->assertStringContainsString("anchorDot('" . $f['ancre'] . "')", self::lire('templates/settings/partials/office-addin-card.php') . self::lire('templates/settings/connections.php'), "Ancre sans pastille : $id");
+                $this->assertStringContainsString("anchorDot('" . $f['ancre'] . "')", self::lire('templates/settings/partials/office-addin-card.php') . self::lire('templates/settings/connections.php') . self::lire('templates/admin/partials/mcp-connectors-section.php'), "Ancre sans pastille : $id");
             }
         }
     }

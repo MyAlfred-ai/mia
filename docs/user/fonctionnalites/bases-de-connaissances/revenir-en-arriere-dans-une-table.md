@@ -58,8 +58,8 @@ Rien n'est modifié tant que vous regardez.
 
 **Vous vous êtes trompé ?** La notification qui suit propose **Annuler**, et le volet **Annuler ce
 retour**, pendant un quart d'heure : la table reprend l'état d'avant, et le retour disparaît de
-l'historique. Passé ce délai — ou si quelqu'un a modifié la table depuis —, revenez simplement à
-l'état voulu depuis l'historique.
+l'historique. Passé ce délai — ou si quelqu'un a modifié la table depuis —, revenez à l'état
+voulu depuis l'historique, comme pour tout autre retour.
 
 ## Limites
 

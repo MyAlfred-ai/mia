@@ -30,6 +30,17 @@ declare(strict_types=1);
 abstract class GoogleUserApiService extends ConnectorApiService
 {
     /**
+     * Jeton d'accès pour un serveur MCP de Google (GoogleMcp) : le MÊME que
+     * celui de l'API, rafraîchi à la demande. `$force` = rafraîchissement forcé
+     * après un 401 du serveur MCP ; un refresh token réellement révoqué lève
+     * ici comme partout ailleurs.
+     */
+    public function mcpAccessToken(bool $force = false): string
+    {
+        return $this->getValidAccessToken($force);
+    }
+
+    /**
      * Particularités Google, consultées après le hook du connecteur et avant
      * le squelette commun. L'ordre interne reproduit celui d'origine : un
      * scope insuffisant se reconnaît avant une API désactivée.

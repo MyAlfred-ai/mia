@@ -22,6 +22,14 @@
  * clé qui porte l'identifiant du compte : sur un poste partagé, le collègue
  * qui se connecte ensuite voit ses propres nouveautés comme non lues. Les
  * entrées arrivées depuis la dernière ouverture portent « Nouveau pour vous ».
+ *
+ * NOUVEAUTÉS MAJEURES : leur schéma animé (celui de la fenêtre « Quoi de
+ * neuf », qui ne s'ouvre qu'une fois) se revoit ici, en tête de leur carte.
+ * Rien n'est chargé à l'ouverture : le gabarit ne donne que leurs
+ * identifiants (window.WHATS_NEW_MAJOR) ; une animation est demandée au
+ * serveur (GET /news/schema/{id}, dans la langue de la personne) quand sa
+ * carte apparaît à l'écran, et ses styles avec la première. Hors de vue, elle
+ * ne tourne pas.
  */
 (function () {
     'use strict';
@@ -53,6 +61,9 @@
     };
     // Sujets de commit : l'ancien vocabulaire, conservé pour le détail staff.
     const TYPES = { feat: t('Nouveauté'), fix: t('Correctif'), refactor: 'Refactor', perf: 'Perf', docs: 'Doc' };
+
+    const MAJOR    = window.WHATS_NEW_MAJOR || {};
+    const majeures = new Set(Array.isArray(MAJOR.ids) ? MAJOR.ids : []);
 
     const CLE_VUE = 'whatsNewSeen:' + (window.WHATS_NEW_USER_ID || 0);
     const LANGUE  = (window.I18N && window.I18N.lang) || 'fr';
@@ -155,11 +166,14 @@
         const pour  = PUBLICS[n.pour] || '';
         const date  = dateLisible(n.date);
         const neuf  = state.nonLus.has(n.id);
+        const major = majeures.has(n.id);
 
-        return `<article class="wn-item ${g.cls}${neuf ? ' is-unseen' : ''}" style="--i:${Math.min(i, 12)}">
+        return `<article class="wn-item ${g.cls}${neuf ? ' is-unseen' : ''}${major ? ' is-major' : ''}" style="--i:${Math.min(i, 12)}">
             <span class="wn-item-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[n.genre] || ICONS.nouveaute}</svg></span>
             <div class="wn-item-main">
+                ${major ? `<div class="wn-shot" data-wn-schema="${escapeHtml(n.id)}">${schemas.get(n.id) || ''}</div>` : ''}
                 <div class="wn-item-head">
+                    ${major ? `<span class="wn-major">${escapeHtml(t('Nouveauté majeure'))}</span>` : ''}
                     <span class="wn-genre">${escapeHtml(g.label)}</span>
                     ${neuf ? `<span class="wn-unseen">${escapeHtml(t('Nouveau pour vous'))}</span>` : ''}
                     ${pour ? `<span class="wn-pour">${escapeHtml(pour)}</span>` : ''}
@@ -225,6 +239,65 @@
             html += `<p class="wn-end">${escapeHtml(t('Vous êtes arrivé au début de l\'histoire.'))}</p>`;
         }
         list.innerHTML = html;
+        observerSchemas();
+    }
+
+    // ---- Schémas animés des nouveautés majeures --------------------------
+
+    const schemas = new Map();      // id → HTML reçu (gardé pour les rendus suivants)
+    const enCours = new Set();      // id déjà demandés
+    let styles = false;
+
+    /** feature-news.css, une seule fois (la fenêtre « Quoi de neuf » l'a peut-être déjà posée). */
+    function chargerStyles() {
+        if (styles || !MAJOR.css) return;
+        styles = true;
+        if (document.querySelector('link[href^="/assets/css/feature-news.css"]')) return;
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = MAJOR.css;
+        document.head.appendChild(link);
+    }
+
+    async function chargerSchema(cadre) {
+        const id = cadre.dataset.wnSchema;
+        if (!id || schemas.has(id) || enCours.has(id)) return;
+        enCours.add(id);
+        chargerStyles();
+        try {
+            const r = await fetch('/news/schema/' + encodeURIComponent(id) + '?v=' + encodeURIComponent(MAJOR.v || ''),
+                { credentials: 'same-origin', headers: { 'Accept': 'text/html' } });
+            const html = r.ok ? await r.text() : '';
+            // Du HTML de MIA (même origine, fabriqué par le serveur) : la
+            // réponse doit en avoir la forme, sinon le cadre disparaît.
+            if (!/^\s*<div class="fns /.test(html)) throw new Error('schéma absent');
+            schemas.set(id, html);
+            list.querySelectorAll('[data-wn-schema="' + CSS.escape(id) + '"]').forEach(c => { c.innerHTML = html; });
+        } catch (_e) {
+            // Pas d'animation (réseau, session expirée) : la carte reste lisible sans son cadre.
+            list.querySelectorAll('[data-wn-schema="' + CSS.escape(id) + '"]').forEach(c => c.remove());
+        } finally {
+            enCours.delete(id);
+        }
+    }
+
+    let observateur = null;
+    function observerSchemas() {
+        const cadres = list.querySelectorAll('[data-wn-schema]');
+        if (observateur) observateur.disconnect();
+        if (!cadres.length) return;
+        if (!('IntersectionObserver' in window)) {
+            cadres.forEach(chargerSchema);
+            return;
+        }
+        observateur = observateur || new IntersectionObserver(entries => {
+            for (const e of entries) {
+                // Hors de vue, l'animation s'arrête ; elle repart en revenant.
+                e.target.classList.toggle('is-paused', !e.isIntersecting);
+                if (e.isIntersecting) chargerSchema(e.target);
+            }
+        }, { root: list, rootMargin: '160px 0px' });
+        cadres.forEach(c => observateur.observe(c));
     }
 
     function ligneCommit(c) {

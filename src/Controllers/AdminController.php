@@ -4785,6 +4785,13 @@ class AdminController
             );
         }
 
+        // Tâches de fond sur le modèle économique de l'éditeur (HelperModel) :
+        // lue seulement quand la carte portait la case (marqueur), sinon un
+        // POST sans elle l'éteindrait — case absente = décochée.
+        if (array_key_exists('helper_economy_form', $_POST)) {
+            Settings::set(HelperModel::SETTING, !empty($_POST['helper_economy']) ? '1' : '0');
+        }
+
         // Le vocabulaire de l'entreprise a quitté cet écran pour
         // Organisation → Entreprise (saveCompany) : rien ici ne l'écrit.
 
@@ -5987,7 +5994,10 @@ class AdminController
         $html = (string)ob_get_clean();
 
         try {
-            $pdfBinary = (new PdfExportService())->buildFromHtml($html, t('Rapport d\'utilisation des crédits'));
+            // `auto` : le tableau mensuel (une colonne par famille d'usage) met
+            // la page en paysage au-delà de six colonnes, sinon ses mots se
+            // coupent dans des colonnes trop étroites.
+            $pdfBinary = (new PdfExportService())->buildFromHtml($html, t('Rapport d\'utilisation des crédits'), [], 'auto');
         } catch (Throwable $e) {
             error_log('[Usage PDF] ' . $e->getMessage());
             Session::flash('error', t('Export PDF indisponible pour le moment.'));
@@ -6585,6 +6595,10 @@ class AdminController
         AuthMiddleware::requirePermission('connectors.view');
         $connectors = ConnectorRegistry::withState();
         $success    = Session::getFlash('connectors_success');
+        // Connecteurs MCP personnalisés : section à part, hors du formulaire
+        // des connecteurs livrés (leur bascule a sa propre route).
+        $mcpConnectors     = McpConnector::all();
+        $canEditConnectors = Role::userCan(Session::currentUser(), 'connectors.edit');
         require ROOT . '/templates/admin/connectors.php';
     }
 
@@ -6606,6 +6620,19 @@ class AdminController
         // « Laisser MIA choisir » : pseudo-connecteur, réglage global.
         if ($single === ConnectorRegistry::AUTO) {
             ConnectorRegistry::setAutoModeEnabled(($_POST['enabled'] ?? '0') === '1');
+            if ($asJson) {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['ok' => true], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+            Session::flash('connectors_success', t('Connecteurs mis à jour.'));
+            header('Location: /admin/connectors');
+            exit;
+        }
+        // « Lire les pages citées » : option de la carte Recherche Internet,
+        // réglage global — pas un connecteur du catalogue (settingKey() = null).
+        if ($single === ConnectorRegistry::WEB_PAGES) {
+            ConnectorRegistry::setWebPagesEnabled(($_POST['enabled'] ?? '0') === '1');
             if ($asJson) {
                 header('Content-Type: application/json; charset=utf-8');
                 echo json_encode(['ok' => true], JSON_UNESCAPED_UNICODE);
@@ -6664,6 +6691,9 @@ class AdminController
             // La case « Laisser MIA choisir » est dans le MÊME formulaire :
             // absente du POST = décochée, comme les autres.
             ConnectorRegistry::setAutoModeEnabled(in_array(ConnectorRegistry::AUTO, $checked, true));
+            // Même règle pour l'option « Lire les pages citées » de la carte
+            // Recherche Internet : postée cochée = active, absente = coupée.
+            ConnectorRegistry::setWebPagesEnabled(in_array(ConnectorRegistry::WEB_PAGES, $checked, true));
             if ($asJson) {
                 header('Content-Type: application/json; charset=utf-8');
                 echo json_encode(['ok' => true], JSON_UNESCAPED_UNICODE);
@@ -6822,7 +6852,8 @@ class AdminController
         $microsoftEnabled      = SsoRegistry::isEnabled(SsoRegistry::MICROSOFT);
         $microsoftClientId     = SsoRegistry::microsoftClientId();
         $microsoftTenant       = (string)($settings[SsoRegistry::SETTING_MS_TENANT] ?? '');
-        $microsoftTenantIsNamed = SsoRegistry::microsoftTenantIsNamed();
+        // Même règle que la connexion (ssoArrival) : seul un ID d'annuaire est « précis ».
+        $microsoftTenantPrecis = SsoRegistry::tenantIsPrecise(SsoRegistry::microsoftTenant());
         // Permissions déléguées que les connecteurs Microsoft demanderont à
         // CETTE application (ils réutilisent l'inscription du login). Lues au
         // registre : ajouter un connecteur met l'écran à jour tout seul.

@@ -36,8 +36,8 @@ final class LogCatalog
     public const SOURCES = [
         'ia' => [
             'label' => 'IA & modèles',
-            'tags'  => '/^(?:[A-Za-z]*Adapter(?:\/.*)?|OpenAI.*|Anthropic.*|Mistral.*|Gemini.*|DeepSeek.*|Perplexity.*|Moonshot.*|Zai.*|LlmAdapterHelpers|LLM.*|Incident fournisseur|ConvTitle|Condensation|Contexte|Estimation|Suggestion|Mémoire|speech|speech realtime|speech Voxtral|voix|realtimeTranscriptionToken|dictée Voxtral|Prompt assistant|ChatController|Conversations|Télémétrie agent|assistants|Tables)$/iu',
-            'paths' => ['src/LLM/', 'src/Agent/', 'src/Tables/', 'src/Assistants/', 'src/Controllers/ChatController.php'],
+            'tags'  => '/^(?:[A-Za-z]*Adapter(?:\/.*)?|OpenAI.*|Anthropic.*|Mistral.*|Gemini.*|DeepSeek.*|Perplexity.*|Moonshot.*|Zai.*|LlmAdapterHelpers|LLM.*|Incident fournisseur|ConvTitle|Condensation|Contexte|Estimation|Suggestion|Mémoire|speech|speech realtime|speech Voxtral|voix|realtimeTranscriptionToken|dictée Voxtral|Prompt assistant|ChatController|Conversations|Télémétrie agent|Mesures|assistants|Tables|Sources web)$/iu',
+            'paths' => ['src/LLM/', 'src/Agent/', 'src/Tables/', 'src/Assistants/', 'src/Web/', 'src/Controllers/ChatController.php'],
         ],
         'creations' => [
             'label' => 'Créations & fichiers',
@@ -51,12 +51,12 @@ final class LogCatalog
         ],
         'connecteurs' => [
             'label' => 'Connecteurs',
-            'tags'  => '/^(?:connecteurs|.+ user|.+ OAuth|Microsoft OAuth|Slack.*|Teams.*|n8n|approbation.*|Tâches règles|Claude dans Office)$/iu',
-            'paths' => ['src/Connectors/', 'src/Office/', 'src/Controllers/OfficeGatewayController.php', 'src/Controllers/OfficeAddinController.php', 'src/Drive/', 'src/Gmail/', 'src/Outlook/', 'src/Calendar/', 'src/Tasks/', 'src/Todo/', 'src/Slack/', 'src/Teams/', 'src/N8n/', 'src/Gamma/'],
+            'tags'  => '/^(?:connecteurs|.+ user|.+ OAuth|Microsoft OAuth|Slack.*|Teams.*|n8n|approbation.*|Tâches règles|Claude dans Office|(?:Drive|Gmail|Agenda|Google) MCP|MCP personnalisé)$/iu',
+            'paths' => ['src/Connectors/', 'src/Office/', 'src/Controllers/OfficeGatewayController.php', 'src/Controllers/OfficeAddinController.php', 'src/Controllers/GoogleMcpController.php', 'src/Drive/', 'src/Gmail/', 'src/Outlook/', 'src/Calendar/', 'src/Tasks/', 'src/Todo/', 'src/Slack/', 'src/Teams/', 'src/N8n/', 'src/Gamma/', 'src/Mcp/', 'src/Controllers/McpConnectorController.php'],
         ],
         'automatisation' => [
             'label' => 'Tâches & workflows',
-            'tags'  => '/^(?:Tâches programmées|Workflows?.*|Scheduler|Push)$/iu',
+            'tags'  => '/^(?:Tâches programmées|Workflows?.*|Améliorer|Scheduler|Push)$/iu',
             'paths' => ['src/Workflow/', 'src/Schedule/', 'src/Push/'],
         ],
         'jobs' => [
@@ -71,7 +71,7 @@ final class LogCatalog
         ],
         'donnees' => [
             'label' => 'Base & stockage',
-            'tags'  => '/^(?:db|migrate|Backup|Élagage|AvatarStorage|Marque|Settings|entrypoint|Nouveautés majeures|Volet)$/iu',
+            'tags'  => '/^(?:db|migrate|Backup|Sauvegarde|Élagage|AvatarStorage|Marque|Settings|entrypoint|Nouveautés majeures|Volet)$/iu',
             'paths' => ['src/Backup/', 'src/Maintenance/', 'src/Models/Database.php', 'src/Helpers/AvatarStorage.php', 'src/Helpers/SidebarSpaces.php', 'src/Changelog/', 'database/'],
         ],
         'couts' => [

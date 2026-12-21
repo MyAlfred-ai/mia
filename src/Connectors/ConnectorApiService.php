@@ -237,14 +237,46 @@ abstract class ConnectorApiService
     }
 
     /**
+     * Requête authentifiée au corps LIBRE (octets d'un fichier, JSON déjà
+     * encodé, aucun corps) avec des en-têtes de plus (`If-Match`…). Même
+     * politique que apiRaw : Bearer, 401 → refresh unique, erreurs FR sans
+     * fuite. Pour les gestes que le JSON ne couvre pas : envoyer le contenu
+     * d'un fichier (SharePoint, PUT …/content), refuser d'écraser un élément
+     * modifié depuis (If-Match → 412).
+     *
+     * @param list<string> $headers en-têtes « Nom: valeur », sans retour à la ligne
+     */
+    protected function apiSend(string $method, string $url, string $contentType, string $payload, array $headers = [], int $timeout = 60): string
+    {
+        $clean = [];
+        foreach ($headers as $h) {
+            // Un en-tête ne passe jamais un retour à la ligne : il en
+            // fabriquerait un second (injection d'en-tête).
+            if (is_string($h) && $h !== '' && strpbrk($h, "\r\n") === false) {
+                $clean[] = $h;
+            }
+        }
+        return $this->sendAuthorized($method, $url, $contentType, $payload, $timeout, $clean);
+    }
+
+    /**
      * Statut HTTP de la dernière réponse (0 = aucune). Le message d'erreur est
      * présenté en français, sans le corps du fournisseur : l'appelant qui doit
      * distinguer un conflit (409) d'un abonnement disparu (404) lit ce statut.
      */
     protected int $lastHttpStatus = 0;
 
-    /** Le transport authentifié commun à apiRaw et apiForm. */
-    private function sendAuthorized(string $method, string $url, string $type, string $payload, int $timeout): string
+    /**
+     * En-têtes de la dernière réponse (vide sous le planificateur parallèle,
+     * qui ne les rend pas). Lus par l'appelant qui en a besoin : l'adresse de
+     * suivi d'une copie SharePoint (`Location` d'un 202).
+     *
+     * @var list<string>
+     */
+    protected array $lastResponseHeaders = [];
+
+    /** Le transport authentifié commun à apiRaw, apiForm et apiSend. */
+    private function sendAuthorized(string $method, string $url, string $type, string $payload, int $timeout, array $extraHeaders = []): string
     {
         $token = $this->getValidAccessToken();
 
@@ -253,6 +285,10 @@ abstract class ConnectorApiService
             if ($type !== '') {
                 $headers .= "\r\nContent-Type: " . $type;
             }
+            foreach ($extraHeaders as $extra) {
+                $headers .= "\r\n" . $extra;
+            }
+            $this->lastResponseHeaders = [];
             if (ParallelHttp::active()) {
                 // Sous le planificateur des outils par intention : la requête
                 // part avec celles des autres sources, la Fiber attend sa
@@ -274,6 +310,7 @@ abstract class ConnectorApiService
                         $status = (int)$m[1];
                     }
                 }
+                $this->lastResponseHeaders = array_values(array_filter($http_response_header ?? [], 'is_string'));
             }
 
             $this->lastHttpStatus = (int)$status;

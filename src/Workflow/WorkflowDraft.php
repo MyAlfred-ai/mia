@@ -97,6 +97,76 @@ final class WorkflowDraft
         }
     }
 
+    /**
+     * Une brique décrite au format de `creer_workflow` → nœud normalisé du
+     * workflow EXISTANT `$def` : les pièces, champs et clés déjà pris sont ceux
+     * de `$def` (« [Demande] » → `@{demande}`), la clé rendue est neuve. Ajustée
+     * à la personne comme une création (WorkflowFit). Null si illisible ;
+     * ce qui est écarté ou remplacé est dit dans `$notes`.
+     */
+    public static function nodeFromArgs(array $brick, array $def, array $choices, array &$notes): ?array
+    {
+        self::$ctx = ['fields' => [], 'start' => [], 'declared' => [], 'start_files' => [], 'kbs' => []];
+        try {
+            foreach ($choices['kbs'] ?? [] as $kb) {
+                self::$ctx['kbs'][self::fold((string)$kb['name'])] = (string)$kb['name'];
+            }
+            $used = [];
+            $names = [];
+            foreach (WorkflowSpec::flatNodes($def) as $n) {
+                $used[(string)$n['key']] = true;
+            }
+            foreach (WorkflowSpec::pieces($def) as $key => $piece) {
+                $used[(string)$key] = true;
+                $names[self::fold((string)$piece['name'])] = (string)$key;
+                $fields = [];
+                foreach ($piece['fields'] as $f) {
+                    $fields[self::fold((string)$f['label'])] = (string)$f['key'];
+                    $fields[self::fold(t((string)$f['label']))] = (string)$f['key'];
+                }
+                if ($fields !== [] && $piece['form'] === 'fiche') {
+                    self::$ctx['fields'][(string)$key] = $fields;
+                }
+                if ($key === WorkflowSpec::START_PIECE) {
+                    foreach (['depart', 'informations_de_depart', 'formulaire'] as $alias) {
+                        $names[$alias] = $names[$alias] ?? WorkflowSpec::START_PIECE;
+                    }
+                    foreach ($piece['fields'] as $f) {
+                        self::$ctx['start'][self::fold((string)$f['label'])] = WorkflowSpec::START_PIECE . '.' . $f['key'];
+                    }
+                } elseif ($key === WorkflowSpec::EVENT_PIECE) {
+                    foreach (['evenement', 'email', 'email_recu', 'fichier', 'fichier_recu', 'donnees', 'donnees_recues'] as $alias) {
+                        $names[$alias] = $names[$alias] ?? WorkflowSpec::EVENT_PIECE;
+                    }
+                }
+                if (($piece['form'] ?? '') === 'file' && ($piece['producer'] ?? '') === WorkflowSpec::START_KEY) {
+                    self::$ctx['start_files'][] = (string)$key;
+                }
+            }
+            $count = 0;
+            $nodes = self::nodes([$brick], $choices, $used, $names, $notes, true, $count);
+            if ($nodes === []) {
+                return null;
+            }
+            $key = (string)$nodes[0]['key'];
+            // Normalisée et ajustée à la personne SEULE, avec le départ du
+            // workflow qui la reçoit (ses clés de champs restent prises) : ce
+            // que WorkflowFit dit ne parle que d'elle — jamais d'une autre
+            // brique, du déclencheur ni des livraisons. Ses clés sont neuves
+            // (`$used`) : elles ne bougent pas une fois posées dans le workflow.
+            $probe = ['start' => ['fiche_name' => $def['start']['fiche_name'] ?? '', 'fields' => $def['start']['fields'] ?? []], 'nodes' => [$nodes[0]]];
+            $probe = WorkflowFit::apply(WorkflowSpec::normalize($probe), $choices, $notes);
+            foreach ($probe['nodes'] ?? [] as $n) {
+                if ((string)$n['key'] === $key) {
+                    return $n;
+                }
+            }
+            return null;
+        } finally {
+            self::$ctx = ['fields' => [], 'start' => [], 'declared' => [], 'start_files' => [], 'kbs' => []];
+        }
+    }
+
     private static function convert(array $args, array $choices): array
     {
         foreach ($choices['kbs'] ?? [] as $kb) {
@@ -1177,8 +1247,17 @@ final class WorkflowDraft
     private static function pieceKeys(mixed $list, array $names): array
     {
         $out = [];
+        // Clés de pièces (les entrées « #titre » désignent des briques, pas des pièces).
+        $pieceKeys = [];
+        foreach ($names as $name => $key) {
+            if (!str_starts_with((string)$name, '#')) {
+                $pieceKeys[(string)$key] = true;
+            }
+        }
         foreach (self::listOf($list) as $n) {
-            $k = $names[self::fold((string)$n)] ?? null;
+            $n = (string)$n;
+            // Par son nom ; ou par sa clé (« Améliorer avec MIA » connaît les clés).
+            $k = $names[self::fold($n)] ?? (isset($pieceKeys[$n]) ? $n : null);
             if ($k !== null && !in_array($k, $out, true)) {
                 $out[] = $k;
             }

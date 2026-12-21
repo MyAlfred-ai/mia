@@ -11,7 +11,7 @@ declare(strict_types=1);
  * PROVIDER_CALENDAR, Google Tasks via PROVIDER_TASKS, OneDrive via
  * PROVIDER_ONEDRIVE, Outlook via PROVIDER_OUTLOOK, calendrier Outlook via
  * PROVIDER_MSCALENDAR, Microsoft To Do via PROVIDER_MSTODO, Microsoft Teams via
- * PROVIDER_TEAMS — chaque méthode accepte
+ * PROVIDER_TEAMS, SharePoint via PROVIDER_SHAREPOINT — chaque méthode accepte
  * le provider en dernier argument (rétro-compatible). Ajouter un connecteur
  * ne demande donc AUCUNE migration.
  * Refresh token et access token chiffrés AES-256 (Encryption), jamais en clair
@@ -51,6 +51,14 @@ class UserDriveToken
      * administrateur de l'annuaire.
      */
     public const PROVIDER_TEAMS = 'microsoft_teams';
+
+    /**
+     * SharePoint (connecteur du chat) : OAuth Microsoft par utilisateur
+     * (MicrosoftSharePointOAuth). Jeton DISTINCT du OneDrive des bases et des
+     * autres connecteurs Microsoft. 20 caractères : la LIMITE de la colonne
+     * `provider` (VARCHAR(20), migration 050) — gardé par test.
+     */
+    public const PROVIDER_SHAREPOINT = 'microsoft_sharepoint';
 
     /**
      * Slack : OAuth Slack par utilisateur (SlackMessagesOAuth), connecteur du

@@ -832,14 +832,18 @@ final class LlmErrorPresenterTest extends TestCase
         $src = (string)file_get_contents(ROOT . '/src/Controllers/ChatController.php');
 
         $this->assertSame(
-            2,
+            1,
             substr_count($src, '$this->filterLlmChunk($chunk, $firstRealChunkSent, $streamError, $interruption)'),
-            'runSend() et regenerate() partagent la garde du flux.'
+            'runSend() porte la garde du flux — la régénération y passe aussi.'
         );
         // Clôture : cause connue plutôt que « réponse vide », note sous une réponse coupée.
-        $this->assertSame(2, substr_count($src, '$interruption ??= LlmErrorPresenter::stopDescriptor('));
-        $this->assertSame(2, substr_count($src, '$note = LlmErrorPresenter::interruptionNote($interruption);'));
-        $this->assertSame(2, substr_count($src, '? LlmErrorPresenter::present($interruption)'));
+        $this->assertSame(1, substr_count($src, '$interruption ??= LlmErrorPresenter::stopDescriptor('));
+        $this->assertSame(1, substr_count($src, '$note = LlmErrorPresenter::interruptionNote($interruption);'));
+        // La note se pose avant le bloc « Sources: » (jamais après : la liste
+        // s'afficherait deux fois).
+        $this->assertSame(1, substr_count($src, '$fullResp = SourceList::appendNote($fullResp, $note);'));
+        $this->assertStringNotContainsString('$fullResp = rtrim($fullResp) . $note;', $src);
+        $this->assertSame(1, substr_count($src, '? LlmErrorPresenter::present($interruption)'));
     }
 
     public function testLaBasculeNEnvoiePlusLeMessageBrutAuNavigateur(): void
@@ -927,8 +931,9 @@ final class LlmErrorPresenterTest extends TestCase
 
         // Bloc en direct : même texte brut que celui que le serveur enregistre.
         $this->assertStringContainsString('contentEl.dataset.raw = errorPlainText(p);', $chat);
-        // Bascule annoncée avec sa raison, à l'envoi comme à la régénération.
-        $this->assertSame(2, substr_count($chat, 'announceLlmFallback(json.llm_fallback)'));
+        // Bascule annoncée avec sa raison, à l'envoi comme à la régénération
+        // (même flux : applyChatStreamEvent).
+        $this->assertSame(1, substr_count($chat, 'announceLlmFallback(json.llm_fallback)'));
     }
 
     public function testLesNouveauxGenresOntLeurTon(): void

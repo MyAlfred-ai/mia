@@ -191,6 +191,57 @@ final class MajorFeaturesPipelineTest extends DatabaseTestCase
         $this->assertSame(['nouv-comptes'], $this->db()->query('SELECT feature_id FROM user_feature_news WHERE user_id = 8')->fetchAll(PDO::FETCH_COLUMN));
     }
 
+    public function testMyBriefSAnnonceAuxAdministrateursPuisAChacunUneFoisBranche(): void
+    {
+        MajorFeatures::overrideCatalog(['nouv-mybrief' => [
+            'date'   => '2026-06-10',
+            'titre'  => 'Réunions MyBrief',
+            'texte'  => 'Texte.',
+            'image'  => '/assets/img/nouveautes/connecteurs.svg',
+            'cibles' => [
+                ['cible' => ['compte', 'connections'], 'ancre' => 'mybrief', 'condition' => 'mybrief'],
+                ['cible' => ['admin', 'connectors'], 'ancre' => 'personnalises', 'condition' => 'mybrief-a-brancher'],
+            ],
+        ]]);
+        $admin = $this->user(1, 'admin');
+        $u     = $this->user(2);
+
+        // Rien n'est branché : l'administrateur l'apprend sur Connecteurs, l'utilisateur ne voit rien.
+        $this->assertSame('/admin/connectors#personnalises', MajorFeatures::forViewer($admin)['popup'][0]['lien'] ?? null);
+        $this->assertSame([], MajorFeatures::forViewer($u)['popup']);
+
+        // Un connecteur sans rapport ne change rien.
+        $crm = McpConnector::create(['name' => 'Mon CRM', 'url' => 'https://crm.test/mcp', 'auth_mode' => 'none', 'auth_header' => 'Authorization',
+            'description' => '', 'color' => '#0ea5e9', 'audience' => 'all', 'send_instructions' => 1], [], null, 1);
+        McpConnector::setActive($crm, true);
+        MajorFeatures::forget();
+        $this->assertSame([], MajorFeatures::forViewer($u)['popup']);
+
+        // MyBrief branché et proposé : chacun la voit, avec l'endroit où relier son compte.
+        $mb = McpConnector::create(['name' => 'Réunions', 'url' => 'https://mybrief.test/api/mcp', 'auth_mode' => 'none', 'auth_header' => 'Authorization',
+            'description' => '', 'color' => '#f38400', 'audience' => 'all', 'send_instructions' => 1], [], null, 1);
+        McpConnector::setActive($mb, true);
+        MajorFeatures::forget();
+        $this->assertSame('/settings/connections#mybrief', MajorFeatures::forViewer($u)['popup'][0]['lien'] ?? null);
+        $this->assertSame('/settings/connections#mybrief', MajorFeatures::forViewer($admin)['popup'][0]['lien'] ?? null,
+            'L’administrateur s’en sert aussi : la pastille va où il relie son compte.');
+
+        // Arrivé sur Comptes connectés, la pastille passe sur la carte MyBrief.
+        MajorFeatures::forget();
+        MajorFeatures::forViewer($u, 'connections');
+        $this->assertStringContainsString('class="news-dot is-anchor"', MajorFeatures::anchorDot('mybrief'));
+        $this->assertSame('', MajorFeatures::anchorDot('personnalises'));
+        $this->assertSame(1, (int)$this->db()->query("SELECT COUNT(*) FROM user_feature_news WHERE user_id = 2 AND feature_id = 'nouv-mybrief' AND visited_at IS NOT NULL")->fetchColumn());
+
+        // Masqué par l'administrateur : plus personne ne la voit, sauf lui, de nouveau sur Connecteurs.
+        McpConnector::setActive($mb, false);
+        $u3 = $this->user(3);
+        $this->assertSame([], MajorFeatures::forViewer($u3)['popup']);
+        $this->db()->exec('DELETE FROM user_feature_news WHERE user_id = 1');
+        MajorFeatures::forget();
+        $this->assertSame('/admin/connectors#personnalises', MajorFeatures::forViewer($admin)['popup'][0]['lien'] ?? null);
+    }
+
     public function testLaSuppressionDuCompteEmporteSesLignes(): void
     {
         $this->user(9);

@@ -29,6 +29,11 @@ window.tn = function (n, un, plusieurs, v) {
          compte) : posées sur <html> avant le premier rendu, sur toutes les
          pages qui ont un volet (chat, espaces, réglages, administration). */ ?>
 <?php if ($miaHeadUserId > 0) { require ROOT . '/templates/partials/sidebar-sections-boot.php'; } ?>
+<?php /* Favicon d'état (MIA travaille, vous attend, a fini) : toutes les pages
+         de la personne connectée, cf. public/assets/js/favicon-status.js. */ ?>
+<?php if ($miaHeadUserId > 0): ?>
+<script defer src="/assets/js/favicon-status.js?v=<?= @filemtime(ROOT . '/public/assets/js/favicon-status.js') ?: '1' ?>"></script>
+<?php endif; ?>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/assets/img/icons/apple-touch-icon.png">
 <meta name="theme-color" content="<?= DisplayPreferences::themeColor(DisplayPreferences::currentTheme()) ?>">

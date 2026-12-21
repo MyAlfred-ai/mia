@@ -479,7 +479,7 @@ final class WorkTableViewTest extends TestCase
         $this->assertMatchesRegularExpression("/querySelectorAll\\('[^']*\\.msg-tables[^']*'\\)/", $chat, 'Copier ou exporter une réponse n’emporte pas la ligne.');
 
         $controller = self::read('src/Controllers/ChatController.php');
-        $this->assertStringContainsString("'tables' => \$turnTableIds]", $controller, 'Gardées avec la réponse.');
+        $this->assertStringContainsString("'tables' => \$turnTableIds,", $controller, 'Gardées avec la réponse.');
         $this->assertStringContainsString("'tables_html'  => isset(\$tableLines[(int)\$m['id']])", $controller, 'Historique JSON.');
         $this->assertStringContainsString('[$workTablesChip, $tableLines] = self::workTablesFor($convId, $messages, self::engagedTables($convId, $conversation, $user));', $controller, 'Chargement de la page.');
         $this->assertStringContainsString("Message::setAgent(\$msgId, ['tables' => [\$tableRef]]);", self::read('src/Jobs/TableMissionJob.php'), 'Bilan d’une opération de fond.');
@@ -498,12 +498,12 @@ final class WorkTableViewTest extends TestCase
 
         $chat = self::read('public/assets/js/chat.js');
         $this->assertStringContainsString("document.getElementById('tablesViewer')?.classList.contains('open')", $chat, 'Compté parmi les volets ouverts.');
-        $this->assertSame(6, substr_count($chat, "    closeDeckViewer();\n    closeTablesViewer();\n"), 'Fermé partout où un autre volet s’ouvre, et au changement de conversation.');
+        $this->assertSame(5, substr_count($chat, "    closeDeckViewer();\n    closeTablesViewer();\n"), 'Fermé partout où un autre volet s’ouvre, et au changement de conversation.');
         $this->assertStringContainsString("bindViewerResizeHandle(document.getElementById('tablesViewerResizer'));", $chat);
         $this->assertStringContainsString("if (typeof closeTablesViewer === 'function') closeTablesViewer();", self::read('public/assets/js/deck.js'));
 
         $script = self::read('public/assets/js/work-tables.js');
-        foreach (['closeHtmlViewer', 'closeVideoViewer', 'closeSourcesViewer', 'closeMapViewer', 'closeDeckViewer'] as $other) {
+        foreach (['closeHtmlViewer', 'closeVideoViewer', 'closeMapViewer', 'closeDeckViewer'] as $other) {
             $this->assertStringContainsString("'" . $other . "'", $script, 'Un seul volet à la fois.');
         }
         // Rien ne l'ouvre tout seul : seuls un clic sur « Voir » ou sur la puce.

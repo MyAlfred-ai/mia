@@ -11,7 +11,6 @@ QDRANT_PORT="${CAPTURE_QDRANT_PORT:-6335}"
 # Noms et ports réglables : deux bancs peuvent tourner côte à côte (deux worktrees).
 MYSQL_NOM="${CAPTURE_MYSQL_NOM:-mia-captures-mysql}"
 QDRANT_NOM="${CAPTURE_QDRANT_NOM:-mia-captures-qdrant}"
-SESSIONS="$(mktemp -d)"
 
 # Un lanceur tué sans Ctrl+C laisse ses conteneurs derrière lui : on les retire avant d'en créer
 # d'autres. `rm -f`, pas `stop` : un conteneur --rm arrêté met un instant à s'effacer, et son nom
@@ -28,9 +27,11 @@ docker run -d --rm --name "$QDRANT_NOM" -p "127.0.0.1:${QDRANT_PORT}:6333" \
 WEB=""
 arreter() {
   trap - EXIT INT TERM
-  [ -n "$WEB" ] && kill "$WEB" 2>/dev/null
+  # `|| true` : sous `set -e`, un serveur déjà arrêté ferait sortir d'ici avant le ménage.
+  [ -n "$WEB" ] && kill "$WEB" 2>/dev/null || true
   docker stop "$MYSQL_NOM" "$QDRANT_NOM" >/dev/null 2>&1 || true
-  rm -rf "$SESSIONS"
+  # Les deux sessions du jeu de données, rangées par MIA dans storage/sessions (Session::savePath).
+  rm -f storage/sessions/sess_capturesdocumentation storage/sessions/sess_capturesadministration
 }
 trap arreter EXIT INT TERM
 
@@ -41,7 +42,6 @@ export QDRANT_URL="http://127.0.0.1:${QDRANT_PORT}"
 # Un client Google factice : les connecteurs Google sont alors proposés, et les comptes reliés par
 # le jeu de données s'affichent. Il ne sert qu'à ça — aucune connexion Google n'aboutirait.
 export GOOGLE_CLIENT_ID="captures-documentation.apps.googleusercontent.com" GOOGLE_CLIENT_SECRET="factice"
-export CAPTURE_SESSIONS="$SESSIONS"
 # Les clés d'API du jeu de données sont factices, et rien ne doit sortir de la machine, même sur un
 # clic malheureux (Envoyer, Tester) : hors-ligne.php retire à PHP ses flux https://, et ce proxy
 # fermé arrête curl. Seul 127.0.0.1 reste joignable — la base, Qdrant.
@@ -54,11 +54,12 @@ for _ in $(seq 1 60); do
   php docker/migrate.php >/dev/null 2>&1 && break
   sleep 1
 done
-php -d session.save_path="$SESSIONS" docs/tech/captures/donnees-fictives.php
+php docs/tech/captures/donnees-fictives.php
 
-# Serveur intégré de PHP, sessions dans le dossier que le jeu de données vient de remplir.
-# -t public : router.php laisse le serveur servir les fichiers statiques, qu'il cherche là.
-php -d session.save_path="$SESSIONS" -d auto_prepend_file="$PWD/$HORS_LIGNE" \
+# Serveur intégré de PHP. Les sessions : storage/sessions, que MIA impose et que le jeu de données
+# vient de remplir. -t public : router.php laisse le serveur servir les fichiers statiques, qu'il
+# cherche là.
+php -d auto_prepend_file="$PWD/$HORS_LIGNE" \
   -S "127.0.0.1:${PORT}" -t public router.php &
 WEB=$!
 wait "$WEB"

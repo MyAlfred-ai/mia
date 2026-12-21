@@ -38,6 +38,11 @@
     // Ce qui se touche pour lire une bulle.
     const PASTILLES = '[data-tip], .nav-signal-dot, .nav-attention-dot, .nav-budget-dot, .news-dot, .reconnect-dot, .info-dot';
     const TONS = ['alert', 'warn', 'news', 'info'];
+    // Petits boutons (☰, avatar, Réglages, Admin, icônes des espaces repliés) :
+    // leur pastille couvrirait une bonne part du bouton, au doigt le toucher
+    // fait l'action du bouton — le ☰ ne s'ouvrait plus (2026-12-10). Ce qu'elle
+    // signale se retrouve derrière : le tiroir, la page, le menu.
+    const PASSANTS = '.btn-sidebar-toggle, .admin-burger, .header-avatar-btn, .user-action-btn, .user-avatar-wrap, .space-mini';
 
     let bulle = null;
     let hote = null;
@@ -143,7 +148,7 @@
     document.addEventListener('click', e => {
         if (dernierPointeur !== 'touch' && dernierPointeur !== 'pen') return;
         const pastille = e.target && e.target.closest ? e.target.closest(PASTILLES) : null;
-        if (!pastille) return;
+        if (!pastille || pastille.closest(PASSANTS)) return;
         const el = pastille.hasAttribute('data-tip') ? pastille : pastille.closest('[data-nav-signal]');
         if (!el || contenuDe(el).texte === '') return;
         e.preventDefault();

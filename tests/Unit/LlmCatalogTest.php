@@ -229,7 +229,7 @@ final class LlmCatalogTest extends TestCase
         $this->assertNotNull($info, 'mistral-large-4-0 absent du catalogue');
         $this->assertSame('Mistral Large 4', $info['label']);
         $this->assertNull(LlmCatalog::model('mistral', 'mistral-large-4'), 'un seul identifiant pour le même modèle');
-        $this->assertSame('mistral-large-4-0', array_key_first(LlmCatalog::models('mistral')), 'le plus récent ouvre Mistral');
+        $this->assertSame('mistral-large-4-0', array_keys(LlmCatalog::models('mistral'))[2], 'après Mistral 5 Flash et Nano (17/12/2026)');
         $this->assertContains('vision', $info['tags']);
         $this->assertTrue(LlmCatalog::supportsToolUse('mistral', 'mistral-large-4-0'));
         $this->assertTrue(LlmCatalog::supportsWebSearch('mistral', 'mistral-large-4-0'));
@@ -462,6 +462,70 @@ final class LlmCatalogTest extends TestCase
         $this->assertSame('gpt-5.6', LlmCatalog::fallbackSearchModel('openai'));
     }
 
+    /**
+     * GPT-6.3 Astra (11/12/2026), fiche, page Pricing, changelog et guide
+     * « Using GPT-6.3 » relus le 2026-12-18. Successeur de GPT-6.2 Astra, même
+     * tarif (8 $ / 40 $, cache lu 0,40 $, écrit 10 $), mêmes réglages : la
+     * Responses API (outils), pas de `temperature`, palier > 272k. Ni le mode
+     * Pro ni Ultrafast — MIA n'envoie ni l'un ni l'autre. Jamais le défaut.
+     */
+    public function testGpt63Astra(): void
+    {
+        $id = 'gpt-6.3-astra';
+        $info = LlmCatalog::model('openai', $id);
+        $this->assertNotNull($info, "$id absent du catalogue");
+        $this->assertSame('GPT-6.3 Astra', $info['label']);
+        $this->assertSame('responses_api', LlmCatalog::routing('openai', $id), 'Hors préfixe gpt-5 : routage déclaré.');
+        $this->assertFalse(LlmCatalog::supportsTemperature('openai', $id));
+        $this->assertTrue(LlmCatalog::supportsToolUse('openai', $id));
+        $this->assertTrue(LlmCatalog::supportsWebSearch('openai', $id));
+        $this->assertTrue(LlmCatalog::supportsNativePptx('openai', $id), 'Code Interpreter pris en charge.');
+        $this->assertTrue(LlmCatalog::acceptsImages('openai', $id));
+        $this->assertSame(1050000, LlmCatalog::contextWindow('openai', $id));
+        $this->assertSame(['above' => 272000, 'input_ratio' => 2.0, 'output_ratio' => 1.5], LlmCatalog::longContext('openai', $id));
+        $this->assertNull(LlmCatalog::retirement('openai', $id));
+        $prix = LlmCatalog::pricing('openai', $id);
+        $this->assertSame([8.0, 40.0, 0.4, 10.0], [$prix['input'], $prix['output'], $prix['cached_input'], $prix['cache_write']],
+            'Lecture de cache à 5 % : le ratio conventionnel donnerait 0,80 $.');
+        $this->assertSame('gpt-5.6', LlmCatalog::defaultModel('openai'), 'Un nouveau modèle ne devient pas le défaut en silence.');
+        $this->assertNull(LlmCatalog::retirement('openai', 'gpt-6.2-astra'), 'Aucun arrêt annoncé pour GPT-6.2 Astra.');
+    }
+
+    /**
+     * Mistral 5 Flash et Mistral 5 Nano (17/12/2026, aperçu public), fiches,
+     * page « Models » et annonce relues le 2026-12-18 : MoE co-entraînés avec
+     * NVIDIA, contexte 1M, sortie max 256K, texte et images, raisonnement,
+     * function-calling, outils intégrés (recherche). Identifiants figés
+     * `mistral-5-0-flash` / `mistral-5-0-nano` (alias `mistral-5-flash` /
+     * `mistral-5-nano`). Cache lu à 0,119× l'entrée : à DÉCLARER. Jamais le défaut.
+     */
+    public function testMistral5FlashEtNano(): void
+    {
+        $attendus = [
+            'mistral-5-0-flash' => ['Mistral 5 Flash', [0.21, 0.6, 0.025]],
+            'mistral-5-0-nano'  => ['Mistral 5 Nano', [0.105, 0.3, 0.0125]],
+        ];
+        foreach ($attendus as $id => [$label, $tarif]) {
+            $info = LlmCatalog::model('mistral', $id);
+            $this->assertNotNull($info, "$id absent du catalogue");
+            $this->assertSame($label, $info['label']);
+            $this->assertContains('vision', $info['tags'], $id);
+            $this->assertContains('raisonnement', $info['tags'], $id);
+            $this->assertTrue(LlmCatalog::acceptsImages('mistral', $id), $id);
+            $this->assertTrue(LlmCatalog::supportsToolUse('mistral', $id), $id);
+            $this->assertTrue(LlmCatalog::supportsWebSearch('mistral', $id), $id);
+            $this->assertFalse(LlmCatalog::supportsWebSearchWithTools('mistral', $id), $id);
+            $this->assertSame(1000000, LlmCatalog::contextWindow('mistral', $id), $id);
+            $this->assertNull(LlmCatalog::retirement('mistral', $id), $id);
+            $prix = LlmCatalog::pricing('mistral', $id);
+            $this->assertSame($tarif, [$prix['input'], $prix['output'], $prix['cached_input']], $id);
+        }
+        $this->assertNull(LlmCatalog::model('mistral', 'mistral-5-flash'), 'Un seul identifiant pour le même modèle.');
+        $this->assertSame(['mistral-5-0-flash', 'mistral-5-0-nano', 'mistral-large-4-0'], array_slice(array_keys(LlmCatalog::models('mistral')), 0, 3),
+            'Les plus récents ouvrent Mistral.');
+        $this->assertSame('mistral-large-latest', LlmCatalog::defaultModel('mistral'), 'Un modèle en aperçu ne devient pas le défaut.');
+    }
+
     /** GPT-6.1 Terra (26/10/2026), fiche relue le 2026-11-10. */
     public function testGpt61Terra(): void
     {
@@ -555,7 +619,7 @@ final class LlmCatalogTest extends TestCase
             ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-1'],
             array_slice(array_keys(LlmCatalog::models('anthropic')), 0, 5)
         );
-        $this->assertSame(['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6-astra'], array_slice(array_keys(LlmCatalog::models('openai')), 0, 6));
+        $this->assertSame(['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6-astra'], array_slice(array_keys(LlmCatalog::models('openai')), 0, 7));
         $this->assertSame('gemini-4-neon', array_key_first(LlmCatalog::models('gemini')));
     }
 

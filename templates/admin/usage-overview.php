@@ -143,7 +143,7 @@ $modelColors = ['#6366f1', '#10a37f', '#f59e0b', '#0ea5e9', '#ec4899', '#8b5cf6'
                     <span class="card-ic"><?= $ovIcon('<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/>') ?></span>
                     <div class="card-head-text">
                         <h3 id="ovModelsTitle"><?= te('Modèles', [], 'llm') ?></h3>
-                        <p><?= te('Part des réponses, rapidité et réponses relancées.') ?></p>
+                        <p><?= te('Part des réponses, rapidité, entrée relue en cache et réponses relancées.') ?></p>
                     </div>
                 </div>
                 <?php $models = $ov['models']; ?>
@@ -158,19 +158,20 @@ $modelColors = ['#6366f1', '#10a37f', '#f59e0b', '#0ea5e9', '#ec4899', '#8b5cf6'
                     </div>
                     <div class="table-wrap">
                         <table class="usage-ov-table table-stack">
-                            <thead><tr><th><?= te('Modèle') ?></th><th><?= te('Part') ?></th><th title="<?= te('Temps de réponse médian') ?>"><?= te('Médiane') ?></th><th title="<?= te('9 réponses sur 10 arrivent en moins de…') ?>"><?= te('9 sur 10') ?></th><th title="<?= te('Réponses régénérées') ?>"><?= te('Relancées') ?></th></tr></thead>
+                            <thead><tr><th><?= te('Modèle') ?></th><th><?= te('Part') ?></th><th title="<?= te('Délai médian avant le premier mot, depuis l\'envoi') ?>"><?= te('1er mot') ?></th><th title="<?= te('Temps de réponse médian') ?>"><?= te('Médiane') ?></th><th title="<?= te("Part de l'entrée relue en cache chez le fournisseur (facturée moins cher)") ?>"><?= te('Cache') ?></th><th title="<?= te('Réponses régénérées') ?>"><?= te('Relancées') ?></th></tr></thead>
                             <tbody>
                             <?php foreach ($models['rows'] as $i => $m): ?>
                                 <tr>
                                     <td><i class="usage-dot" style="background:<?= $modelColors[$i % count($modelColors)] ?>"></i><?= htmlspecialchars($m['label']) ?></td>
                                     <td><?= htmlspecialchars($pct((float)$m['share'])) ?></td>
-                                    <td><?= htmlspecialchars($ms($m['median_ms'])) ?></td>
-                                    <td><?= htmlspecialchars($ms($m['p90_ms'])) ?></td>
+                                    <td><?= htmlspecialchars($ms($m['first_ms'] ?? null)) ?></td>
+                                    <td title="<?= $m['p90_ms'] !== null ? te('9 sur 10 sous {temps}', ['temps' => $ms($m['p90_ms'])]) : '' ?>"><?= htmlspecialchars($ms($m['median_ms'])) ?></td>
+                                    <td title="<?= ($m['input_avg'] ?? null) !== null ? te('{n} jetons d\'entrée par réponse, en moyenne', ['n' => Format::tokens((int)$m['input_avg'])]) : '' ?>"><?= htmlspecialchars($pct($m['cache_rate'] ?? null)) ?></td>
                                     <td class="<?= ($m['regen_rate'] ?? 0) >= 10 ? 'is-warn' : '' ?>"><?= htmlspecialchars($pct($m['regen_rate'])) ?></td>
                                 </tr>
                             <?php endforeach; ?>
                             <?php if ($models['other'] !== null): ?>
-                                <tr class="is-muted"><td><i class="usage-dot"></i><?= te('Autres ({n})', ['n' => (int)$models['other']['count']]) ?></td><td><?= htmlspecialchars($pct((float)$models['other']['share'])) ?></td><td></td><td></td><td></td></tr>
+                                <tr class="is-muted"><td><i class="usage-dot"></i><?= te('Autres ({n})', ['n' => (int)$models['other']['count']]) ?></td><td><?= htmlspecialchars($pct((float)$models['other']['share'])) ?></td><td></td><td></td><td></td><td></td></tr>
                             <?php endif; ?>
                             </tbody>
                         </table>

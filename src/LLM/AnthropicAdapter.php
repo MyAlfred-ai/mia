@@ -107,6 +107,15 @@ class AnthropicAdapter implements LLMInterface
     private string $textTail = '';
     private bool $paragraphPending = false;
 
+    /**
+     * Blocs de code du texte parti au client (cf. codeFenceState) : un numéro
+     * de citation n'est jamais posé dans un bloc ouvert. Remis à zéro avec
+     * `$textTail`.
+     *
+     * @var array{fence: string, line: string, closed: bool}
+     */
+    private array $fences = ['fence' => '', 'line' => '', 'closed' => false];
+
     private string $apiKey;
     private string $model;
 
@@ -360,6 +369,68 @@ class AnthropicAdapter implements LLMInterface
         $this->paragraphPending = false;
         $onChunk($text);
         $this->textTail = substr($this->textTail . $text, -2);
+        $this->fences = self::codeFenceState($this->fences, $text);
+    }
+
+    /** État de départ de codeFenceState : aucun bloc ouvert, ligne vide. Pure. */
+    public static function codeFenceStart(): array
+    {
+        return ['fence' => '', 'line' => '', 'closed' => false];
+    }
+
+    /**
+     * Blocs de code délimités (``` ou ~~~, trois au moins) du texte parti au
+     * client, suivis fragment par fragment : `fence` = délimiteur du bloc
+     * ouvert ('' sinon), `line` = début de la ligne en cours (coupé : seul son
+     * début dit si c'est un délimiteur), `closed` = la dernière ligne non
+     * vide terminée a refermé un bloc. Règles de CommonMark, indentation tolérée :
+     * un bloc se referme par un délimiteur du même caractère, au moins aussi
+     * long, seul sur sa ligne. Pure.
+     *
+     * @param array{fence: string, line: string, closed: bool} $state
+     * @return array{fence: string, line: string, closed: bool}
+     */
+    public static function codeFenceState(array $state, string $text): array
+    {
+        $lines = explode("\n", ($state['line'] ?? '') . $text);
+        $last  = (string)array_pop($lines);
+        $fence = (string)($state['fence'] ?? '');
+        $closed = (bool)($state['closed'] ?? false);
+        foreach ($lines as $line) {
+            if ($fence === '') {
+                // Des lignes vides après la fermeture n'y changent rien : le
+                // numéro y ferait toujours un paragraphe seul.
+                if (trim($line) !== '') {
+                    $closed = false;
+                }
+                if (preg_match('/^[ \t]*(`{3,}|~{3,})(.*)$/', $line, $m)
+                    && !($m[1][0] === '`' && str_contains($m[2], '`'))) {
+                    $fence = $m[1];
+                }
+            } elseif (preg_match('/^[ \t]*(`{3,}|~{3,})[ \t]*$/', $line, $m)
+                && $m[1][0] === $fence[0] && strlen($m[1]) >= strlen($fence)) {
+                $fence  = '';
+                $closed = true;
+            }
+        }
+        return ['fence' => $fence, 'line' => substr($last, 0, 256), 'closed' => $closed];
+    }
+
+    /**
+     * Un numéro de citation posé MAINTENANT tomberait-il dans un bloc de code ?
+     * Bloc ouvert ; délimiteur en cours d'écriture (« ``` » d'ouverture ou de
+     * fermeture pas encore suivi d'un saut de ligne — « ``` [1](adresse) » ne
+     * referme plus rien) ; bloc tout juste refermé (le numéro ferait une
+     * ligne seule sous la fiche). Pure.
+     *
+     * @param array{fence: string, line: string, closed: bool} $state
+     */
+    public static function insideCodeFence(array $state): bool
+    {
+        $line = (string)($state['line'] ?? '');
+        return ($state['fence'] ?? '') !== ''
+            || preg_match('/^[ \t]*(?:`{3,}|~{3,})/', $line) === 1
+            || (($state['closed'] ?? false) && trim($line) === '');
     }
 
     /** Bloc d'outil — appel client ou serveur, ou résultat d'un outil serveur. Pure. */
@@ -384,6 +455,7 @@ class AnthropicAdapter implements LLMInterface
         ];
         $this->textTail = '';
         $this->paragraphPending = false;
+        $this->fences = self::codeFenceStart();
 
         // Échelle de dégradation : outil récent → outil de repli → AUCUN outil.
         // Le dernier barreau compte : si les deux types de tool sont refusés
@@ -454,6 +526,7 @@ class AnthropicAdapter implements LLMInterface
         }
 
         $tokens = $this->finalizeTokens($byModel, (int)($result['web_searches'] ?? 0), $finalModel, $relay);
+        $tokens = self::withSources($tokens, $result['cited'] ?? [], $result['found'] ?? []);
         // Arrêt anormal APRÈS du texte (plafond de sortie, fenêtre de contexte) :
         // l'appelant décide quoi en dire — le chat pose une note sous la réponse.
         if (($result['stop'] ?? null) !== null) {
@@ -784,7 +857,7 @@ class AnthropicAdapter implements LLMInterface
      *   - `max_tokens` : le modèle accepte une sortie plus courte que celle
      *     demandée — son plafond est appris, la demande repart avec lui.
      *
-     * @return array{input:int, output:int, input_cached:int, input_cache_write:int, output_reasoning:int, web_searches:int, has_delta:bool, fatal_error:?string, retry_with_fallback:bool, retry:?string, retry_model:?string, served_model:?string, additional:list<array>}
+     * @return array{input:int, output:int, input_cached:int, input_cache_write:int, output_reasoning:int, web_searches:int, has_delta:bool, fatal_error:?string, retry_with_fallback:bool, retry:?string, retry_model:?string, served_model:?string, additional:list<array>, cited:list<array>, found:list<array>}
      */
     private function streamWithPayload(array $payload, callable $onChunk, bool $emitErrors, ?string $retentionRelay = null): array
     {
@@ -800,6 +873,7 @@ class AnthropicAdapter implements LLMInterface
             // Statut de la réponse : l'appelant qui émet l'erreur à notre
             // place (échelle de la recherche web) doit pouvoir le redire.
             'http_status' => $status,
+            'cited' => [], 'found' => [],
         ];
 
         $body = LlmAdapterHelpers::encodeBody($payload);
@@ -878,7 +952,9 @@ class AnthropicAdapter implements LLMInterface
         $stopReason = null;      // stop_reason du dernier message_delta
         $servedModel = null;     // modèle de relais annoncé par le flux
         $iterations = null;      // usage.iterations (repli serveur)
-        $citationSources = [];
+        $cited = [];             // pages citées, dans l'ordre de première citation
+        $found = [];             // pages trouvées par la recherche
+        $textBlocks = [];        // blocs de texte en cours : index → [écrit ?, citations]
         $pending = '';
         $stalled = false;
         $stopped = false;
@@ -911,9 +987,30 @@ class AnthropicAdapter implements LLMInterface
             if (!is_array($json)) {
                 continue;
             }
-            $this->collectCitationSourcesFromNode($json, $citationSources);
+            self::collectFoundPages($json, $found);
 
             $type = (string)($json['type'] ?? '');
+
+            // Bloc de texte : ses citations sont suivies jusqu'à sa fin, où
+            // MIA écrit les numéros des pages qu'il cite (cf. citationMarkers).
+            if ($type === 'content_block_start' && (($json['content_block']['type'] ?? '') === 'text')) {
+                $initial = $json['content_block']['citations'] ?? null;
+                $textBlocks[(int)($json['index'] ?? 0)] = ['written' => false, 'citations' => is_array($initial) ? $initial : []];
+            }
+            if ($type === 'content_block_stop') {
+                $idx = (int)($json['index'] ?? 0);
+                $block = $textBlocks[$idx] ?? null;
+                unset($textBlocks[$idx]);
+                if ($block !== null && $block['written'] && $block['citations'] !== []) {
+                    // La page est inscrite même sans numéro écrit (bloc de
+                    // code ouvert) : la liste « Sources: » garde sa place.
+                    $markers = self::citationMarkers($block['citations'], $cited);
+                    if ($markers !== '' && !self::insideCodeFence($this->fences)) {
+                        $this->emitText($onChunk, $markers);
+                    }
+                }
+                continue;
+            }
 
             // Relais serveur : le modèle demandé a décliné, un autre (Opus)
             // poursuit dans le même flux. Le bloc `fallback` marque la bascule ;
@@ -932,11 +1029,19 @@ class AnthropicAdapter implements LLMInterface
 
             if ($type === 'content_block_delta') {
                 $delta = $json['delta'] ?? null;
-                if (is_array($delta)) {
+                $idx = (int)($json['index'] ?? 0);
+                if (is_array($delta) && ($delta['type'] ?? '') === 'citations_delta') {
+                    if (isset($textBlocks[$idx]) && is_array($delta['citation'] ?? null)) {
+                        $textBlocks[$idx]['citations'][] = $delta['citation'];
+                    }
+                } elseif (is_array($delta)) {
                     $content = (string)($delta['text'] ?? '');
                     if ($content !== '') {
                         $this->emitText($onChunk, $content);
                         $hasDelta = true;
+                        if (isset($textBlocks[$idx])) {
+                            $textBlocks[$idx]['written'] = true;
+                        }
                         if (LlmAdapterHelpers::clientAborted()) {
                             break;
                         }
@@ -1026,6 +1131,7 @@ class AnthropicAdapter implements LLMInterface
             $tokensIn = $tokensInCached = $tokensInCacheWrite = 0;
         }
 
+        $aborted = LlmAdapterHelpers::clientAborted();
         if ($refusal !== null) {
             // Émis même hors du dernier barreau de l'échelle web : un refus
             // ne relance jamais l'essai suivant (retry_with_fallback reste
@@ -1034,8 +1140,13 @@ class AnthropicAdapter implements LLMInterface
             error_log('[AnthropicAdapter] Demande déclinée (stop_reason=refusal'
                 . ($refusal !== '' ? ', catégorie ' . $refusal : '') . ') | model=' . ($servedModel ?? $model));
             $onChunk(self::refusalChunk($refusal, $hasDelta));
-        } elseif ($hasDelta) {
-            $this->emitCitationLinks($onChunk, $citationSources);
+        } elseif ($hasDelta && !$aborted) {
+            $this->emitCitationLinks($onChunk, $cited !== [] ? $cited : $found);
+        }
+        // Les jetons ne portent que les sources d'une réponse qui les montre
+        // — jamais une réponse arrêtée (Stop), comme les autres fournisseurs.
+        if ($refusal !== null || !$hasDelta || $aborted) {
+            $cited = $found = [];
         }
 
         fclose($stream);
@@ -1086,6 +1197,8 @@ class AnthropicAdapter implements LLMInterface
             'served_model' => $servedModel,
             'additional' => $additional,
             'stop' => $stop,
+            'cited' => $cited,
+            'found' => $found,
         ];
     }
 
@@ -1124,61 +1237,110 @@ class AnthropicAdapter implements LLMInterface
     }
 
     /**
+     * Pages TROUVÉES par la recherche Internet : les `web_search_result` des
+     * blocs `web_search_tool_result`, où qu'ils soient dans l'évènement. Les
+     * citations (`web_search_result_location`) n'en font plus partie : elles
+     * sont suivies bloc par bloc (cf. citationMarkers) — les ramasser ici
+     * mettait toutes les pages trouvées dans « Sources: », citées ou non.
+     *
      * @param mixed $node
-     * @param array<int, array{url:string,title:string}> $sources
+     * @param list<array{url:string,title:string,snippet:string}> $found
      */
-    private function collectCitationSourcesFromNode($node, array &$sources): void
+    private static function collectFoundPages($node, array &$found): void
     {
         if (!is_array($node)) {
             return;
         }
-
-        $type = is_string($node['type'] ?? null) ? (string)$node['type'] : '';
-        if (in_array($type, ['web_search_result_location', 'web_search_result'], true) && isset($node['url']) && is_string($node['url'])) {
-            $this->addCitationSource($sources, $node['url'], (string)($node['title'] ?? ''));
+        if (($node['type'] ?? null) === 'web_search_result' && is_string($node['url'] ?? null)) {
+            self::addFoundPage($found, $node['url'], is_string($node['title'] ?? null) ? $node['title'] : '');
         }
-
-        if (isset($node['citations']) && is_array($node['citations'])) {
-            foreach ($node['citations'] as $citation) {
-                if (is_array($citation) && isset($citation['url']) && is_string($citation['url'])) {
-                    $this->addCitationSource($sources, $citation['url'], (string)($citation['title'] ?? ''));
-                }
-            }
-        }
-
-        if (isset($node['citation']) && is_array($node['citation']) && isset($node['citation']['url']) && is_string($node['citation']['url'])) {
-            $this->addCitationSource($sources, $node['citation']['url'], (string)($node['citation']['title'] ?? ''));
-        }
-
         foreach ($node as $child) {
-            $this->collectCitationSourcesFromNode($child, $sources);
+            if (is_array($child)) {
+                self::collectFoundPages($child, $found);
+            }
         }
     }
 
     /**
-     * @param array<int, array{url:string,title:string}> $sources
+     * Ajoute une page à une liste dédoublonnée par adresse (première vue
+     * gardée, titre et extrait complétés s'ils manquaient). Adresse retenue
+     * selon LA règle de la liste commune (SourceList::isUsableUrl).
+     *
+     * @param list<array{url:string,title:string,snippet:string}> $pages
      */
-    private function addCitationSource(array &$sources, string $url, string $title = ''): void
+    private static function addFoundPage(array &$pages, string $url, string $title, string $snippet = ''): void
     {
-        $normalized = trim($url);
-        if ($normalized === '' || !preg_match('/^https?:\/\//i', $normalized)) {
+        $url = trim($url);
+        if (!SourceList::isUsableUrl($url)) {
             return;
         }
-
-        foreach ($sources as $idx => $source) {
-            if ($source['url'] === $normalized) {
-                if ($source['title'] === '' && $title !== '') {
-                    $sources[$idx]['title'] = $title;
+        foreach ($pages as $i => $page) {
+            if ($page['url'] === $url) {
+                if ($page['title'] === '' && trim($title) !== '') {
+                    $pages[$i]['title'] = trim($title);
+                }
+                if ($page['snippet'] === '' && trim($snippet) !== '') {
+                    $pages[$i]['snippet'] = trim($snippet);
                 }
                 return;
             }
         }
-
-        $sources[] = ['url' => $normalized, 'title' => trim($title)];
+        $pages[] = ['url' => $url, 'title' => trim($title), 'snippet' => trim($snippet)];
     }
 
     /**
-     * @param array<int, array{url:string,title:string}> $sources
+     * Numéros d'un bloc de texte cité, à écrire juste après lui : ` [n](adresse)`
+     * pour chaque page DISTINCTE que le bloc cite, dans l'ordre de ses
+     * citations. `n` = rang de la page dans `$cited`, la liste des pages
+     * citées par TOUTE la réponse dans l'ordre de première citation — une page
+     * déjà citée garde son numéro, une nouvelle y est inscrite (extrait =
+     * `cited_text`). C'est aussi l'ordre du bloc « Sources: », d'où des
+     * numéros qui se correspondent — et pour qu'ils le restent après la liste
+     * commune (SourceList::normalize) : même règle d'adresse
+     * (SourceList::isUsableUrl), et pas plus de SourceList::MAX pages — une
+     * page de plus n'a pas de numéro, faute de ligne où le mener. Dans
+     * l'adresse du lien, parenthèses, espaces et barre oblique inverse sont
+     * encodés (`Paris_(France)` fermerait le lien trop tôt) ; la liste garde
+     * l'adresse d'origine. Pure.
+     *
+     * @param array<int, mixed> $blockCitations citations du bloc (`citations_delta.delta.citation`)
+     * @param list<array{url:string,title:string,snippet:string}> $cited
+     */
+    public static function citationMarkers(array $blockCitations, array &$cited): string
+    {
+        $markers = '';
+        $seen = [];
+        foreach ($blockCitations as $citation) {
+            if (!is_array($citation) || !is_string($citation['url'] ?? null)) {
+                continue;
+            }
+            $url = trim($citation['url']);
+            if (!SourceList::isUsableUrl($url) || isset($seen[$url])) {
+                continue;
+            }
+            $seen[$url] = true;
+            $rank = array_search($url, array_column($cited, 'url'), true);
+            if ($rank === false && count($cited) >= SourceList::MAX) {
+                continue;
+            }
+            self::addFoundPage(
+                $cited,
+                $url,
+                is_string($citation['title'] ?? null) ? $citation['title'] : '',
+                is_string($citation['cited_text'] ?? null) ? $citation['cited_text'] : ''
+            );
+            $rank = $rank === false ? count($cited) - 1 : $rank;
+            $markers .= ' [' . ($rank + 1) . ']('
+                . strtr($url, ['(' => '%28', ')' => '%29', ' ' => '%20', '\\' => '%5C']) . ')';
+        }
+        return $markers;
+    }
+
+    /**
+     * Bloc « Sources: » de fin de réponse : les pages citées, à défaut les
+     * pages trouvées (comportement d'avant pour une réponse sans citation).
+     *
+     * @param list<array{url:string,title:string,snippet:string}> $sources
      */
     private function emitCitationLinks(callable $onChunk, array $sources): void
     {
@@ -1186,6 +1348,26 @@ class AnthropicAdapter implements LLMInterface
         if ($block !== '') {
             $onChunk($block);
         }
+    }
+
+    /**
+     * Jetons complétés des sources de la réponse : `sources` = pages citées (à
+     * défaut, trouvées), `search_results` = pages trouvées. Rien quand il n'y
+     * en a pas : les jetons d'une réponse sans recherche ne changent pas. Pure.
+     *
+     * @param list<array{url:string,title:string,snippet:string}> $cited
+     * @param list<array{url:string,title:string,snippet:string}> $found
+     */
+    private static function withSources(array $tokens, array $cited, array $found): array
+    {
+        $sources = $cited !== [] ? $cited : $found;
+        if ($sources !== []) {
+            $tokens['sources'] = $sources;
+        }
+        if ($found !== []) {
+            $tokens['search_results'] = $found;
+        }
+        return $tokens;
     }
 
     /**
@@ -1305,6 +1487,7 @@ class AnthropicAdapter implements LLMInterface
         $this->agentOptions = $options;
         $this->textTail = '';
         $this->paragraphPending = false;
+        $this->fences = self::codeFenceStart();
         try {
             return $this->toolLoop($messages, $systemPrompt, $tools, $onChunk, $onToolCall, $temperature, $webSearch, $options);
         } finally {
@@ -1354,7 +1537,10 @@ class AnthropicAdapter implements LLMInterface
         $byModel = [];
         $finalModel = $model;
         $totSearches = 0;
-        $citationSources = [];
+        // Pages citées (ordre de première citation, sur TOUS les tours : une
+        // page garde son numéro d'un tour à l'autre) et pages trouvées.
+        $cited = [];
+        $found = [];
         $textSent = false; // du texte est-il déjà parti vers le client (tous rounds confondus) ?
         $stop = null;      // arrêt anormal du dernier tour (plafond de sortie, contexte)
 
@@ -1418,6 +1604,7 @@ class AnthropicAdapter implements LLMInterface
                 $res = $this->streamToolRound(
                     $payload,
                     $onChunk,
+                    $cited,
                     $webTool !== null,
                     $relay === null ? LlmCatalog::retentionFallback('anthropic', $model) : null,
                     $replayFull && self::roundsCarrySpecialBlocks($rounds)
@@ -1456,8 +1643,8 @@ class AnthropicAdapter implements LLMInterface
                 break;
             }
 
-            foreach ($res['citations'] as $src) {
-                $citationSources[] = $src;
+            foreach ($res['found'] as $page) {
+                self::addFoundPage($found, $page['url'], $page['title']);
             }
             $servedThisRound = $res['served_model'] ?? $model;
             self::addUsage($byModel, $servedThisRound, $res);
@@ -1475,7 +1662,7 @@ class AnthropicAdapter implements LLMInterface
             // chunk d'erreur arrivé après du texte serait affiché tel quel).
             if (($res['refusal'] ?? null) !== null) {
                 $onChunk(self::refusalChunk($res['refusal'], $textSent));
-                $citationSources = [];
+                $cited = $found = [];
                 break;
             }
 
@@ -1531,11 +1718,19 @@ class AnthropicAdapter implements LLMInterface
             }
         }
 
-        // Sources citées : émises une seule fois, à la toute fin (le chemin
-        // sans outils fait de même par round).
-        $this->emitCitationLinks($onChunk, $citationSources);
+        // Sources : émises une seule fois, à la toute fin — les pages citées,
+        // à défaut celles trouvées (le chemin sans outils fait de même), et
+        // seulement sous une réponse : jamais sous une simple erreur ni après
+        // un arrêt demandé (Stop). Les jetons ne portent que les sources
+        // d'une réponse qui les montre.
+        if ($textSent && !LlmAdapterHelpers::clientAborted()) {
+            $this->emitCitationLinks($onChunk, $cited !== [] ? $cited : $found);
+        } else {
+            $cited = $found = [];
+        }
 
         $tokens = $this->finalizeTokens($byModel, $totSearches, $finalModel, $relay);
+        $tokens = self::withSources($tokens, $cited, $found);
         if ($stop !== null) {
             $tokens['stop'] = $stop;
         }
@@ -1788,11 +1983,15 @@ class AnthropicAdapter implements LLMInterface
      * conservation des données, plafond de sortie refusé) — mêmes règles que
      * streamWithPayload().
      *
-     * @return array{text:string,tool_calls:list<array{id:string,name:string,input:array}>,input:int,output:int,input_cached:int,input_cache_write:int,error:bool,retry_web_search:bool,retry:?string,retry_model:?string,citations:array<int,array{url:string,title:string}>,refusal:?string,served_model:?string,additional:list<array>}
+     * @return array{text:string,tool_calls:list<array{id:string,name:string,input:array}>,input:int,output:int,input_cached:int,input_cache_write:int,error:bool,retry_web_search:bool,retry:?string,retry_model:?string,found:list<array{url:string,title:string,snippet:string}>,refusal:?string,served_model:?string,additional:list<array>}
+     *
+     * `$cited` : pages citées par la réponse jusqu'ici (tous tours confondus),
+     * complétée par les blocs cités de ce tour (cf. citationMarkers).
      */
     private function streamToolRound(
         array $payload,
         callable $onChunk,
+        array &$cited,
         bool $webSearchAttached = false,
         ?string $retentionRelay = null,
         bool $replayedHistory = false
@@ -1802,7 +2001,7 @@ class AnthropicAdapter implements LLMInterface
             return ['text' => '', 'tool_calls' => [], 'blocks' => null, 'input' => 0, 'output' => 0,
                     'input_cached' => 0, 'input_cache_write' => 0, 'error' => true,
                     'retry_web_search' => $retryWebSearch, 'retry' => $retry, 'retry_model' => $retryModel,
-                    'citations' => [], 'refusal' => null, 'served_model' => null, 'additional' => [],
+                    'found' => [], 'refusal' => null, 'served_model' => null, 'additional' => [],
                     'stop_reason' => null];
         };
 
@@ -1878,7 +2077,7 @@ class AnthropicAdapter implements LLMInterface
         $in = 0; $out = 0; $cached = 0; $cacheWrite = 0; $searches = 0;
         $usageAcc = self::EMPTY_STREAM_USAGE; // relevé du flux (cf. mergeStreamUsage)
         $rawBuffer = '';
-        $citationSources = [];
+        $found = [];
         $refusal = null;
         $stopReason = null;
         $servedModel = null;
@@ -1910,7 +2109,7 @@ class AnthropicAdapter implements LLMInterface
 
             $json = json_decode($data, true);
             if (!is_array($json)) continue;
-            $this->collectCitationSourcesFromNode($json, $citationSources);
+            self::collectFoundPages($json, $found);
 
             $type = (string)($json['type'] ?? '');
 
@@ -1950,7 +2149,8 @@ class AnthropicAdapter implements LLMInterface
                 } elseif ($btype === 'redacted_thinking') {
                     $blocks[$idx] = ['type' => 'redacted_thinking', 'data' => (string)($block['data'] ?? '')];
                 } elseif ($btype === 'text') {
-                    $blocks[$idx] = ['type' => 'text', 'text' => (string)($block['text'] ?? ''), 'citations' => []];
+                    $blocks[$idx] = ['type' => 'text', 'text' => (string)($block['text'] ?? ''),
+                                     'citations' => is_array($block['citations'] ?? null) ? $block['citations'] : []];
                 } elseif (str_ends_with($btype, '_tool_result')) {
                     // Résultat d'un outil SERVEUR (recherche web…) : complet dès
                     // son ouverture, gardé tel quel (objets JSON préservés —
@@ -1997,10 +2197,20 @@ class AnthropicAdapter implements LLMInterface
                     }
                 }
             } elseif ($type === 'content_block_stop') {
+                $idx = (int)($json['index'] ?? 0);
+                // Bloc de texte cité : ses numéros partent au client juste
+                // après lui, jamais dans le texte du tour (`$text`, blocs) —
+                // le fil rejoué au modèle reste celui qu'il a produit.
+                if (isset($blocks[$idx]) && $blocks[$idx]['type'] === 'text'
+                    && $blocks[$idx]['text'] !== '' && $blocks[$idx]['citations'] !== []) {
+                    $markers = self::citationMarkers($blocks[$idx]['citations'], $cited);
+                    if ($markers !== '' && !self::insideCodeFence($this->fences)) {
+                        $this->emitText($onChunk, $markers);
+                    }
+                }
                 // Note d'avancement (display « updates ») : un bloc de
                 // raisonnement au texte non vide, écrit avant l'appel d'outil
                 // qu'il annonce. Transmise telle quelle, jamais dans la réponse.
-                $idx = (int)($json['index'] ?? 0);
                 $onProgress = $this->agentOptions['on_progress'] ?? null;
                 if (is_callable($onProgress) && isset($blocks[$idx]) && $blocks[$idx]['type'] === 'thinking') {
                     $note = self::progressNote((string)$blocks[$idx]['thinking']);
@@ -2094,7 +2304,7 @@ class AnthropicAdapter implements LLMInterface
                 'input' => $in, 'output' => $out,
                 'input_cached' => $cached, 'input_cache_write' => $cacheWrite, 'web_searches' => $searches,
                 'error' => $stalled, 'retry_web_search' => false, 'retry' => null, 'retry_model' => null,
-                'citations' => $citationSources, 'refusal' => $refusal,
+                'found' => $found, 'refusal' => $refusal,
                 'served_model' => $servedModel, 'additional' => $additional,
                 // Arrêt du tour (`max_tokens`…) — sans objet si le tour a été
                 // abandonné (silence, arrêt demandé) ou décliné.

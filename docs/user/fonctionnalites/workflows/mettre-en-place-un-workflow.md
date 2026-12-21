@@ -79,6 +79,7 @@ Dans le volet d'une étape :
 - **Ce qu'elle peut consulter** : Internet, vos connecteurs, jusqu'à trois bases de connaissances, un
   outil par type. Pour vos emails et vos fichiers, des **filtres** limitent ce qu'elle voit : voir
   [Filtrer les emails et les fichiers](filtrer-emails-et-fichiers.md).
+  Avec Gemini, les tâches programmées et les workflows ne cherchent pas sur Internet. Si une étape doit chercher en ligne, choisissez un autre modèle : **À régler** vous le rappelle.
 - **Ce qu'elle peut faire dans les outils** : lire et rédiger (par défaut), préparer des actions à
   approuver, ou agir sans validation. **À régler** ne vous le signale que si l'étape n'a rien pour
   travailler : ni assistant, ni Internet, ni connecteur, ni outil.

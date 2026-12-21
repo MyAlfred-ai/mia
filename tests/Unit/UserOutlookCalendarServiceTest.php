@@ -412,6 +412,53 @@ final class UserOutlookCalendarServiceTest extends TestCase
         UserOutlookCalendarService::optionsPayload(['disponibilite' => 'en vacances']);
     }
 
+    /**
+     * Retour client (2026-12-01) : une réunion UNIQUE arrivait en
+     * série « chaque vendredi, du 4/12 jusqu'au 4/12 » — le modèle remplissait
+     * `recurrence` et posait la fin de la série au jour même. Une répétition qui
+     * ne produit qu'une date n'en est pas une : l'évènement est créé seul.
+     */
+    public function testUneRepetitionQuiNeDonneQuUneDateCreeUnEvenementUnique(): void
+    {
+        self::dansFuseau('Europe/Paris', function (): void {
+            // 2026-12-04 est un vendredi : le cas de la capture.
+            $base = ['titre' => 'Devis catalogue', 'debut' => '2026-12-04 15:30', 'fin' => '2026-12-04 16:30'];
+            foreach ([
+                ['recurrence' => 'hebdomadaire', 'recurrence_fin' => '2026-12-04'],
+                ['recurrence' => 'hebdomadaire', 'recurrence_jours' => 'vendredi', 'recurrence_fin' => '2026-12-10'],
+                ['recurrence' => 'quotidienne', 'recurrence_occurrences' => 1],
+                ['recurrence' => 'mensuelle', 'recurrence_fin' => '2026-12-31'],
+                ['recurrence' => 'annuelle', 'recurrence_fin' => '2027-12-03'],
+                ['recurrence' => 'quotidienne', 'recurrence_intervalle' => 7, 'recurrence_fin' => '2026-12-10'],
+            ] as $args) {
+                $payload = UserOutlookCalendarService::buildEventPayload($base + $args);
+                $this->assertArrayNotHasKey('recurrence', $payload, json_encode($args));
+                // La carte ne parle pas de série non plus.
+                $carte = UserOutlookCalendarService::actionPreview(UserOutlookCalendarService::TOOL_CREATE, $base + $args);
+                foreach ($carte['impacts'] as $ligne) {
+                    $this->assertStringNotContainsString('récurrent', $ligne, json_encode($args));
+                }
+            }
+            // Deux dates ou plus : la série reste.
+            foreach ([
+                ['recurrence' => 'hebdomadaire', 'recurrence_fin' => '2026-12-11'],
+                ['recurrence' => 'quotidienne', 'recurrence_occurrences' => 2],
+                ['recurrence' => 'jours_ouvres', 'recurrence_fin' => '2026-12-07'],
+                ['recurrence' => 'hebdomadaire', 'recurrence_jours' => 'vendredi, samedi', 'recurrence_fin' => '2026-12-05'],
+                ['recurrence' => 'hebdomadaire'],
+            ] as $args) {
+                $this->assertArrayHasKey('recurrence', UserOutlookCalendarService::buildEventPayload($base + $args), json_encode($args));
+            }
+            // Les arguments déposés dans la carte perdent leur répétition, et
+            // seulement quand ils en portaient une.
+            $args = $base + ['recurrence' => 'hebdomadaire', 'recurrence_fin' => '2026-12-04', 'recurrence_jours' => 'vendredi'];
+            $payload = UserOutlookCalendarService::buildEventPayload($args);
+            $this->assertSame($base, \UserCalendarService::singleDateArgs($args, isset($payload['recurrence'])));
+            $this->assertNull(\UserCalendarService::singleDateArgs($base, false));
+            $this->assertNull(\UserCalendarService::singleDateArgs($base + ['recurrence' => 'aucune'], false));
+        });
+    }
+
     public function testRecurrenceDansLaFormeDeGraph(): void
     {
         self::dansFuseau('Europe/Paris', function (): void {

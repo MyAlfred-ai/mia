@@ -87,18 +87,10 @@ final class ImageBytes
         $scale = $maxSide / max($w, $h);
         $nw = max(1, (int)round($w * $scale));
         $nh = max(1, (int)round($h * $scale));
-        $dst = imagecreatetruecolor($nw, $nh);
-        if ($dst === false) {
+        $dst = self::resampled($src, $w, $h, $nw, $nh, $nw, $nh, $jpeg);
+        if ($dst === null) {
             return null;
         }
-        if ($jpeg) {
-            imagefill($dst, 0, 0, (int)imagecolorallocate($dst, 255, 255, 255));
-        } else {
-            imagealphablending($dst, false);
-            imagesavealpha($dst, true);
-            imagefill($dst, 0, 0, (int)imagecolorallocatealpha($dst, 0, 0, 0, 127));
-        }
-        imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
         unset($src);
 
         // Écriture atomique : deux requêtes simultanées ne lisent jamais une copie à moitié écrite.
@@ -162,17 +154,75 @@ final class ImageBytes
         $scale = min(1.0, $maxSide / max(1, $w, $h));
         $nw = max(1, (int)round($w * $scale));
         $nh = max(1, (int)round($h * $scale));
-        $dst = imagecreatetruecolor($nw, $nh);
-        if ($dst === false) {
+        $dst = self::resampled($src, $w, $h, $nw, $nh, $nw, $nh, true);
+        if ($dst === null) {
             return null;
         }
-        imagefill($dst, 0, 0, (int)imagecolorallocate($dst, 255, 255, 255));
-        imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
         ob_start();
         $ok = imagejpeg($dst, null, max(40, min(95, $quality)));
         $out = (string)ob_get_clean();
         // Pas d'imagedestroy() : les objets GdImage se libèrent seuls (PHP 8).
         return $ok && $out !== '' ? $out : null;
+    }
+
+    /**
+     * PNG carré de `$side` pixels où l'image est LOGÉE (proportions gardées,
+     * centrée, agrandie ou réduite), sur fond transparent — l'icône d'un site
+     * cité, servie par MIA. Null si les octets ne sont pas une image que GD
+     * sait lire, ou si elle est trop grande pour être décodée sans risque.
+     */
+    public static function pngSquare(string $bytes, int $side): ?string
+    {
+        if ($bytes === '' || !function_exists('imagecreatefromstring') || !function_exists('imagepng')) {
+            return null;
+        }
+        $side = max(1, min(1024, $side));
+        $size = @getimagesizefromstring($bytes);
+        if (!is_array($size) || !self::decodable((int)($size[0] ?? 0), (int)($size[1] ?? 0))) {
+            return null;
+        }
+        $src = @imagecreatefromstring($bytes);
+        if ($src === false) {
+            return null;
+        }
+        if (!imageistruecolor($src)) {
+            imagepalettetotruecolor($src);
+        }
+        $w = imagesx($src);
+        $h = imagesy($src);
+        $scale = $side / max(1, $w, $h);
+        $nw = max(1, min($side, (int)round($w * $scale)));
+        $nh = max(1, min($side, (int)round($h * $scale)));
+        $dst = self::resampled($src, $w, $h, $nw, $nh, $side, $side, false);
+        if ($dst === null) {
+            return null;
+        }
+        ob_start();
+        $ok = imagepng($dst, null, 9);
+        $out = (string)ob_get_clean();
+        // Pas de libération explicite : les objets GdImage se libèrent seuls (PHP 8).
+        return $ok && $out !== '' ? $out : null;
+    }
+
+    /**
+     * Toile `$cw`×`$ch` (blanche si `$opaque`, transparente sinon) où l'image
+     * `$w`×`$h` est rééchantillonnée en `$nw`×`$nh`, centrée.
+     */
+    private static function resampled(\GdImage $src, int $w, int $h, int $nw, int $nh, int $cw, int $ch, bool $opaque): ?\GdImage
+    {
+        $dst = imagecreatetruecolor($cw, $ch);
+        if ($dst === false) {
+            return null;
+        }
+        if ($opaque) {
+            imagefill($dst, 0, 0, (int)imagecolorallocate($dst, 255, 255, 255));
+        } else {
+            imagealphablending($dst, false);
+            imagesavealpha($dst, true);
+            imagefill($dst, 0, 0, (int)imagecolorallocatealpha($dst, 0, 0, 0, 127));
+        }
+        imagecopyresampled($dst, $src, intdiv($cw - $nw, 2), intdiv($ch - $nh, 2), 0, 0, $nw, $nh, $w, $h);
+        return $dst;
     }
 
     /**

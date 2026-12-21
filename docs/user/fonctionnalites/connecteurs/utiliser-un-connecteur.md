@@ -20,11 +20,24 @@ demande. Pour relier un service : [Relier un service](relier-un-service.md).
    connecteurs sont allumés et leurs logos.
 2. Allumez la ligne voulue : **Fichiers Google Drive**, **Emails Gmail**, **Agenda Google**,
    **Tâches Google**, **Emails Outlook**, **Agenda Outlook**, **Tâches Microsoft To Do**,
-   **Messages Teams** ou **Messages Slack**.
+   **Messages Teams**, **Fichiers SharePoint** ou **Messages Slack**.
 3. Écrivez votre demande comme vous la diriez à un collègue : *« retrouve le devis Durand dans mon
    Drive et résume-le »*.
 
 ![Le menu + ouvert dans une conversation : Joindre des fichiers en tête, la section Créer avec Image, Page web, Site illustré et Itinéraire et leur coût en crédits, puis les Sources : Recherche Internet allumée, et le volet Connecteurs déplié, où Emails Gmail est allumé à côté de Fichiers Google Drive et Agenda Google. Le logo de Gmail s'affiche à côté du bouton +.](../../images/menu-plus.png)
+
+Votre organisation peut aussi avoir ajouté ses **propres connecteurs** : Notion, Jira, HubSpot,
+Salesforce, Stripe, Pennylane, ou une application maison. Ils
+apparaissent dans le même volet, sous leur nom. Certains n'ont rien à relier ; pour un service où
+vous avez votre propre compte (Notion, HubSpot, Pennylane…), reliez-le d'abord dans
+**Réglages → Comptes connectés** (**Relier mon compte**) : MIA y agira avec vos droits. MIA
+lit directement ce que l'administrateur a ouvert en lecture ; pour le reste, une carte d'approbation
+montre ce qui va être fait (et, quand le service sait le simuler, ce qui changerait) avant que rien
+ne parte. Une fois la carte approuvée, MIA reprend aussitôt sa réponse avec ce que le service a
+renvoyé : vous lisez une réponse rédigée, la réponse brute du service reste repliée dans le message ✅
+(**Réponse brute du service**). Plusieurs cartes ? MIA attend que vous les ayez toutes tranchées, puis
+rédige une seule réponse. Vous ne voyez pas un connecteur annoncé ? Votre administrateur ne l'a
+peut-être pas encore proposé dans le chat, ou l'a réservé à d'autres groupes.
 
 Un service que vous venez de relier **s'allume tout seul** : à votre retour dans le chat, sa ligne
 est déjà allumée. Éteignez-la si vous n'en avez pas besoin.
@@ -58,8 +71,11 @@ sur ce qu'ils font.
 
 Pour une demande en plusieurs étapes, une carte **Plan de travail** apparaît en tête de la réponse :
 les étapes prévues, cochées au fur et à mesure. Quand la réponse se termine sans rien attendre de
-vous, l'étape en cours est cochée elle aussi. La carte reste visible quand vous revenez sur la
-conversation.
+vous, l'étape en cours est cochée elle aussi. Une étape qui attend votre décision sur une carte est
+marquée **À valider** ; elle se coche (ou passe à **Abandonnée** si vous refusez) dès que la dernière
+carte de la réponse est tranchée. Une fois la réponse terminée, plus rien ne tourne : une étape qui
+n'a pas pu aller au bout est marquée **Non terminée**. La carte reste visible quand vous revenez sur
+la conversation.
 
 Le connecteur reste allumé pour vos prochains messages et vos nouvelles conversations, sur ce
 navigateur. Son logo s'affiche dans la **pastille des sources actives**, à côté du bouton **+**, avec
@@ -138,7 +154,8 @@ le recopie pas dans sa réponse.
   rien envoyer ; un message ✅ le confirme.
 - **Corriger à la main** se fait directement dans la carte : cliquez dans les champs À, Cc et Objet,
   ou dans le texte du message, et tapez. Gras et italique se posent avec Ctrl+B et Ctrl+I (⌘ sur
-  Mac) ; un texte collé arrive sans mise en forme. Vos corrections sont enregistrées dès que vous
+  Mac) ; un texte collé arrive sans mise en forme. Un tableau se corrige cellule par cellule et
+  reste un tableau dans l'email envoyé. Vos corrections sont enregistrées dès que vous
   quittez la carte, et de toute façon **avant** d'envoyer, de créer le brouillon ou de faire
   améliorer le message : c'est toujours ce que vous voyez qui part. Si une correction est refusée
   (adresse invalide, message vide), la carte le dit et rien n'est envoyé ni créé.
@@ -149,6 +166,9 @@ le recopie pas dans sa réponse.
 - Chaque version est numérotée (« Version 2 · Amélioré par MIA : plus court »). **Version
   précédente** revient en arrière.
 - **Abandonner** ne crée rien.
+- Vous préférez demander la retouche dans la conversation (*« ajoute aussi… »*) ? MIA prépare une
+  nouvelle carte pour le même email, et l'ancienne est marquée « Remplacée » : une seule décision
+  reste à prendre.
 
 C'est toujours la **dernière version relue** qui est créée ou envoyée, même après un rechargement de
 page. En réponse à un mail, le destinataire et l'objet sont repris du message d'origine tant que vous

@@ -175,7 +175,16 @@ class WorkflowController
         $user = $this->requireUser('edit');
         $workflow = $this->ownWorkflow((int)$id, $user);
         $choices = $this->choicesFor($user, $workflow['id']);
+        // « Améliorer avec MIA » : le volet (demande — critères, coût estimé de
+        // l'analyse, lancements et remarques lus —, analyse en cours ou prête),
+        // et ce que MIA a laissé dans le brouillon depuis la dernière publication.
+        // Le HTML va dans la page, pas dans WF_EDITOR.
+        $improve = $this->improveEditor($user, $workflow);
+        $improvePanelHtml = $improve['html'];
+        $improveBannerHtml = $improve['banner_html'];
+        unset($improve['html'], $improve['banner_html']);
         $editor = [
+            'improve' => $improve,
             'workflow' => $this->workflowPayload($workflow),
             'definition' => $workflow['draft'],
             'issues' => WorkflowSpec::issues($workflow['draft'], $choices),
@@ -203,6 +212,37 @@ class WorkflowController
         ];
         $historyCount = array_sum(WorkflowRun::historyCounts((int)$user['id'], $workflow['id']));
         require ROOT . '/templates/workflows/edit.php';
+    }
+
+    /**
+     * Le volet « Améliorer avec MIA » rendu d'avance, et ce que MIA a laissé
+     * dans le brouillon. Une panne ici ne casse jamais l'éditeur : le volet
+     * se rechargera à l'ouverture.
+     *
+     * @return array{state: string, improvement_id: ?int, job_id: ?int, html: string, marks: array, notes: array, banner_html: string, applied_id: int}
+     */
+    private function improveEditor(array $user, array $workflow): array
+    {
+        $out = ['state' => '', 'improvement_id' => null, 'job_id' => null, 'html' => '', 'marks' => [], 'notes' => [], 'banner_html' => '', 'applied_id' => 0];
+        try {
+            $panel = WorkflowImproveActions::panel($user, $workflow);
+            $out['state'] = (string)$panel['view']['state'];
+            $out['improvement_id'] = $panel['improvement_id'];
+            $out['job_id'] = $panel['job_id'];
+            $out['html'] = WorkflowImproveView::panelHtml($panel['view']);
+        } catch (\Throwable $e) {
+            error_log('[Workflows] volet « Améliorer avec MIA » : ' . $e->getMessage());
+        }
+        try {
+            $applied = WorkflowImproveActions::appliedPayload($user, $workflow);
+            $out['marks'] = $applied['marks'];
+            $out['notes'] = $applied['notes'];
+            $out['banner_html'] = $applied['banner_html'];
+            $out['applied_id'] = $applied['improvement_id'];
+        } catch (\Throwable $e) {
+            error_log('[Workflows] changements de MIA en place : ' . $e->getMessage());
+        }
+        return $out;
     }
 
     /** La conversation d'où vient la personne (`?conv=`), si elle est à elle. */
@@ -1409,7 +1449,8 @@ class WorkflowController
         return $choices;
     }
 
-    private function workflowPayload(array $w): array
+    /** Public : les routes « Améliorer avec MIA » rendent la même fiche après avoir écrit le brouillon. */
+    public function workflowPayload(array $w): array
     {
         $def = $w['published'] ?? $w['draft'];
         $event = $def['start']['event'] ?? null;

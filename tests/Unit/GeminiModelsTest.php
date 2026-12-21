@@ -331,7 +331,7 @@ final class GeminiModelsTest extends TestCase
         $this->assertSame(14.0, LlmCatalog::webSearchPricingUsdPer1k('gemini', 'modele-absent-du-catalogue'));
         $this->assertSame(35.0, LlmCatalog::webSearchPricingUsdPer1k('gemini', 'gemini-2.5-pro'));
         $this->assertSame(10.0, LlmCatalog::webSearchPricingUsdPer1k('openai', 'gpt-5.6'));
-        $this->assertSame(0.75, LlmCatalog::webSearchPricingUsdPer1k('deepseek', 'deepseek-flash'));
+        $this->assertNull(LlmCatalog::webSearchPricingUsdPer1k('deepseek', 'deepseek-flash'), 'Plus facturée depuis le 18/11/2026.');
         $this->assertNull(LlmCatalog::webSearchPricingUsdPer1k('zai', 'glm-5.2'));
 
         $this->assertSame('request', LlmCatalog::webSearchBilling('gemini', 'gemini-3.8-flash'));

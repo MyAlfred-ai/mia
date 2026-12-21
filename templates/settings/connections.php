@@ -82,6 +82,9 @@
             </div>
         <?php endif; ?>
 
+        <!-- Cartes : connecteurs MCP personnalisés (OAuth, compte de chacun) -->
+        <?php foreach (($mcpCards ?? []) as $mc) { require ROOT . '/templates/settings/partials/mcp-connector-card.php'; } ?>
+
         <!-- Carte : Claude dans Office (add-in Office passé par MIA) -->
         <?php if (!empty($officeCard)) { require ROOT . '/templates/settings/partials/office-addin-card.php'; } ?>
 
@@ -855,6 +858,82 @@
                                 <?= $teamsRevoked ? te('Reconnecter Microsoft Teams') : te('Connecter Microsoft Teams') ?>
                             </a>
                             <?php if ($teamsRevoked) { $removeExpired('teams'); } ?>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+        <?php endif; ?>
+
+        <!-- Carte : SharePoint (famille Microsoft, connecteur de chat) -->
+        <?php if (!empty($sharepointVisible)): ?>
+        <div class="card" id="connector-sharepoint">
+            <div style="display:flex;align-items:flex-start;gap:14px">
+                <div style="flex-shrink:0;width:44px;height:44px;border-radius:10px;background:var(--bg-surface);display:flex;align-items:center;justify-content:center">
+                    <img src="/assets/img/sharepoint.svg" width="26" height="26" alt="<?= te('SharePoint') ?>">
+                </div>
+                <div style="flex:1">
+                    <h3 style="margin:0 0 4px;font-size:15px"><?= te('SharePoint') ?><?= ConnectorRegistry::reconnectDotFor('sharepoint', $connectorsToReconnect ?? []) ?></h3>
+                    <p style="font-size:13px;color:var(--text-muted);margin:0 0 14px">
+                        <?= teb('Permet aux assistants de {b}rechercher et lire les fichiers et les listes des sites SharePoint{/b} que vous voyez déjà (« retrouve la procédure qualité ») et — à votre demande, après votre approbation — de {b}créer, modifier, renommer, déplacer, copier ou supprimer{/b} des fichiers, des dossiers et des éléments de liste. Un fichier supprimé va dans la corbeille du site.') ?>
+                    </p>
+
+                    <?php if (empty($sharepointFeatureEnabled)) { $connectorHiddenNotice('SharePoint'); } ?>
+
+                    <?php if (!MicrosoftSharePointOAuth::isConfigured()): ?>
+                        <div style="display:flex;align-items:center;gap:10px;padding:12px;background:var(--bg-surface);border-radius:8px;font-size:13px;color:var(--text-muted)">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                            <?= te('Application Microsoft non configurée sur cette instance. Contactez votre administrateur.') ?>
+                        </div>
+                    <?php elseif ($sharepointToken !== null && ($sharepointToken['status'] ?? '') === 'ok'): ?>
+                        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                            <span class="badge badge-accent"><?= te('Connecté') ?></span>
+                            <?php if (!empty($sharepointToken['google_email'])): ?>
+                                <span style="font-size:13px;color:var(--text-muted)"><?= htmlspecialchars($sharepointToken['google_email']) ?></span>
+                            <?php endif; ?>
+                            <span style="font-size:11px;color:var(--text-muted)">
+                                <?= te('depuis le') ?> <?= date('d/m/Y', strtotime((string)($sharepointToken['created_at'] ?? 'now'))) ?>
+                            </span>
+                            <form method="POST" action="/settings/sharepoint/disconnect" style="margin-left:auto"
+                                  onsubmit='return confirm(<?= tj('Déconnecter SharePoint ? Les assistants ne pourront plus lire ni modifier vos fichiers SharePoint.') ?>);'>
+                                <?= Csrf::field() ?>
+                                <button type="submit" class="btn-secondary" style="font-size:13px"><?= te('Déconnecter') ?></button>
+                            </form>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px">
+                            <span class="badge <?= $sharepointCanRead ? 'badge-gray' : '' ?>" <?= $sharepointCanRead ? '' : 'style="opacity:.45"' ?>>
+                                <?= te('Recherche et lecture') ?> <?= $sharepointCanRead ? '✓' : '—' ?>
+                            </span>
+                            <span class="badge <?= $sharepointCanWrite ? 'badge-gray' : '' ?>" <?= $sharepointCanWrite ? '' : 'style="opacity:.45"' ?>>
+                                <?= te('Modifications et suppressions approuvées') ?> <?= $sharepointCanWrite ? '✓' : '—' ?>
+                            </span>
+                        </div>
+                        <?php if ((!$sharepointCanRead || !$sharepointCanWrite) && !empty($sharepointFeatureEnabled)): ?>
+                            <div style="display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 12px;background:var(--bg-surface);border-radius:8px;font-size:13px;color:var(--text-muted);flex-wrap:wrap">
+                                <span><?= te('Une autorisation n\'a pas été accordée (votre annuaire Microsoft l\'a peut-être réservée à un administrateur). Une fois accordée :') ?></span>
+                                <a href="/settings/sharepoint/connect" class="btn-secondary" style="font-size:12px;text-decoration:none"><?= te('Reconnecter et autoriser') ?></a>
+                            </div>
+                        <?php endif; ?>
+                    <?php elseif (empty($sharepointFeatureEnabled)): ?>
+                        <?php // Masqué par l'administrateur et non connecté : le jeton doit
+                             // rester retirable, sans proposer de reconnexion. ?>
+                        <form method="POST" action="/settings/sharepoint/disconnect">
+                            <?= Csrf::field() ?>
+                            <button type="submit" class="btn-secondary" style="font-size:13px"><?= te('Retirer cette connexion') ?></button>
+                        </form>
+                    <?php else: ?>
+                        <?php $sharepointRevoked = $sharepointToken !== null && ($sharepointToken['status'] ?? '') === 'revoked'; ?>
+                        <?php if ($sharepointRevoked): ?>
+                            <div class="alert alert-error" style="margin-bottom:12px;font-size:13px">
+                                <?= te('La connexion a expiré ou a été révoquée côté Microsoft. Reconnectez SharePoint pour réactiver l\'accès à vos fichiers.') ?>
+                            </div>
+                        <?php endif; ?>
+                        <div class="connector-actions">
+                            <a href="/settings/sharepoint/connect" class="btn-primary" style="display:inline-flex;align-items:center;gap:8px;text-decoration:none;font-size:13px">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                                <?= $sharepointRevoked ? te('Reconnecter SharePoint') : te('Connecter SharePoint') ?>
+                            </a>
+                            <?php if ($sharepointRevoked) { $removeExpired('sharepoint'); } ?>
                         </div>
                     <?php endif; ?>
                 </div>

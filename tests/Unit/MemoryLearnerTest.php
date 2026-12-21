@@ -315,7 +315,7 @@ final class MemoryLearnerTest extends TestCase
         $this->assertIsInt($marque);
         $this->assertIsInt($sortie);
         $this->assertLessThan($sortie, $marque, 'Posée avant la sortie d\'un tour arrêté.');
-        $this->assertStringContainsString('if (!$unattended && $memoryCapture === null) {', substr($chat, $marque - 400, 400));
+        $this->assertStringContainsString('if (!$unattended && !$replaying && $memoryCapture === null) {', substr($chat, $marque - 400, 400));
         $this->assertStringNotContainsString('MemoryLearner::learn(', $chat, 'Jamais pendant un tour.');
     }
 

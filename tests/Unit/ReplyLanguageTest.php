@@ -64,12 +64,9 @@ final class ReplyLanguageTest extends TestCase
             $chat,
             'runSend doit poser la consigne de langue juste après la date.'
         );
-        // Régénération.
-        $this->assertMatchesRegularExpression(
-            '/self::nowLine\(self::sanitizeTimeZone\([^\n]*\n\s*\$systemPrompt \.= I18n::replyLanguageNote\(\);/',
-            $chat,
-            'regenerate doit poser la consigne de langue juste après la date.'
-        );
+        // Régénération : le même tour (job `chat` → runSend), donc la même consigne.
+        $this->assertSame(1, substr_count($chat, '$systemPrompt .= I18n::replyLanguageNote();'));
+        $this->assertStringContainsString("'regenerate'  => true,", $chat);
     }
 
     public function testLeTitreDeConversationEstRedigeDansLaLangueChoisie(): void

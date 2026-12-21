@@ -242,4 +242,203 @@ final class SlackMrkdwn
         }
         return array_values(array_unique($ids));
     }
+
+    // ===================== mrkdwn → carte de relecture =====================
+
+    /** Repère de travail du rendu (hors du plan Unicode utilisable). */
+    private const JALON_RENDU = "\x01H%d\x02";
+
+    /** Gras, italique, barré du mrkdwn — une marque simple, jamais au milieu d'un mot. */
+    private const MOTIF_GRAS     = '/(?<![\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?![\w*])/u';
+    private const MOTIF_ITALIQUE = '/(?<![\w_])_(?!\s)([^_\n]+?)(?<!\s)_(?![\w_])/u';
+    private const MOTIF_BARRE    = '/(?<![\w~])~(?!\s)([^~\n]+?)(?<!\s)~(?![\w~])/u';
+
+    /**
+     * mrkdwn (ce qui sera publié) → HTML SÛR, pour la carte de relecture d'un
+     * message Slack : le message tel que Slack l'affichera — gras, italique,
+     * barré, code, citations, puces, liens, mentions — et modifiable en place
+     * dans la carte (cf. SlackDraftReview). Tout le texte est échappé, seules
+     * NOS balises entrent, et un lien n'est gardé que vers http(s) ou mailto :
+     * le rendu s'injecte tel quel. Pure.
+     */
+    public static function toHtml(string $mrkdwn): string
+    {
+        $texte = trim(str_replace(["\r\n", "\r"], "\n", $mrkdwn));
+        if ($texte === '') {
+            return '';
+        }
+        // Les blocs de code d'abord : leur contenu n'est ni mis en forme, ni
+        // découpé en paragraphes.
+        $segments = preg_split('/```(.*?)```/su', $texte, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$texte];
+        $html = '';
+        foreach ($segments as $i => $segment) {
+            if ($i % 2 === 1) {
+                $code = trim($segment, "\n");
+                $html .= '<pre><code>' . self::esc($code) . '</code></pre>';
+                continue;
+            }
+            $html .= self::blocsHtml($segment);
+        }
+        return $html;
+    }
+
+    /**
+     * mrkdwn → Markdown, la forme que lit l'éditeur et le modèle : le sens
+     * inverse de toMrkdwn, et toMrkdwn(toMarkdown(m)) redonne m pour tout ce
+     * que toMrkdwn produit (gardé par test). Les mentions (`<@U…|Nom>`) — que
+     * le modèle ne peut pas écrire — deviennent leur nom lisible. Pure.
+     */
+    public static function toMarkdown(string $mrkdwn): string
+    {
+        $texte = str_replace(["\r\n", "\r"], "\n", $mrkdwn);
+
+        $codes = [];
+        $texte = self::extraireCode($texte, $codes);
+
+        // Liens Slack → liens Markdown, mis de côté : l'emphase ne doit pas
+        // lire les tirets bas d'une adresse.
+        $liens = [];
+        $texte = (string)preg_replace_callback(
+            '/<((?:https?:\/\/|mailto:)[^|>\s]+)(?:\|([^>]*))?>/u',
+            static function (array $m) use (&$liens): string {
+                $url   = self::decode($m[1]);
+                $label = trim(self::decode($m[2] ?? ''));
+                if ($label === '' && str_starts_with(strtolower($url), 'mailto:')) {
+                    $label = substr($url, 7);
+                }
+                $liens[] = $label === '' || $label === $url
+                    ? $url
+                    : '[' . str_replace(['[', ']'], ['(', ')'], $label) . '](' . $url . ')';
+                return sprintf(self::JALON_RENDU, count($liens) - 1);
+            },
+            $texte
+        );
+
+        // Mentions, canaux, dates : leur forme lisible ; entités décodées.
+        $texte = self::toText($texte);
+
+        // Emphase : le gras d'abord, mis en jalon (sinon l'italique le relirait).
+        $texte = (string)preg_replace(self::MOTIF_GRAS, self::JALON_GRAS . '$1' . self::JALON_GRAS, $texte);
+        $texte = (string)preg_replace(self::MOTIF_ITALIQUE, '*$1*', $texte);
+        $texte = (string)preg_replace(self::MOTIF_BARRE, '~~$1~~', $texte);
+        $texte = str_replace(self::JALON_GRAS, '**', $texte);
+
+        // Puces Slack → puces Markdown.
+        $texte = (string)preg_replace('/^([ \t]*)•[ \t]+/mu', '$1- ', $texte);
+
+        foreach ($liens as $i => $lien) {
+            $texte = str_replace(sprintf(self::JALON_RENDU, $i), $lien, $texte);
+        }
+        return trim(self::restituerCode($texte, $codes));
+    }
+
+    /** Paragraphes, puces et citations d'un passage sans bloc de code. */
+    private static function blocsHtml(string $texte): string
+    {
+        $html = '';
+        foreach (preg_split('/\n[ \t]*\n+/u', trim($texte)) ?: [] as $para) {
+            if (trim($para) === '') {
+                continue;
+            }
+            $genre = null;
+            $lignes = [];
+            $vider = static function () use (&$genre, &$lignes, &$html): void {
+                if ($lignes === []) {
+                    return;
+                }
+                $html .= match ($genre) {
+                    'ul'    => '<ul>' . implode('', array_map(static fn(string $l): string => '<li>' . $l . '</li>', $lignes)) . '</ul>',
+                    'quote' => '<blockquote>' . implode('<br>', $lignes) . '</blockquote>',
+                    default => '<p>' . implode('<br>', $lignes) . '</p>',
+                };
+                $lignes = [];
+            };
+            foreach (explode("\n", $para) as $ligne) {
+                if (preg_match('/^[ \t]*[•\-][ \t]+(.*)$/u', $ligne, $m) === 1) {
+                    [$g, $contenu] = ['ul', $m[1]];
+                } elseif (preg_match('/^>[ \t]?(.*)$/u', $ligne, $m) === 1) {
+                    [$g, $contenu] = ['quote', $m[1]];
+                } else {
+                    [$g, $contenu] = ['p', $ligne];
+                }
+                if ($g !== $genre) {
+                    $vider();
+                    $genre = $g;
+                }
+                $lignes[] = self::ligneHtml($contenu);
+            }
+            $vider();
+        }
+        return $html;
+    }
+
+    /** Une ligne de mrkdwn → HTML échappé : code, liens, mentions, emphase. */
+    private static function ligneHtml(string $ligne): string
+    {
+        $morceaux = [];
+        $garder = static function (string $html) use (&$morceaux): string {
+            $morceaux[] = $html;
+            return sprintf(self::JALON_RENDU, count($morceaux) - 1);
+        };
+
+        $ligne = (string)preg_replace_callback('/`([^`\n]+)`/u', static fn(array $m): string
+            => $garder('<code>' . self::esc($m[1]) . '</code>'), $ligne);
+
+        $ligne = (string)preg_replace_callback('/<([^<>\n]+)>/u', static function (array $m) use ($garder): string {
+            $jeton = $m[1];
+            if (preg_match('/^((?:https?:\/\/|mailto:)[^|\s]+)(?:\|(.*))?$/su', $jeton, $l) === 1) {
+                $url   = self::decode($l[1]);
+                $label = trim(self::decode($l[2] ?? ''));
+                if ($label === '') {
+                    $label = (string)preg_replace('/^mailto:/i', '', $url);
+                }
+                return $garder('<a href="' . self::esc($url) . '">' . self::esc($label) . '</a>');
+            }
+            $mention = null;
+            if (preg_match('/^@([UWB][A-Z0-9]+)(?:\|(.*))?$/u', $jeton, $p) === 1) {
+                $mention = '@' . (trim($p[2] ?? '') !== '' ? trim($p[2]) : $p[1]);
+            } elseif (preg_match('/^#([CGD][A-Z0-9]+)(?:\|(.*))?$/u', $jeton, $p) === 1) {
+                $mention = '#' . (trim($p[2] ?? '') !== '' ? trim($p[2]) : $p[1]);
+            } elseif (preg_match('/^!(here|channel|everyone)(?:\|.*)?$/u', $jeton, $p) === 1) {
+                $mention = '@' . $p[1];
+            } elseif (preg_match('/^!subteam\^[A-Z0-9]+(?:\|(.*))?$/u', $jeton, $p) === 1) {
+                $mention = trim($p[1] ?? '') !== '' ? trim($p[1]) : '@groupe';
+            } elseif (preg_match('/^!date\^\d+\^[^|]*(?:\|(.*))?$/u', $jeton, $p) === 1) {
+                return $garder(self::esc(self::decode(trim($p[1] ?? ''))));
+            }
+            return $mention !== null
+                ? $garder('<span class="slack-mention">' . self::esc(self::decode($mention)) . '</span>')
+                : $m[0];
+        }, $ligne);
+
+        $ligne = self::esc(self::decode($ligne));
+        // Adresses nues : Slack les rend cliquables, la carte aussi. Mises de
+        // côté avant l'emphase (les tirets bas d'une adresse ne sont pas de
+        // l'italique) ; la ponctuation qui suit reste du texte.
+        $ligne = (string)preg_replace_callback('~(?<![\w/"=])https?://[^\s<>"\']+~u', static function (array $m) use ($garder): string {
+            $url = $m[0];
+            $fin = preg_match('/[.,;:!?)\]]+$/u', $url, $t) === 1 ? $t[0] : '';
+            $url = $fin !== '' ? substr($url, 0, -strlen($fin)) : $url;
+            return $garder('<a href="' . $url . '">' . $url . '</a>') . $fin;
+        }, $ligne);
+        $ligne = (string)preg_replace(self::MOTIF_GRAS, '<strong>$1</strong>', $ligne);
+        $ligne = (string)preg_replace(self::MOTIF_ITALIQUE, '<em>$1</em>', $ligne);
+        $ligne = (string)preg_replace(self::MOTIF_BARRE, '<del>$1</del>', $ligne);
+
+        foreach ($morceaux as $i => $morceau) {
+            $ligne = str_replace(sprintf(self::JALON_RENDU, $i), $morceau, $ligne);
+        }
+        return $ligne;
+    }
+
+    /** Entités du mrkdwn (`&amp;`, `&lt;`, `&gt;`) → caractères, en une passe. */
+    private static function decode(string $s): string
+    {
+        return strtr($s, ['&lt;' => '<', '&gt;' => '>', '&amp;' => '&']);
+    }
+
+    private static function esc(string $s): string
+    {
+        return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
 }

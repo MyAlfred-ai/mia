@@ -4,6 +4,12 @@
 // raison de la poursuivre (bouton « Continuer », posé par chat.js).
 $msgAgent = $msg['role'] === 'assistant' ? Message::agentOf($msg) : [];
 $msgPlan  = isset($msgAgent['plan']) && is_array($msgAgent['plan']) ? PlanTools::normalize($msgAgent['plan']) : null;
+// Réponses qui portent une carte encore en attente (une fois par page) : une
+// étape « en attente » sans carte qui attende s'affiche « non terminée ».
+$planCardMessages ??= array_flip(array_filter(array_map(static fn(array $a): int => (int)($a['message_id'] ?? 0), $drivePendingActions ?? [])));
+if ($msgPlan !== null) {
+    $msgPlan = PlanTools::forDisplay($msgPlan, isset($planCardMessages[(int)$msg['id']]));
+}
 $msgSuite = in_array($msgAgent['suite'] ?? null, ['plan', 'budget'], true) ? $msgAgent['suite'] : '';
 // Offre « Version rapide / soignée » (PolishOffer) : genre du fichier offert —
 // chat.js pose sous ses boutons les cases « Modèle » et « Logo ».
@@ -21,6 +27,8 @@ $msgRun = isset($nativeRuns) && is_array($nativeRuns) ? ($nativeRuns[(int)$msg['
 // calculées par le contrôleur : une ligne discrète avec un bouton « Voir »,
 // jamais la grille. NOTE SYNCHRONISATION : appendMessage() (chat.js) pose le
 // même HTML (tables_html), rendu par le même gabarit.
+// Sources web gardées avec la réponse (agent_json.web) : lues par le script des sources.
+$msgWeb = $msg['role'] === 'assistant' ? Message::webOf($msg) : null;
 $msgTables = isset($tableLines) && is_array($tableLines) ? ($tableLines[(int)$msg['id']] ?? []) : [];
 ?>
 <div class="message message-<?= $msg['role'] ?>" data-message-id="<?= (int)$msg['id'] ?>"<?= $msgSuite !== '' ? ' data-suite="' . $msgSuite . '"' : '' ?><?= $msgOffer !== '' ? ' data-polish-offer="' . $msgOffer . '"' : '' ?><?= $msgSuggestion !== null ? ' data-suggestion="' . htmlspecialchars($msgSuggestion) . '"' : '' ?>>
@@ -56,7 +64,10 @@ $msgTables = isset($tableLines) && is_array($tableLines) ? ($tableLines[(int)$ms
         <?php if ($msgPlan !== null):
             // Carte du plan de travail. NOTE SYNCHRONISATION : renderPlanCard()
             // (chat.js) rend la même structure (live + historique JSON).
-            $planLabels = ['a_faire' => te('À faire'), 'en_cours' => te('En cours'), 'fait' => te('Fait'), 'abandonne' => te('Abandonnée')];
+            // Une réponse relue est FINIE : rien n'y tourne plus. Une étape restée
+            // « en cours » n'a pas été terminée ; une étape « en attente » attend la
+            // décision sur une carte (l'icône animée n'existe que pendant l'écriture).
+            $planLabels = ['a_faire' => te('À faire'), 'en_cours' => te('Non terminée'), PlanTools::WAITING => te('À valider'), 'fait' => te('Fait'), 'abandonne' => te('Abandonnée')];
             $planDone = count(array_filter($msgPlan['etapes'], static fn(array $s): bool => $s['statut'] === 'fait'));
         ?>
         <div class="msg-plan">
@@ -275,7 +286,7 @@ $msgTables = isset($tableLines) && is_array($tableLines) ? ($tableLines[(int)$ms
         <div class="msg-content"
              data-role="<?= $msg['role'] ?>"
              data-message-id="<?= (int)$msg['id'] ?>"
-             data-raw="<?= htmlspecialchars($msg['content']) ?>"><?= $msg['role'] === 'assistant'
+             data-raw="<?= htmlspecialchars($msg['content']) ?>"<?= $msgWeb !== null ? ' data-web="' . htmlspecialchars((string)json_encode($msgWeb, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE)) . '"' : '' ?>><?= $msg['role'] === 'assistant'
                 ? '<span class="md-render"></span>'
                 : htmlspecialchars($msg['content']) ?></div>
         <?php endif; ?>

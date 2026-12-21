@@ -23,9 +23,24 @@ final class FakeLlmStream
         }
         self::$queue    = [];
         self::$requests = [];
+        self::$urls     = [];
+        self::$onOpen   = null;
         $cache     = new ReflectionProperty(LlmCatalog::class, 'cache');
         $catalogue = $cache->getValue() ?? require ROOT . '/config/llm_catalog.php';
         $catalogue['openai']['endpoints']['chat_completions'] = self::SCHEME . '://openai';
+        $cache->setValue(null, $catalogue);
+    }
+
+    /**
+     * Branche aussi le faux point d'accès sur un autre éditeur au format Chat
+     * Completions lu par fopen() (DeepSeek, GLM, Kimi, Perplexity) : une
+     * conversation peut changer d'éditeur d'un message à l'autre. Après install().
+     */
+    public static function route(string $provider): void
+    {
+        $cache     = new ReflectionProperty(LlmCatalog::class, 'cache');
+        $catalogue = $cache->getValue() ?? require ROOT . '/config/llm_catalog.php';
+        $catalogue[$provider]['endpoints']['chat_completions'] = self::SCHEME . '://' . $provider;
         $cache->setValue(null, $catalogue);
     }
 
@@ -34,6 +49,18 @@ final class FakeLlmStream
 
     /** @var list<array> corps JSON des requêtes reçues, dans l'ordre */
     public static array $requests = [];
+
+    /** @var list<string> adresses ouvertes, dans l'ordre (« miafauxmodele://deepseek ») */
+    public static array $urls = [];
+
+    /**
+     * Appelé à chaque requête reçue, avec son rang (0 = la première) : de quoi
+     * changer l'état du monde PENDANT une réponse (connecteur masqué entre
+     * deux allers). Remis à null par install().
+     *
+     * @var (\Closure(int): void)|null
+     */
+    public static ?\Closure $onOpen = null;
 
     /** @var resource|null posé par PHP */
     public $context;
@@ -45,6 +72,10 @@ final class FakeLlmStream
     {
         $opts = is_resource($this->context) ? stream_context_get_options($this->context) : [];
         self::$requests[] = json_decode((string)($opts['http']['content'] ?? ''), true) ?: [];
+        self::$urls[]     = $path;
+        if (self::$onOpen !== null) {
+            (self::$onOpen)(count(self::$requests) - 1);
+        }
         $this->data = self::$queue !== [] ? array_shift(self::$queue) : self::sse('Réponse par défaut.');
         return true;
     }

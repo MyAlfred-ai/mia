@@ -263,7 +263,8 @@ final class MemoryQuestionsTest extends TestCase
     public function testLaFinDuTourPoseLaQuestionSansAppelAuModele(): void
     {
         $chat = self::lire('src/Controllers/ChatController.php');
-        $this->assertStringContainsString('$memoryQuestion = MemoryQuestions::forTurn($user, $convId, (int)$msg[\'id\'], [', $chat);
+        // Jamais sous une régénération : la demande a déjà été traitée.
+        $this->assertStringContainsString('$memoryQuestion = $replaying ? null : MemoryQuestions::forTurn($user, $convId, (int)$msg[\'id\'], [', $chat);
         foreach (["'voice'", "'unattended'", "'error'", "'interrupted'", "'empty'", "'cards'", "'choice_block'", "'polish_offer'", "'captured'", "'prior_replies'"] as $fait) {
             $this->assertStringContainsString($fait . ' ', $chat, $fait);
         }

@@ -202,7 +202,7 @@ final class MicrosoftSsoProvider implements SsoProvider
         // Annuaire nommé par un identifiant : on exige le même. Un domaine
         // vérifié (contoso.onmicrosoft.com) ne se compare pas à un `tid`, qui
         // est toujours un identifiant — le contrôle ne s'applique donc pas.
-        $annuairePrecis = preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $tenant) === 1;
+        $annuairePrecis = SsoRegistry::tenantIsPrecise($tenant);
         if ($annuairePrecis && !hash_equals($tenant, strtolower($tid))) {
             return null;
         }

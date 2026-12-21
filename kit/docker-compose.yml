@@ -37,6 +37,9 @@ services:
       - storage_ratelimit:/var/www/html/storage/ratelimit
       # Sessions de connexion : survivent aux mises à jour (sinon tout le monde est déconnecté).
       - storage_sessions:/var/www/html/storage/sessions
+      # Archives de sauvegarde gardées sur le serveur (copie d'avant chaque
+      # restauration, archives envoyées par morceaux) : réservées à www-data.
+      - storage_backups:/var/www/html/storage/backups
       - storage_profile_docs:/var/www/html/storage/profile_documents
       - storage_kb_docs:/var/www/html/storage/knowledge_bases
       - generated_media:/var/www/html/public/assets/img/generated
@@ -119,6 +122,7 @@ volumes:
   storage_cache:
   storage_ratelimit:
   storage_sessions:
+  storage_backups:
   storage_profile_docs:
   generated_media:
   generated_media_video:

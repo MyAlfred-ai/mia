@@ -72,7 +72,7 @@ final class AgentBench
             static function (array $event): void {},
             static function (string $tool, array $args, ?array $context) use (&$cards): array {
                 $cards[] = ['outil' => $tool, 'args' => $args, 'contexte' => $context];
-                return ['statut' => 'en_attente_approbation', 'message' => ChatController::pendingWriteMessage(MailDraftReview::isMailTool($tool))];
+                return ['statut' => 'en_attente_approbation', 'message' => ChatController::pendingWriteMessage(MailDraftReview::isMailTool($tool), false, SlackDraftReview::isSlackTool($tool))];
             },
             BenchWorld::TIMEZONE
         );

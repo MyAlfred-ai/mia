@@ -196,6 +196,65 @@ final class VoiceConversationTest extends TestCase
         $this->assertSame(['to' => strlen($seul), 'text' => ''], SpeechSynthesizer::liveSegment($seul, strlen($intro), true, false, 200));
     }
 
+    /**
+     * Réponse qui a cherché sur Internet : le bloc « Sources: » et les numéros
+     * [n](adresse) de Claude ne se lisent pas (des minutes facturées pour
+     * « un deux, Sources, Tour Eiffel tiret Wikipédia… »). La note d'une
+     * réponse coupée, elle, se lit.
+     */
+    public function testUneReponseSourceeSeLitSansSesSources(): void
+    {
+        $bloc = LlmAdapterHelpers::sourcesMarkdown([
+            ['url' => 'https://fr.wikipedia.org/wiki/Tour_Eiffel', 'title' => 'Tour Eiffel — Wikipédia'],
+            ['url' => 'https://b.example.org/', 'title' => 'B'],
+        ]);
+        $corps = 'La tour mesure 330 m [1](https://fr.wikipedia.org/wiki/Tour_Eiffel) [2](https://b.example.org/). Elle date de 1889.';
+        $this->assertSame('La tour mesure 330 m. Elle date de 1889.', SpeechSynthesizer::speakableText($corps . $bloc));
+
+        // Réponse coupée : note avant le bloc (forme gardée) ou après (flux en direct).
+        foreach ([SourceList::appendNote($corps . $bloc, "\n\n*[Réponse interrompue : x]*"), $corps . rtrim($bloc) . "\n\n*[Réponse interrompue : x]*"] as $texte) {
+            $lu = SpeechSynthesizer::speakableText($texte);
+            $this->assertStringStartsWith('La tour mesure 330 m. Elle date de 1889.', $lu);
+            $this->assertStringContainsString('Réponse interrompue : x', $lu);
+            $this->assertStringNotContainsString('Sources', $lu);
+            $this->assertStringNotContainsString('Wikipédia', $lu);
+        }
+    }
+
+    /**
+     * En direct : le bloc arrive d'un coup à la fin du flux. Tant que la
+     * réponse s'écrit, la lecture s'arrête AVANT lui ; une fois finie, elle le
+     * saute (et lit la note qui le suit).
+     */
+    public function testLaLectureEnDirectNeLitJamaisLeBloc(): void
+    {
+        $corps = 'Première phrase, assez longue pour que la voix démarre tout de suite ici. Deuxième phrase pour finir.';
+        $bloc  = LlmAdapterHelpers::sourcesMarkdown([['url' => 'https://a.example.org/', 'title' => 'Une source']]);
+        $recu  = $corps . $bloc;
+
+        $lus = [];
+        $from = 0;
+        while (($p = SpeechSynthesizer::liveSegment($recu, $from, false, $from === 0)) !== null) {
+            $from = $p['to'];
+            $lus[] = $p['text'];
+        }
+        $this->assertLessThanOrEqual(strlen($corps) + 2, $from, 'En cours : jamais au-delà du début du bloc.');
+        $this->assertStringNotContainsString('Sources', implode(' ', $lus));
+
+        $fini = $corps . rtrim($bloc) . "\n\n*[Réponse interrompue : x]*";
+        while (($p = SpeechSynthesizer::liveSegment($fini, $from, true)) !== null) {
+            $this->assertGreaterThan($from, $p['to']);
+            $from = $p['to'];
+            $lus[] = $p['text'];
+        }
+        $this->assertSame(strlen($fini), $from, 'Finie : tout est parcouru.');
+        $tout = implode(' ', $lus);
+        $this->assertStringNotContainsString('Sources', $tout);
+        $this->assertStringNotContainsString('Une source', $tout);
+        $this->assertStringContainsString('Deuxième phrase pour finir.', $tout);
+        $this->assertStringContainsString('Réponse interrompue : x', $tout);
+    }
+
     public function testUnePhraseSansFinEstCoupeeAuDernierBlancSousLaBorne(): void
     {
         $fleuve = str_repeat('mot ', 80) . 'fin';
@@ -233,6 +292,10 @@ final class VoiceConversationTest extends TestCase
             "Tape `ls. -la` pour lister. Puis [la doc](https://ex.fr/a.b) explique le reste. Enfin, M. Dupont validera. « Je viens. » dit-il. Voilà…",
             "| Jour | Temps |\n|---|---|\n| Lundi | Soleil |\n| Mardi | Pluie |\n\nEn résumé : beau début de semaine, puis de la pluie. "
                 . str_repeat('Une longue phrase sans fin qui continue encore et encore ', 12) . 'fin.',
+            // Réponse sourcée (Claude) coupée : numéros, bloc, puis la note.
+            "La tour mesure 330 m. [1](https://fr.wikipedia.org/wiki/Tour_Eiffel) [2](https://b.example.org/x%28y%29) Elle date de 1889, pour l'Exposition universelle. "
+                . "Gustave Eiffel l'a conçue [1](https://fr.wikipedia.org/wiki/Tour_Eiffel). Elle accueille des millions de visiteurs."
+                . "\n\nSources:\n1. [Tour Eiffel — Wikipédia](https://fr.wikipedia.org/wiki/Tour_Eiffel)\n2. [B](https://b.example.org/x(y))\n\n*[Réponse interrompue : le modèle a atteint sa longueur maximale]*",
         ];
         $aplatir = static fn(string $s): string => trim((string)preg_replace('/\s+/u', ' ', $s));
         foreach ($reponses as $i => $reponse) {

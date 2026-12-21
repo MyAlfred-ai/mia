@@ -151,11 +151,18 @@ while (!$stopping) {
                 WorkflowEngine::maintain();
                 // Présentations et classeurs réalisés par le modèle : gardés 30 jours.
                 NativeDeckStore::purgeExpired();
+                // En-tête des pages citées et leurs icônes : une semaine, trente jours (une fois par jour).
+                PageMeta::purgeExpired();
+                // « Améliorer avec MIA » : analyses jamais appliquées, gardées 30 jours.
+                WorkflowImprovement::purge();
                 // Mémoire : sujets oubliés, propositions et empreintes anciennes (une fois par jour).
                 MemoryLearner::maintain();
                 // Dates d'arrêt des modèles chez l'éditeur (une fois par jour) :
                 // enfile le relevé, aucun appel réseau ici.
                 LlmShutdownWatch::tick();
+                // Outils des connecteurs MCP personnalisés (une fois par heure) :
+                // enfile la relecture, aucun appel réseau ici.
+                McpToolsRefresh::tick();
             });
         } catch (\Throwable $e) {
             error_log('[worker] entretien impossible : ' . $e->getMessage());

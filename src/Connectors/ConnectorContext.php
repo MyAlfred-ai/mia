@@ -63,6 +63,9 @@ final class ConnectorContext
         // conversation (`19:…`), un canal (« équipe~canal ») ou un fil
         // (« équipe~canal~message ») — une seule chaîne à recopier.
         'teams_conv'  => 'conversation ou canal Teams',
+        // Référence SharePoint COMPOSÉE, rendue telle quelle par les outils
+        // (« doc~… », « liste~… », « element~… ») : une seule chaîne à recopier.
+        'sp_item'     => 'fichier, dossier ou liste SharePoint',
     ];
 
     /**
@@ -84,6 +87,7 @@ final class ConnectorContext
         'slack_channel' => 'slack',
         'slack_msg'   => 'slack',
         'teams_conv'  => 'teams',
+        'sp_item'     => 'sharepoint',
     ];
 
     // ===================== FORME (pur, testable sans base) =====================
@@ -199,6 +203,22 @@ final class ConnectorContext
                     $fil !== '' ? 'fil de discussion' : (is_scalar($c['lieu'] ?? null) ? (string)$c['lieu'] : null),
                 ];
             })(),
+            // SharePoint : le fichier LU, l'emplacement PARCOURU (dossier,
+            // bibliothèque, site ou liste), la liste ou l'élément LU — chacun
+            // sous la référence résolue par le service (le modèle a pu passer
+            // une adresse ou un nom).
+            'lire_fichier_sharepoint' => ['sp_item', $res('ref'), $res('nom'), $res('type')],
+            'parcourir_sharepoint', 'lire_liste_sharepoint' => (static function () use ($result, $res): array {
+                foreach (['emplacement', 'liste'] as $k) {
+                    $e = is_array($result[$k] ?? null) ? $result[$k] : null;
+                    if ($e !== null && is_scalar($e['ref'] ?? null) && (string)$e['ref'] !== '') {
+                        return ['sp_item', (string)$e['ref'], is_scalar($e['nom'] ?? null) ? (string)$e['nom'] : '',
+                            is_scalar($e['type'] ?? null) ? (string)$e['type'] : ($k === 'liste' ? 'liste' : null)];
+                    }
+                }
+                // Un élément de liste lu seul.
+                return [$res('ref') !== '' ? 'sp_item' : null, $res('ref'), $res('titre'), 'élément de liste'];
+            })(),
             'decrire_workflow_n8n' => ['n8n_wf', $res('id') ?: $arg('workflow'), $res('nom'), null],
             default             => [null, '', '', null],
         };
@@ -246,41 +266,6 @@ final class ConnectorContext
             . "il parle du plus récent de cette liste : réutilise son identifiant DIRECTEMENT, sans "
             . "relancer une recherche. Si sa demande ne correspond à aucun de ces objets, cherche "
             . "normalement. Et si tu hésites entre deux d'entre eux, demande lequel plutôt que de choisir.";
-    }
-
-    /**
-     * Note pour une RÉGÉNÉRATION. `regenerate()` n'expose ni connecteurs ni
-     * recherche web — parité assumée : rejouer une demande déjà traitée ne doit
-     * ni ré-écrire, ni re-mémoriser. Mais le taire rendait une réponse
-     * SILENCIEUSEMENT dégradée : une réponse bâtie sur un fichier Drive était
-     * rejouée de mémoire, sans un mot, et l'utilisateur y lisait une régression
-     * de l'assistant.
-     *
-     * Les identifiants ne sont PAS cités ici : sans outil, ils ne servent à
-     * rien et invitent le modèle à faire semblant. Seuls les noms, pour qu'il
-     * puisse nommer ce qu'il ne peut plus relire.
-     *
-     * PURE. Vide si la conversation n'a touché aucun connecteur.
-     *
-     * @param list<array> $rows sortie de forConversation()
-     */
-    public static function regenerationNote(array $rows): string
-    {
-        $noms = [];
-        foreach ($rows as $row) {
-            $nom = self::oneLine((string)($row['name'] ?? ''));
-            if ($nom !== '' && !in_array($nom, $noms, true)) {
-                $noms[] = $nom;
-            }
-            if (count($noms) >= 4) {
-                break;
-            }
-        }
-        if ($noms === []) {
-            return '';
-        }
-
-        return "\n\n" . t("Note : cette réponse est une RÉGÉNÉRATION, et les connecteurs (Drive, Gmail, agendas, tâches) ainsi que la recherche Internet n'y sont pas disponibles — tu ne peux donc PAS relire {objets}, dont il a été question dans cette conversation. Appuie-toi sur ce qui figure déjà dans l'historique. Si la réponse précédente reposait sur le contenu de ces éléments, dis clairement que tu n'as pas pu le relire pour cette régénération et invite l'utilisateur à renvoyer sa demande (les connecteurs y seront actifs) plutôt que de régénérer. N'invente jamais leur contenu.", ['objets' => I18n::listeCitee($noms)]);
     }
 
     // ===================== PERSISTANCE =====================

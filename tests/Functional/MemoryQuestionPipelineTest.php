@@ -82,6 +82,42 @@ final class MemoryQuestionPipelineTest extends DatabaseTestCase
         $this->assertSame(2, $this->questions());
     }
 
+    /**
+     * Cas constaté en recette (2026-12-02) : passé cinq souvenirs, la question
+     * « listes à puces ou tableaux ? » revenait chaque jour malgré les
+     * réponses. Le rythme ordinaire (3 jours, « de temps en temps ») n'était
+     * pas échu, l'état était réduit aux propositions nées d'un geste… et pick
+     * reprenait la banque sans son historique : tout lui paraissait jamais
+     * posé.
+     */
+    public function testUneQuestionRepondueNeRevientPasAvantLeRythme(): void
+    {
+        $this->db()->exec("UPDATE users SET memory_questions = 'often', ai_style = 'concis' WHERE id = " . self::UTILISATEUR);
+        for ($i = 1; $i <= MemoryQuestions::BOOTSTRAP_BELOW; $i++) {
+            UserMemory::add(self::UTILISATEUR, 'Souvenir ' . $i, ['source' => UserMemory::SOURCE_MANUAL]);
+        }
+        $this->echange(); // première conversation
+
+        $id = $this->question('reponses.structure');
+        $this->assertSame('memory', MemoryQuestions::answer(self::UTILISATEUR, $id, 'listes')['saved']['kind']);
+        $this->db()->exec('UPDATE user_memory_questions SET asked_at = NOW() - INTERVAL 30 HOUR');
+
+        // Un jour et demi plus tard, aucun geste répété : pas de question.
+        [$conv, $msg] = $this->echange();
+        $this->assertNull(MemoryQuestions::forTurn($this->user(), $conv, $msg, $this->faits()),
+            'Rythme ordinaire pas échu et aucune proposition née d\'un geste : rien à demander.');
+        $this->assertSame(1, $this->questions());
+
+        // Rythme échu : la question suivante, jamais celle déjà répondue.
+        $this->db()->exec('UPDATE user_memory_questions SET asked_at = NOW() - INTERVAL 4 DAY');
+        $q = MemoryQuestions::forTurn($this->user(), $conv, $msg, $this->faits());
+        $this->assertNotNull($q);
+        $this->assertSame('Quand votre demande est un peu floue, je dois plutôt…', $q['question']);
+        $this->assertSame(0, (int)$this->db()->query(
+            "SELECT COUNT(*) FROM user_memory_questions WHERE qkey = 'reponses.structure' AND answered_at IS NULL"
+        )->fetchColumn());
+    }
+
     public function testRienQuandLaPersonneOuLAdministrateurLesRefuse(): void
     {
         $this->echange();
@@ -211,6 +247,27 @@ final class MemoryQuestionPipelineTest extends DatabaseTestCase
         // La réponse a été donnée : plus rien à reposer.
         MemoryQuestions::answer(self::UTILISATEUR, (int)$pending['id'], 'proposer');
         $this->assertNull(MemoryQuestions::pendingFor(self::UTILISATEUR, $conv));
+    }
+
+    public function testUneQuestionRepondueAilleursNeSeReposePas(): void
+    {
+        // Carte restée sans réponse dans une conversation, la même question
+        // répondue dans une autre (doublon posé avant le correctif du rythme).
+        [$conv, $msg] = $this->echange();
+        $this->db()->prepare('INSERT INTO user_memory_questions (user_id, qkey, conversation_id, message_id) VALUES (?, ?, ?, ?)')
+            ->execute([self::UTILISATEUR, 'reponses.structure', $conv, $msg]);
+        $this->assertNotNull(MemoryQuestions::pendingFor(self::UTILISATEUR, $conv));
+
+        $id = $this->question('reponses.structure');
+        MemoryQuestions::answer(self::UTILISATEUR, $id, 'tableaux');
+        $this->assertNull(MemoryQuestions::pendingFor(self::UTILISATEUR, $conv), 'Déjà répondue ailleurs : la carte ne revient pas.');
+
+        // Passée ailleurs (pas répondue) : la carte en attente reste.
+        [$conv2, $msg2] = $this->echange();
+        $this->db()->prepare('INSERT INTO user_memory_questions (user_id, qkey, conversation_id, message_id) VALUES (?, ?, ?, ?)')
+            ->execute([self::UTILISATEUR, 'methode.sources', $conv2, $msg2]);
+        MemoryQuestions::answer(self::UTILISATEUR, $this->question('methode.sources', 2), 'passer');
+        $this->assertNotNull(MemoryQuestions::pendingFor(self::UTILISATEUR, $conv2));
     }
 
     public function testUnePropositionTrancheeAilleursNeRevientPas(): void

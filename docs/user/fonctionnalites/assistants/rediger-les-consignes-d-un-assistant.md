@@ -7,7 +7,8 @@ sidebar:
 
 Les consignes — le champ **System prompt** — sont ce qui distingue un assistant d'un autre. Le modèle
 les relit avant chaque réponse. Le nom et la description, eux, ne lui sont jamais transmis : tout ce
-que l'assistant doit savoir de son rôle est dans ses consignes.
+que l'assistant doit savoir de son rôle est dans ses consignes. Le champ s'agrandit avec le texte :
+des consignes longues se relisent d'un coup, c'est la page qui défile.
 
 ## Avant de commencer
 

@@ -141,6 +141,24 @@
                         </p>
                     <?php endif; ?>
 
+                    <?php /* Option de la Recherche Internet, enregistrée à la volée
+                             comme l'interrupteur mais HORS de `.connector-switch` : le
+                             script lit le premier interrupteur de chaque carte pour
+                             masquer le connecteur. Postée avec le formulaire complet
+                             (case absente = coupée). */ ?>
+                    <?php if ($key === ConnectorRegistry::WEB): $webPagesOn = ConnectorRegistry::webPagesEnabled(); ?>
+                    <label class="tool-builtin-option connector-option">
+                        <input type="checkbox" class="connector-option-toggle" name="connectors[]"
+                               value="<?= ConnectorRegistry::WEB_PAGES ?>" data-connector="<?= ConnectorRegistry::WEB_PAGES ?>"
+                               <?= $webPagesOn ? 'checked' : '' ?>>
+                        <span>
+                            <strong><?= te('Lire les pages citées (icônes, extraits, images)') ?></strong>
+                            <span class="tool-builtin-option-hint"><?= te('Le serveur de MIA lit l\'en-tête des pages citées pour afficher leur icône et un extrait. Coupé : seuls les titres donnés par le modèle s\'affichent.') ?></span>
+                        </span>
+                        <span class="tool-builtin-option-state connector-option-state" aria-live="polite"></span>
+                    </label>
+                    <?php endif; ?>
+
                     <?php if (empty($c['has_triggers'])): ?>
                         <?php // Hors chat : rien à suggérer pendant la frappe. Une zone
                              // d'expressions inopérante laisserait croire au contraire. ?>
@@ -181,6 +199,9 @@
                 <button type="submit" class="btn-primary" style="margin-top:18px"><?= te('Enregistrer') ?></button>
             </noscript>
         </form>
+
+        <?php require ROOT . '/templates/admin/partials/mcp-connectors-section.php'; ?>
+        <script src="/assets/js/mcp-connector-admin.js?v=<?= (int)(@filemtime(ROOT . '/public/assets/js/mcp-connector-admin.js') ?: 1) ?>" defer></script>
 
         <p style="color:var(--text-muted);font-size:12.5px;margin-top:20px">
             <?= teb('Les connecteurs Google et Microsoft sont {b}personnels{/b} : chaque utilisateur relie son propre compte depuis {b}Réglages → Comptes connectés{/b}. La Recherche Internet est au contraire un réglage {b}d\'organisation{/b}, commun à tous.') ?>
@@ -315,6 +336,34 @@
         });
         reset.addEventListener('click', function () {
             sendTriggers({ connector: key, triggers_reset: '1' }, <?= tj('Liste par défaut rétablie ✓') ?>);
+        });
+    });
+
+    // --- Option d'une carte (« Lire les pages citées » de la Recherche Internet) ---
+    // Sa propre clé (data-connector), même POST, même règle : un échec remet
+    // la case à l'état réellement enregistré.
+    form.querySelectorAll('.connector-option-toggle').forEach(function (opt) {
+        var holder   = opt.closest('.connector-option');
+        var optState = holder ? holder.querySelector('.connector-option-state') : null;
+        opt.addEventListener('change', function () {
+            var wanted = opt.checked;
+            opt.disabled = true;
+            if (optState) optState.textContent = '';
+            if (pill) pill.paint('saving', <?= tj('Enregistrement…') ?>);
+            post({ connector: opt.dataset.connector, enabled: wanted ? '1' : '0' })
+            .then(function (data) {
+                if (!data || !data.ok) throw new Error();
+                if (pill) pill.paint('saved', <?= tj('Enregistré') ?>);
+            })
+            .catch(function () {
+                opt.checked = !wanted;        // rien enregistré : retour à l'état réel
+                if (optState) {
+                    optState.textContent = <?= tj('Échec') ?>;
+                    setTimeout(function () { optState.textContent = ''; }, 2000);
+                }
+                if (pill) pill.paint('error', <?= tj('Échec — l\'option n\'a pas été modifiée.') ?>);
+            })
+            .finally(function () { opt.disabled = false; });
         });
     });
 })();

@@ -8,6 +8,8 @@ declare(strict_types=1);
  *                   (WorkflowEngine::runConditionJob) ;
  *  - `route`      : le choix de la voie d'une DÉCISION, par le modèle de
  *                   l'instance (WorkflowEngine::runRouteJob) ;
+ *  - `improve`    : l'analyse d'un workflow par MIA (« Améliorer avec MIA » —
+ *                   WorkflowImproveRun::runJob) ;
  *  - `loop_until` : la condition de sortie d'une boucle « jusqu'à » ;
  *  - `loop_split` : la lecture des éléments d'une boucle « pour chaque »
  *                   (un fichier, un connecteur, MIA — LoopRunner::split) ;
@@ -42,6 +44,7 @@ class WorkflowJob implements JobHandler
             'deliver'    => WorkflowEngine::runDeliverJob($payload),
             'watch'      => WorkflowTriggers::runWatchJob($payload),
             'mail_push_sync' => MailPush::runSyncJob($payload),
+            'improve'    => WorkflowImproveRun::runJob($payload, $ctx),
             default      => throw new JobErrorException(['kind' => 'generic', 'message' => t('Opération de workflow inconnue.')], 'opération inconnue'),
         };
     }

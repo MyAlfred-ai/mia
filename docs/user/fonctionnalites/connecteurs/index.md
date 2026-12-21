@@ -1,12 +1,12 @@
 ---
 title: Les connecteurs
-description: Donner à MIA l'accès à vos documents, mails, agendas et tâches Google ou Microsoft, à vos conversations Slack et Microsoft Teams et à Internet — jamais sans votre feu vert.
+description: Donner à MIA l'accès à vos documents, mails, agendas et tâches Google ou Microsoft, à vos fichiers SharePoint, à vos conversations Slack et Microsoft Teams et à Internet — jamais sans votre feu vert.
 sidebar:
   order: 5
 ---
 
 Un **connecteur** relie MIA à une source extérieure : votre Google Drive, votre messagerie Gmail ou
-Outlook, vos agendas, vos tâches, vos conversations Slack ou Microsoft Teams — et Internet. Une fois allumé, MIA peut y
+Outlook, vos agendas, vos tâches, vos fichiers et listes SharePoint, vos conversations Slack ou Microsoft Teams — et Internet. Une fois allumé, MIA peut y
 chercher, y lire, et préparer des écritures que vous approuvez une à une.
 
 ![Le menu + ouvert dans une conversation : Joindre des fichiers en tête, la section Créer avec Image, Page web, Site illustré et Itinéraire et leur coût en crédits, puis les Sources : Recherche Internet allumée, et le volet Connecteurs déplié, où Emails Gmail est allumé à côté de Fichiers Google Drive et Agenda Google. Le logo de Gmail s'affiche à côté du bouton +.](../../images/menu-plus.png)
@@ -27,6 +27,13 @@ devis »*, *« ajoute une conclusion au compte rendu du comité »*, *« qu'ai-j
    quand vous en avez besoin. Un service que vous venez de relier est déjà allumé.
    Il reste allumé pour vos messages suivants et vos nouvelles conversations, sur ce navigateur,
    jusqu'à ce que vous l'éteigniez.
+
+**Les connecteurs de votre organisation.** Votre administrateur peut ajouter des connecteurs vers
+des outils internes (un CRM, un outil métier). Ils sont **allumés d'office** dans le même volet dès
+que l'administrateur les propose ; certains demandent d'abord de relier votre propre compte dans
+**Réglages → Comptes connectés**, et s'allument alors. Éteignez-en un s'il ne vous sert pas : ce choix
+est gardé. Éteint, **Laisser MIA choisir** le rallume au besoin, d'après la description que lui a donnée
+l'administrateur. Les tâches programmées et les workflows ne s'en servent pas.
 
 **Ou laisser MIA choisir.** Avec l'interrupteur **Laisser MIA choisir** du menu **+**, vous n'avez
 plus à allumer chaque connecteur avant de poser votre question : MIA allume elle-même, pour la
@@ -68,13 +75,14 @@ clic mène à la carte du service, à reconnecter ou à retirer :
 | **Agenda Outlook** | Consulter vos agendas, trouver un **créneau libre** ou une **salle libre** | Créer ou modifier une **réunion** : invités, **salle**, réunion Teams, répétition, rappel — Outlook écrit aux invités dès l'approbation |
 | **Tâches Google** | Lister vos tâches | Ajouter, modifier, cocher, supprimer — suppression désactivable |
 | **Tâches Microsoft To Do** | Lister vos tâches, lire leurs notes et leurs étapes | Ajouter, modifier, cocher, poser un **rappel à une heure** — jamais de suppression |
+| **Fichiers SharePoint** | Rechercher, parcourir les sites, les bibliothèques et les listes, lire les fichiers | Créer, modifier, renommer, déplacer, copier, supprimer des fichiers, des dossiers et des éléments de liste — un fichier supprimé va dans la corbeille du site |
 | **Messages Slack** | Rechercher, lire un canal, dérouler un fil | Publier un message en votre nom, nouveau ou en réponse — **visible aussitôt** |
 | **Messages Teams** | Rechercher, lire une conversation ou un canal, dérouler un fil | Publier un message en votre nom dans une conversation, un canal ou un fil — **visible aussitôt** |
 | **Recherche Internet** | Chercher sur le web public, **lire une page** dont vous donnez l'adresse | — |
 
 **Aucun email ne part sans votre clic** : MIA n'a aucun outil d'envoi, seul le bouton **Envoyer** de la
 carte de relecture envoie, après votre confirmation.
-**Aucun fichier, aucun email, aucun évènement n'est jamais supprimé.** Les **pièces jointes** des mails (PDF, Word, Excel, PowerPoint —
+**Aucun email ni aucun évènement n'est jamais supprimé ; un fichier ne l'est que dans SharePoint, à votre demande et après votre approbation, et il part dans la corbeille du site.** Les **pièces jointes** des mails (PDF, Word, Excel, PowerPoint —
 anciens .doc, .xls et .ppt compris —, OpenDocument, EPUB, emails joints, archives ZIP, et tout fichier texte :
 CSV, JSON, invitation .ics, code…) se lisent quand votre question porte dessus ; une image ne se lit pas, et
 MIA le dit. Un long document se lit **en entier, partie par partie**.
@@ -137,6 +145,7 @@ relit ce qu'il a trouvé, et chaque recherche Internet. Voir
 |---|---|
 | Autoriser MIA à accéder à votre Drive, votre messagerie, vos agendas ou vos tâches | [Relier un service](relier-un-service.md) |
 | Faire chercher, lire ou préparer un brouillon dans une conversation | [Utiliser un connecteur](utiliser-un-connecteur.md) |
+| Retrouver un fichier de votre Drive en le décrivant (qui l'a partagé, quand, quel format), ou lister vos fichiers récents | [Retrouver un fichier dans Google Drive](retrouver-un-fichier-drive.md) |
 | Faire traiter des centaines de mails, de fichiers ou de lignes : tout collecter, croiser, compter, exporter | [Recouper beaucoup d'éléments](recouper-des-sources.md) |
 | Faire classer ou compléter chaque ligne d'une liste, puis préparer un brouillon ou une tâche pour chacune | [Classer, compléter et agir ligne par ligne](traiter-chaque-ligne.md) |
 | Ouvrir une table établie par MIA, la parcourir, la télécharger, la renommer ou la supprimer | [Voir, renommer ou supprimer une table](voir-ses-tables.md) |
@@ -144,6 +153,8 @@ relit ce qu'il a trouvé, et chaque recherche Internet. Voir
 | Faire préparer une réunion Outlook — invités, salle, Teams, répétition — ou en modifier une | [Organiser une réunion dans Outlook](organiser-une-reunion.md) |
 | Résumer un canal Slack, ou y publier un message | [Travailler avec Slack](travailler-avec-slack.md) |
 | Résumer une conversation ou un canal Microsoft Teams, ou y publier un message | [Travailler avec Microsoft Teams](travailler-avec-teams.md) |
+| Retrouver, lire ou résumer un document ou une liste SharePoint, ou y créer, modifier, ranger, supprimer | [Travailler avec SharePoint](travailler-avec-sharepoint.md) |
+| Demander vos dernières réunions MyBrief, leurs décisions ou qui a dit quoi, avec la citation de la transcription | [Interroger vos réunions MyBrief](interroger-vos-reunions-mybrief.md) |
 | Faire vérifier une information en ligne | [Rechercher sur Internet](rechercher-sur-internet.md) |
 | Relier Claude à Excel, Word ou PowerPoint avec votre compte MIA, pas à pas, sans compte Claude | [Utiliser Claude dans Excel, Word ou PowerPoint](claude-dans-office.md) |
 

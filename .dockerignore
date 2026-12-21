@@ -11,6 +11,8 @@ storage/cache/
 storage/ratelimit/
 # Sessions de développement : jamais dans l'image (elles y seraient valides).
 storage/sessions/
+# Archives de sauvegarde : secrets de l'instance, jamais dans l'image.
+storage/backups/
 storage/profile_documents/
 storage/branding/
 public/assets/img/generated/

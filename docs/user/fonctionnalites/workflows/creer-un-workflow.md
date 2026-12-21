@@ -67,7 +67,7 @@ assistants) apparaît dans **À régler**.
 
 ## Régler le workflow dans l'éditeur
 
-![L'éditeur du workflow « Trier les demandes reçues par email », publié en version 1, avec Versions, Lancements, Réglages, Lancer et Publier en haut. Le rail descend du Départ (un email arrive) à « Comprendre la demande », qui remet la Fiche de la demande, puis à « Aiguiller la demande », où MIA choisit parmi quatre voies : Demande de devis, Réclamation, Prise de rendez-vous et Rien à traiter, chacune avec ses briques — étapes de MIA, actions dans Gmail ou Google Tasks à approuver, notification — et un bouton Ajouter.](../../images/workflow-editeur.png)
+![L'éditeur du workflow « Trier les demandes reçues par email », publié en version 1, avec Versions en haut à droite ; dessous, la corbeille, Lancements, Réglages, Améliorer avec MIA, Lancer et Publier. Le rail descend du Départ (un email arrive) à « Comprendre la demande », qui remet la Fiche de la demande, puis à « Aiguiller la demande », où MIA choisit parmi quatre voies : Demande de devis, Réclamation, Prise de rendez-vous et Rien à traiter, chacune avec ses briques — étapes de MIA, actions dans Gmail ou Google Tasks à approuver, notification — et un bouton Ajouter.](../../images/workflow-editeur.png)
 
 - **Le départ** : les champs que vous remplissez au lancement (texte, date, nombre, choix, email,
   oui/non, fichier). Un fichier devient une pièce à lui seul ; les autres champs forment ensemble la

@@ -1,6 +1,6 @@
 ---
 title: Travailler avec Slack
-description: Faire résumer un canal ou un fil, retrouver un message, et publier dans Slack en votre nom après approbation — dans un canal ou à une personne.
+description: Faire résumer un canal ou un fil, retrouver un message, et publier dans Slack en votre nom après l'avoir relu et retouché — dans un canal ou à une personne.
 sidebar:
   order: 4
 ---
@@ -39,21 +39,30 @@ ramène dans Slack, au bon endroit. Les mentions (`@`, `#`) sont remplacées par
 
 1. Demandez : *« Préviens #projet-x que la livraison passe à jeudi »*, ou *« Réponds dans ce fil que
    je m'en occupe »*.
-2. MIA rédige le message et affiche une **carte d'approbation** : le canal visé, l'aperçu du texte,
-   et le rappel de ce qui suit.
-3. Cliquez **Approuver**.
+2. MIA rédige le message et affiche une **carte de relecture**, comme pour un email : où il part
+   (canal, personne, fil), le **message en entier**, mis en forme comme Slack l'affichera, et les
+   fichiers joints s'il y en a.
+3. Relisez-le, et retouchez-le si besoin :
+   - **cliquez dans le message** et corrigez-le directement — votre modification est enregistrée dès
+     que vous quittez la carte ;
+   - **Améliorer** le fait réécrire par MIA : **Plus court**, **Plus formel**, **Corriger la
+     langue**… ou une consigne à vous (*« ajoute la date de livraison »*) ;
+   - **Version précédente** revient à la version d'avant.
+4. Cliquez **Publier** — **Envoyer** pour un message direct, **Répondre dans le fil** pour une
+   réponse. Le message part tel que la carte l'affiche.
 
 **Un message Slack n'est pas un brouillon.** Contrairement à Gmail et à Outlook, où MIA prépare un
 brouillon que vous relisez, un message Slack approuvé **part immédiatement** et devient visible de
 tous les membres du canal. MIA ne peut ensuite ni le modifier ni le supprimer : c'est à vous de le
 faire dans Slack.
 
-**Annuler** ne publie rien. Sans réponse de votre part, la carte expire au bout de 30 minutes.
+**Abandonner** ne publie rien. Sans réponse de votre part, la carte expire au bout de 30 minutes. La
+destination ne se change pas dans la carte : pour publier ailleurs, demandez-le à MIA.
 
 ## Écrire à une personne
 
 Demandez : *« Écris à Marie sur Slack que la réunion est déplacée »*. MIA retrouve la personne par
-son nom, son pseudo (`@marie`) ou son adresse email, et la carte d'approbation la nomme : le message
+son nom, son pseudo (`@marie`) ou son adresse email, et la carte de relecture la nomme : le message
 lui arrive en **message direct**, elle seule le voit. Si le nom désigne plusieurs personnes, MIA vous
 demande laquelle plutôt que de choisir.
 

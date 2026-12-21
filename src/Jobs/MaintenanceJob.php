@@ -65,6 +65,12 @@ class MaintenanceJob implements JobHandler
             case 'memory_learn':
                 // Cible = la personne ; un rejeu ne relit rien (repères avancés avant l'appel).
                 return ['op' => $op, 'id' => $id] + MemoryLearner::learn($id, $heartbeat);
+            case McpToolsRefresh::JOB_OP:
+                // Liste des outils d'un connecteur MCP personnalisé : lecture
+                // seule (tools/list) ; un rejeu relit la liste.
+                $probe = McpConnectorService::refreshTools($id);
+                return ['op' => $op, 'id' => $id, 'ok' => (bool)$probe['ok'], 'error' => (string)$probe['error'],
+                    'tools' => count((array)($probe['tools'] ?? []))];
             case LlmShutdownWatch::JOB_OP:
                 // Lecture seule de GET /v1/models, non facturée ; un rejeu relit la liste.
                 return ['op' => $op, 'id' => $id] + LlmShutdownWatch::refresh();

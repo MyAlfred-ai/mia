@@ -73,8 +73,11 @@ class ChatController
          $msCalendarFeatureEnabled, $msCalendarConnected,
          $msTodoFeatureEnabled, $msTodoConnected,
          $teamsFeatureEnabled, $teamsConnected,
+         $sharepointFeatureEnabled, $sharepointConnected,
          $slackFeatureEnabled, $slackConnected] = $this->connectorFlags($user);
         $webFeatureEnabled = ConnectorRegistry::isEnabled(ConnectorRegistry::WEB);
+        // Connecteurs MCP personnalisés ouverts à la personne (menu « + »).
+        $mcpConnectorRows = self::mcpChatRows($user);
         // Connexions révoquées par leur fournisseur : la ligne du menu « + »
         // nomme la cause et mène à la carte ; les partials du compte (pastille
         // sur l'avatar, menu) réutilisent cette variable — une seule requête.
@@ -191,8 +194,11 @@ class ChatController
          $msCalendarFeatureEnabled, $msCalendarConnected,
          $msTodoFeatureEnabled, $msTodoConnected,
          $teamsFeatureEnabled, $teamsConnected,
+         $sharepointFeatureEnabled, $sharepointConnected,
          $slackFeatureEnabled, $slackConnected] = $this->connectorFlags($user);
         $webFeatureEnabled = ConnectorRegistry::isEnabled(ConnectorRegistry::WEB);
+        // Connecteurs MCP personnalisés ouverts à la personne (menu « + »).
+        $mcpConnectorRows = self::mcpChatRows($user);
         // Connexions révoquées par leur fournisseur (cf. index()).
         $connectorsToReconnect = ConnectorRegistry::reconnectNeeded((int)$user['id'], (string)($user['role'] ?? 'user'));
         // Connecteurs reliés depuis le dernier affichage du chat (cf. index()).
@@ -372,17 +378,7 @@ class ChatController
         if (!empty($_POST['file_token'])) {
             $rawTokens[] = $_POST['file_token'];
         }
-        $filesData = [];
-        foreach ($this->resolveFileTokens($rawTokens) as $f) {
-            $ftype = $f['type'] ?? '';
-            if (str_starts_with($ftype, 'image/') || $ftype === 'application/pdf') {
-                $path = $f['path'] ?? null;
-                if ($path && is_readable($path)) {
-                    $f['extracted'] = base64_encode(file_get_contents($path));
-                }
-            }
-            $filesData[] = $f;
-        }
+        $filesData = self::storedAttachments($this->resolveFileTokens($rawTokens));
 
         if ($content === '' && empty($filesData)) {
             $this->json(['error' => 'Message vide : écrivez un message ou joignez un fichier.'], 400);
@@ -463,6 +459,36 @@ class ChatController
             Conversation::updateTitle($convId, mb_substr($fallbackTitle, 0, 60));
         }
 
+        // La génération part en tâche de fond : la requête ne la porte plus.
+        // Tout ce qui vit dans la SESSION (jetons de fichiers) a déjà été
+        // consommé ci-dessus — la charge du job est autoportante.
+        $jobId = JobQueue::enqueue(
+            'chat',
+            (int)$user['id'],
+            $convId,
+            [
+                'content'         => $content,
+                'llm'             => $llm,
+                'needs_title'     => $needsTitleFromLlm,
+                'user_msg_id'     => (int)$userMsg['id'],
+            ] + $this->turnOptionsFromPost($user),
+            mb_substr($content !== '' ? $content : 'Message', 0, 60)
+        );
+
+        JobQueue::respondAndDispatch(['job_id' => $jobId], $jobId);
+    }
+
+    /**
+     * Options d'un tour lues dans la requête (envoi ET régénération) : les
+     * interrupteurs du menu « + » — opt-in par message, jamais cochés côté
+     * serveur —, la conversation vocale, le fuseau du navigateur et ce que
+     * la personne embarque de l'entreprise. Le serveur reste juge : un
+     * connecteur masqué, un réglage coupé n'ouvrent rien, même forgés.
+     *
+     * @return array<string, mixed> clés de la charge du job `chat`
+     */
+    private function turnOptionsFromPost(array $user): array
+    {
         // Options du menu « + » — opt-in par message, jamais cochées côté serveur.
         // Le connecteur Internet peut être masqué par l'admin : le serveur reste
         // juge, un `web_access=1` forgé ou une page ouverte avant la bascule
@@ -478,7 +504,12 @@ class ChatController
         $mscalendarAccess = ($_POST['mscalendar_access'] ?? '0') === '1';
         $mstodoAccess   = ($_POST['mstodo_access'] ?? '0') === '1';
         $teamsAccess    = ($_POST['teams_access'] ?? '0') === '1';
+        $sharepointAccess = ($_POST['sharepoint_access'] ?? '0') === '1';
         $slackAccess    = ($_POST['slack_access'] ?? '0') === '1';
+        // Connecteurs MCP personnalisés allumés (identifiants) : le tour
+        // revérifie chacun (actif, groupes, droit), un identifiant forgé
+        // n'ouvre rien.
+        $mcpAccess      = McpConnector::accessIds($_POST['mcp_access'] ?? []);
         // « Laisser MIA choisir » : interrupteur de l'utilisateur, permis par
         // l'administrateur — le serveur reste juge.
         $connectorsAuto = ($_POST['connectors_auto'] ?? '0') === '1' && ConnectorRegistry::isAutoModeEnabled();
@@ -496,42 +527,29 @@ class ChatController
         // « dans une heure » se calculent sur l'heure de l'utilisateur.
         $timeZone       = self::sanitizeTimeZone((string)($_POST['tz'] ?? ''));
 
-        // La génération part en tâche de fond : la requête ne la porte plus.
-        // Tout ce qui vit dans la SESSION (jetons de fichiers) a déjà été
-        // consommé ci-dessus — la charge du job est autoportante.
-        $jobId = JobQueue::enqueue(
-            'chat',
-            (int)$user['id'],
-            $convId,
-            [
-                'content'         => $content,
-                'llm'             => $llm,
-                'web_access'      => $webAccess,
-                'drive_access'    => $driveAccess,
-                'gmail_access'    => $gmailAccess,
-                'calendar_access' => $calendarAccess,
-                'tasks_access'    => $tasksAccess,
-                'outlook_access'  => $outlookAccess,
-                'mscalendar_access' => $mscalendarAccess,
-                'mstodo_access'   => $mstodoAccess,
-                'teams_access'    => $teamsAccess,
-                'slack_access'    => $slackAccess,
-                'connectors_auto' => $connectorsAuto,
-                'voice_mode'      => $voiceMode,
-                'voice_length'    => $voiceLength,
-                'tz'              => $timeZone,
-                'needs_title'     => $needsTitleFromLlm,
-                'user_msg_id'     => (int)$userMsg['id'],
-                // Modèle et logo de l'entreprise : ce que la personne embarque
-                // (cases de la carte d'un fichier) — vaut pour une version
-                // soignée choisie avant l'écriture (PolishOffer).
-                'company_template' => (string)($_POST['company_template'] ?? '1') !== '0',
-                'company_logo'     => (string)($_POST['company_logo'] ?? '1') !== '0',
-            ],
-            mb_substr($content !== '' ? $content : 'Message', 0, 60)
-        );
-
-        JobQueue::respondAndDispatch(['job_id' => $jobId], $jobId);
+        return [
+            'web_access'      => $webAccess,
+            'drive_access'    => $driveAccess,
+            'gmail_access'    => $gmailAccess,
+            'calendar_access' => $calendarAccess,
+            'tasks_access'    => $tasksAccess,
+            'outlook_access'  => $outlookAccess,
+            'mscalendar_access' => $mscalendarAccess,
+            'mstodo_access'   => $mstodoAccess,
+            'teams_access'    => $teamsAccess,
+            'sharepoint_access' => $sharepointAccess,
+            'slack_access'    => $slackAccess,
+            'mcp_access'      => $mcpAccess,
+            'connectors_auto' => $connectorsAuto,
+            'voice_mode'      => $voiceMode,
+            'voice_length'    => $voiceLength,
+            'tz'              => $timeZone,
+            // Modèle et logo de l'entreprise : ce que la personne embarque
+            // (cases de la carte d'un fichier) — vaut pour une version
+            // soignée choisie avant l'écriture (PolishOffer).
+            'company_template' => (string)($_POST['company_template'] ?? '1') !== '0',
+            'company_logo'     => (string)($_POST['company_logo'] ?? '1') !== '0',
+        ];
     }
 
     /**
@@ -557,6 +575,7 @@ class ChatController
         // question vectorisée, résumé du contexte, titre…) seront rattachés à
         // la réponse, dont le badge dira tout ce que le tour a coûté.
         $turnLedgerStart = UsageLog::lastId();
+        $turnStart       = microtime(true);
 
         $groupScope          = UserGroup::membershipScopeForUser($userId);
         $groupIds            = $groupScope['active_group_ids'];
@@ -573,13 +592,37 @@ class ChatController
         $mscalendarAccess  = !empty($payload['mscalendar_access']);
         $mstodoAccess      = !empty($payload['mstodo_access']);
         $teamsAccess       = !empty($payload['teams_access']);
+        $sharepointAccess  = !empty($payload['sharepoint_access']);
         $slackAccess       = !empty($payload['slack_access']);
+        $mcpAccess         = McpConnector::accessIds($payload['mcp_access'] ?? []);
         $connectorsAuto    = !empty($payload['connectors_auto']) && ConnectorRegistry::isAutoModeEnabled();
         $voiceMode         = !empty($payload['voice_mode']);
         $voiceLength       = (string)($payload['voice_length'] ?? '');
         $timeZone          = self::sanitizeTimeZone((string)($payload['tz'] ?? ''));
         $needsTitleFromLlm = !empty($payload['needs_title']);
         $userMsgId         = (int)($payload['user_msg_id'] ?? 0);
+        // « Regénérer » (regenerate()) : la demande, déjà traitée une fois, est
+        // rejouée par le MÊME tour — outils et connecteurs compris. Ce qui ne
+        // vaut qu'une fois par demande ne se refait pas : capture de mémoire et
+        // de règle, relecture programmée, gestes, question de MIA.
+        $regenerating      = !empty($payload['regenerate']);
+        // Reprise après l'accord d'une carte MCP (McpSuite) : la même demande,
+        // rejouée avec la réponse ENTIÈRE de chaque appel approuvé, donnée au
+        // modèle en dernier message. Comme une régénération, la demande a déjà
+        // été traitée une fois : rien à capter, aucune question de MIA.
+        $suiteResults      = McpSuite::normalize(is_array($payload['suite'] ?? null) ? ($payload['suite']['results'] ?? null) : null);
+        $replaying         = $regenerating || $suiteResults !== [];
+        // La reprise a attendu dans la file pendant que la personne écrivait
+        // autre chose : elle répondrait à cette nouvelle demande avec les
+        // résultats de l'ancienne. Abandonnée sans un mot ni un appel ; la
+        // réponse brute du service est dépliée de nouveau dans son message ✅.
+        if ($suiteResults !== []) {
+            $latest = Message::lastUserMessage($convId);
+            if ($latest !== null && (int)$latest['id'] !== $userMsgId) {
+                self::unfoldMcpOutcomes(is_array($payload['suite']['outcomes'] ?? null) ? $payload['suite']['outcomes'] : []);
+                return ['suite_dropped' => true, 'done' => true];
+            }
+        }
         // Tâche programmée (Scheduler) : le même tour qu'un message tapé, en
         // l'absence de la personne — donc en LECTURE SEULE, sans capture de
         // mémoire ni de règle (la consigne est rejouée à chaque échéance), et
@@ -684,7 +727,9 @@ class ChatController
         // Trace d'actions du tour : remise à zéro (le worker enchaîne les
         // jobs sur la même instance via ChatJob).
         $this->actionTrace = [];
+        $this->turnWebPages = [];
         $this->turnActionIds = [];
+        $this->pendingTitle = null;
         $this->turnPlan = null;
         $this->turnRound = 0;
         $this->turnPlanRound = 0;
@@ -716,7 +761,9 @@ class ChatController
         // ainsi produit qu'une fois.
         $polishLlm   = null;
         $polishOffer = null;
-        if (!$unattended && !$voiceMode) {
+        // Reprise après l'accord d'une carte MCP : la demande a déjà eu sa
+        // réponse — ni nouvelle offre, ni fichier relancé.
+        if (!$unattended && !$voiceMode && $suiteResults === []) {
             [$polishLlm, $polishPrompt, $polishOffer] = $this->polishOfferFor($user, $profile ?: null, $llm, $content, $history);
             $systemPrompt .= $polishPrompt;
         }
@@ -731,7 +778,7 @@ class ChatController
         //    personne (tâche programmée, étape de workflow), seuls ceux que la
         //    personne tient : jamais ce que MIA a appris seule.
         $memoryOn      = UserMemory::isEnabled();
-        $memoryCapture = ($memoryOn && !$unattended)
+        $memoryCapture = ($memoryOn && !$unattended && !$replaying)
             ? $this->captureUserMemory($conv, $userId, $content, self::historyWithout($history, $userMsgId))
             : null;
         if ($memoryCapture !== null) {
@@ -750,14 +797,13 @@ class ChatController
         // $ragBudget est calculé SANS CONDITION — il ne dépend que du modèle.
         // Les bases choisies par l'utilisateur vivent aussi dans une
         // conversation SANS assistant, et un budget nul les rendrait muettes
-        // sans le moindre message d'erreur. $budget, lui, reste gouverné par la
-        // présence d'un assistant (documents de référence). Le budget de
+        // sans le moindre message d'erreur. Les extraits réellement injectés
+        // sont plafonnés plus bas ($injectBudget, RagSelection). Le budget de
         // lecture des connecteurs dérive de $ragBudget (connectorReadBudget).
         [$ragProvider, $ragModel] = $this->parseLlmKeyForCostStars($llm);
         $ragBudget = ProfileDocument::ragTokenBudget(
             LlmCatalog::contextWindow($ragProvider ?: $llmProvider, $ragModel)
         );
-        $budget = $profile ? $ragBudget : 0;
 
         // L'adaptateur est connu AVANT les bases de connaissances : un cerveau
         // MyBrain n'injecte qu'un contexte compact quand le modèle a les outils
@@ -784,33 +830,62 @@ class ChatController
         $fileMention   = $filesStripped && ($contextPlan['files_cut_now']
             || ContextWindow::mentionsCompactedFile($content, $history, $contextPlan));
 
+        // Bases de connaissances du message. Deux origines qui s'ADDITIONNENT :
+        // la configuration de l'assistant et les bases que l'utilisateur a
+        // cochées pour cette conversation (migration 069). mergeForTurn les
+        // dédoublonne — la même collection Qdrant fouillée deux fois pèserait
+        // double dans la fusion par score. Connues AVANT les documents de
+        // l'assistant : ceux-ci leur laissent une part du budget d'extraits.
+        $profileKbs = $profile ? KnowledgeBase::forProfileAndUser((int)$profile['id'], $user) : [];
+        $userKbs    = ConversationKnowledgeBase::selectedKbsForTurn($convId, $user);
+        $kbs        = ConversationKnowledgeBase::mergeForTurn($profileKbs, $userKbs);
+
+        // Extraits (documents de l'assistant + bases) : plafonnés à
+        // RagSelection::INJECT_MAX_TOKENS, et rien à chercher pour une simple
+        // politesse (« merci », « ok ») sans pièce jointe. $ragBudget, lui,
+        // reste celui du modèle (lectures des connecteurs, outils MyBrain).
+        $injectBudget   = $profile || $kbs !== [] ? RagSelection::injectBudget($ragBudget) : 0;
+        $currentFiles   = [];
+        foreach ($history as $row) {
+            if ((int)($row['id'] ?? 0) === $userMsgId) {
+                $currentFiles = array_filter(ContextWindow::files($row), [ContextWindow::class, 'isSentFile']);
+            }
+        }
+        $ragSkipped     = $currentFiles === [] && RagSelection::isTrivial($content);
+        $groundingAdded = false;
+        // Tours précédents (le message en cours est déjà persisté : il en sort).
+        // Une question courte (« et la durée ? ») se CHERCHE avec les demandes
+        // qui la précèdent ; le modèle, lui, reçoit le message tel quel.
+        $priorTurns = self::historyWithout($history, $userMsgId);
+        $ragQuery   = RagSelection::searchQuery($content, $priorTurns);
+
         // RAG #1 — Documents de référence attachés à l'assistant.
         // On émet la phase AVANT la construction du contexte pour que
         // l'utilisateur voie l'activité même si l'extraction est rapide.
         // $profileDocsContext est conservé pour enrichir aussi les prompts
         // de génération d'image (function-calling, cf. plus bas).
         $profileDocsContext = null;
-        if ($profile && !empty(ProfileDocument::allForProfile((int)$profile['id']))) {
+        if ($profile && !$ragSkipped && !empty(ProfileDocument::allForProfile((int)$profile['id']))) {
             $this->sseEmit(['phase' => 'searching_knowledge_base']);
             $this->traceAction('searching_knowledge_base');
             // Retrieval lexical budgété : on n'injecte que les extraits pertinents
-            // pour la question, dans la limite de la fenêtre du modèle actif.
-            $profileDocsContext = ProfileDocument::retrieveRelevantContext((int)$profile['id'], $content, $budget);
+            // pour la question, en laissant une part aux bases s'il y en a.
+            $kbsSearched = array_filter($kbs, static fn(array $kb): bool => !($supportsTools && KnowledgeBase::isTable($kb)));
+            $profileDocsContext = ProfileDocument::retrieveRelevantContext(
+                (int)$profile['id'],
+                $ragQuery,
+                RagSelection::docsBudget($injectBudget, $kbsSearched !== [])
+            );
             if ($profileDocsContext !== null) {
+                $systemPrompt .= RagSelection::groundingNote();
+                $groundingAdded = true;
                 $systemPrompt .= "\n\nDocuments de référence de l'assistant :\n" . $profileDocsContext;
             }
         }
 
         // RAG #2 — Bases de connaissances (vectoriel partagé, Qdrant embarqué).
         // Budget restant après le bloc documents : les deux blocs s'additionnent
-        // dans le même systemPrompt, jamais au-delà du budget global.
-        // Deux origines qui s'ADDITIONNENT : la configuration de l'assistant et
-        // les bases que l'utilisateur a cochées pour cette conversation
-        // (migration 069). mergeForTurn les dédoublonne — la même collection
-        // Qdrant fouillée deux fois pèserait double dans la fusion par score.
-        $profileKbs = $profile ? KnowledgeBase::forProfileAndUser((int)$profile['id'], $user) : [];
-        $userKbs    = ConversationKnowledgeBase::selectedKbsForTurn($convId, $user);
-        $kbs        = ConversationKnowledgeBase::mergeForTurn($profileKbs, $userKbs);
+        // dans le même systemPrompt, jamais au-delà du budget d'extraits.
         // Les cerveaux MyBrain de ce message (porte de la PERSONNE déjà passée
         // par forProfileAndUser / selectedKbsForTurn) : avec un modèle à
         // outils, le modèle peut les creuser — leurs outils s'ajoutent au
@@ -827,7 +902,7 @@ class ChatController
         // aperçu part dans le prompt, avec l'avertissement qu'il n'est pas la table.
         $tableKbs      = KnowledgeBase::partitionByBackend($kbs)[2];
         $tablesByTools = $supportsTools && $tableKbs !== [];
-        if ($kbs) {
+        if ($kbs && !$ragSkipped) {
             // Une table lue par les outils n'est pas « cherchée » ici : elle
             // sort de la ligne de trace (ses lectures ont la leur). Sans
             // outils, son aperçu part dans le prompt : elle y reste.
@@ -841,7 +916,7 @@ class ChatController
                     ConversationKnowledgeBase::traceDetail($searched($profileKbs), $searched($userKbs))
                 );
             }
-            $kbBudget  = max(0, $ragBudget - TextChunker::estimateTokens((string)$profileDocsContext));
+            $kbBudget  = max(0, $injectBudget - TextChunker::estimateTokens((string)$profileDocsContext));
             $kbContext = $this->buildKnowledgeBaseContext($kbs, $content, $kbBudget, [
                 'user_id'         => $userId,
                 'conversation_id' => $convId,
@@ -850,20 +925,30 @@ class ChatController
                 'profile_id'      => $profile ? (int)$profile['id'] : null,
             ], [
                 // Tours précédents, pour qu'une base en direct (MyBrain)
-                // comprenne « et les chantiers ? » : le message en cours est
-                // déjà persisté, il sort de l'historique.
-                'history' => self::summarizeCreationsForDigest(self::historyWithout($history, $userMsgId)),
+                // comprenne « et les chantiers ? » : MyBrain en fait son fil,
+                // il reçoit donc le message tel quel. Les bases locales et les
+                // tables, elles, cherchent avec la question enrichie.
+                'history' => self::summarizeCreationsForDigest($priorTurns),
+                'search_query' => $ragQuery,
                 'trace'   => true,
                 'compact' => $liveKbs !== [],
                 'tables'  => $tablesByTools ? 'tools' : 'preview',
             ]);
             if ($kbContext !== null) {
+                if (!$groundingAdded) {
+                    $systemPrompt .= RagSelection::groundingNote();
+                }
                 $systemPrompt .= "\n\nBases de connaissances :\n" . $kbContext;
             }
         }
 
         // RAG #1bis — Images de référence du profil en vision multimodale.
         $llmMsgs = $this->injectProfileVision($llmMsgs, $profile, $llm);
+        // Reprise après l'accord d'une carte MCP : la réponse entière des
+        // services, en DERNIER message — le fil se termine sur le message ✅.
+        if ($suiteResults !== []) {
+            $llmMsgs = McpSuite::appendNote($llmMsgs, McpSuite::note($suiteResults));
+        }
 
         $temperature = isset($profile['temperature']) && $profile['temperature'] !== null
             ? (float)$profile['temperature'] : null;
@@ -883,6 +968,17 @@ class ChatController
         [$webProvider, $webModel] = $this->parseLlmKeyForCostStars($llm);
         $nativeWebSearch = $webAccess
             && LlmCatalog::supportsWebSearch($webProvider ?: $llmProvider, (string)$webModel);
+        // Sans personne devant l'écran (tâche programmée, étape de workflow),
+        // Gemini ne cherche pas sur Google : ses conditions réservent la
+        // réponse ancrée à l'utilisateur qui a posé la question.
+        $webPolicyBlocked = false;
+        if ($nativeWebSearch && !WebSearchPolicy::googleSearchAllowed($webProvider ?: $llmProvider, $unattended)) {
+            $nativeWebSearch  = false;
+            $webPolicyBlocked = true;
+            error_log('[connecteurs] Recherche Internet écartée (user ' . (int)$user['id'] . ', conv ' . $convId
+                . ') : ' . $llm . ' ne cherche pas sur Google sans personne devant l\'écran (tâche ou workflow).');
+            $systemPrompt .= "\n\n" . WebSearchPolicy::unattendedNote();
+        }
 
         // Garde du flux (filterLlmChunk) : AVANT le premier token utile, une
         // panne du fournisseur déclenche le LLM de secours et toute autre
@@ -891,10 +987,17 @@ class ChatController
         // `$interruption` et dite par une note sous le texte, à la clôture.
         $firstRealChunkSent = false;
         $interruption = null;
-        $textCb = function (string $chunk) use (&$fullResp, &$firstRealChunkSent, &$streamError, &$interruption) {
+        // Délai avant le premier mot (ms), compté depuis le début du tour :
+        // ce que la personne attend vraiment (préparation, extraits, recherches
+        // et réflexion du modèle compris). Mesuré, jamais estimé (migration 117).
+        $firstTokenMs = null;
+        $textCb = function (string $chunk) use (&$fullResp, &$firstRealChunkSent, &$streamError, &$interruption, &$firstTokenMs, $turnStart) {
             $texte = $this->filterLlmChunk($chunk, $firstRealChunkSent, $streamError, $interruption);
             if ($texte === null) {
                 return;
+            }
+            if ($firstTokenMs === null && trim($texte) !== '') {
+                $firstTokenMs = (int)round((microtime(true) - $turnStart) * 1000);
             }
             $fullResp .= $texte;
             $this->sseEmit(['chunk' => $texte]);
@@ -920,6 +1023,9 @@ class ChatController
             }
             // Trace APRÈS exécution : le détail peut venir du résultat (nom de
             // fichier, objet d'email) et l'échec y est connu.
+            if ($name === 'lire_page_web' && !isset($result['error']) && is_string($result['url'] ?? null)) {
+                $this->turnWebPages[] = ['url' => $result['url'], 'title' => is_string($result['titre'] ?? null) ? $result['titre'] : ''];
+            }
             $spec = self::actionEntryForTool($name, $args, $result);
             if ($spec !== null) {
                 $this->traceAction($spec['t'], $spec['d'], !isset($result['error']));
@@ -1006,6 +1112,7 @@ class ChatController
             ConnectorRegistry::MSCALENDAR => $mscalendarAccess,
             ConnectorRegistry::MSTODO   => $mstodoAccess,
             ConnectorRegistry::TEAMS    => $teamsAccess,
+            ConnectorRegistry::SHAREPOINT => $sharepointAccess,
             ConnectorRegistry::SLACK    => $slackAccess,
         ];
         // Droit « Connecteurs — Utiliser » du rôle (Personnes → Rôles) :
@@ -1030,6 +1137,7 @@ class ChatController
         $msCalendarService = $connectorServices[ConnectorRegistry::MSCALENDAR];
         $msTodoService     = $connectorServices[ConnectorRegistry::MSTODO];
         $teamsService      = $connectorServices[ConnectorRegistry::TEAMS];
+        $sharepointService = $connectorServices[ConnectorRegistry::SHAREPOINT];
         $slackService      = $connectorServices[ConnectorRegistry::SLACK];
         // « Laisser MIA choisir » : les connecteurs reliés mais éteints pour ce
         // message deviennent activables par le modèle (ConnectorLoaderTools) —
@@ -1037,6 +1145,37 @@ class ChatController
         $autoConnectors = ($supportsTools && $connectorsAuto && $connectorsAllowed)
             ? ConnectorRegistry::autoLoadableConnectors((int)$user['id'], $connectorAsked)
             : [];
+        // Connecteurs MCP personnalisés allumés pour ce message, que la
+        // personne peut utiliser AU MOMENT T (actif, groupes, droit
+        // « Connecteurs — Utiliser »). Jamais dans un tour sans personne
+        // (tâche programmée, étape de workflow) : un serveur déclaré à la
+        // main n'a pas de réglage d'écriture « sans validation ». La
+        // connexion par personne (OAuth) arrive avec le lot 2.
+        $mcpRows = ($supportsTools && $connectorsAllowed && !$unattended && $mcpAccess !== [])
+            ? array_values(array_filter(
+                McpConnector::forUser($user),
+                // OAuth : seulement si CETTE personne a relié son compte.
+                static fn(array $r): bool => in_array((int)$r['id'], $mcpAccess, true)
+                    && ((string)$r['auth_mode'] !== McpConnector::AUTH_OAUTH
+                        || McpUserConnection::isConnected((int)$user['id'], (int)$r['id']))
+            ))
+            : [];
+        // Connecteurs MCP prêts (proposés, reliés) mais ÉTEINTS pour ce message.
+        // Avec « Laisser MIA choisir », MIA peut les activer elle-même, comme
+        // Gmail ou Drive ; sinon la note des connecteurs éteints les nomme. Le
+        // nom d'un connecteur de l'organisation ne dit pas ce qu'il couvre
+        // (« MyBrief » ≠ comptes rendus de réunion) : son usage l'accompagne.
+        // Constat MyBrief chez un client (2026-12-19) : interrupteur éteint,
+        // MIA ignorait le connecteur et cherchait les comptes rendus ailleurs.
+        $mcpIdle = ($supportsTools && $connectorsAllowed && !$unattended)
+            ? self::mcpAutoConnectors($user, $mcpAccess)
+            : [];
+        $autoHints = [];
+        foreach ($connectorsAuto ? $mcpIdle : [] as $mcpRow) {
+            $mcpKey = McpConnector::provider((int)$mcpRow['id']);
+            $autoConnectors[$mcpKey] = (string)$mcpRow['name'];
+            $autoHints[$mcpKey]      = McpConnector::purpose($mcpRow);
+        }
 
         // Capture d'une RÈGLE d'organisation des tâches — uniquement quand le
         // connecteur est réellement engagé : contrairement à la mémoire long
@@ -1051,7 +1190,7 @@ class ChatController
             $priorHistory = self::historyWithout($history, $userMsgId);
             // Tâche programmée : la consigne est rejouée à chaque échéance —
             // aucune règle à capter.
-            $taskRuleCapture = $unattended ? null : $this->captureTaskRule(
+            $taskRuleCapture = ($unattended || $replaying) ? null : $this->captureTaskRule(
                 $conv,
                 $userId,
                 $content,
@@ -1169,6 +1308,7 @@ class ChatController
             && WorkTableOps::looksLikeTableRequest($content, $tableNames));
         $explicitToolSources = $imageTool !== null || $liveKbs !== [] || $n8nService !== null
             || $gammaService !== null || array_filter($connectorServices) !== []
+            || $mcpRows !== []
             || $pageUrlInMessage || $pastReference || $fileMention;
         // « Programme-moi ça chaque lundi » : demande explicite de l'outil
         // `programmer_tache`, au même titre qu'une adresse collée.
@@ -1265,9 +1405,23 @@ class ChatController
                     $workflowStep !== null ? ConnectorRegistry::WHERE_WORKFLOW : ConnectorRegistry::WHERE_TASK
                 );
             } else {
+                // Connecteurs MCP éteints (et non activables par MIA), nommés
+                // par la ligne du menu « + », avec ce qu'ils couvrent. Pas à
+                // voix haute : « active MyBrief » n'est pas un ordre reconnu
+                // (voice-commands.js ne connaît que les services livrés).
+                $mcpDormant = [];
+                $mcpAbout   = [];
+                foreach ($voiceMode ? [] : $mcpIdle as $mcpRow) {
+                    if (isset($autoConnectors[McpConnector::provider((int)$mcpRow['id'])])) {
+                        continue;
+                    }
+                    $mcpDormant[] = (string)$mcpRow['name'];
+                    $mcpAbout[(string)$mcpRow['name']] = McpConnector::purpose($mcpRow);
+                }
                 $systemPrompt .= ConnectorRegistry::dormantConnectorsNote(
-                    ConnectorRegistry::dormantChatConnectors((int)$user['id'], $askedNow),
-                    $voiceMode
+                    array_merge(ConnectorRegistry::dormantChatConnectors((int)$user['id'], $askedNow), $mcpDormant),
+                    $voiceMode,
+                    $mcpAbout
                 );
             }
         }
@@ -1276,11 +1430,23 @@ class ChatController
         // ce modèle (aucune recherche native, aucun modèle de secours au
         // catalogue). Sans cette trace, l'interrupteur reste au vert et
         // l'assistant répond de mémoire comme si de rien n'était.
-        if ($webAccess && !$nativeWebSearch && !$webYieldedToTools) {
+        if ($webAccess && !$nativeWebSearch && !$webYieldedToTools && !$webPolicyBlocked) {
             error_log('[connecteurs] Recherche Internet demandée mais indisponible (user '
                 . (int)$user['id'] . ', conv ' . $convId . ') : modèle ' . $llm
                 . ' sans recherche web ni modèle de secours au catalogue.');
             $systemPrompt .= "\n\n" . t("Note : la recherche Internet est activée côté interface mais le modèle courant ne sait pas consulter le web. Réponds avec tes connaissances, dis clairement que tu n'as pas pu vérifier en ligne et invite l'utilisateur à changer de modèle si la fraîcheur de l'information compte.");
+        }
+
+        // Fiche illustrée d'un résultat web : demandée au modèle seulement une fois
+        // la recherche Internet définitivement acquise pour CE tour (arbitrage
+        // avec les outils et règle de Gemini passés), jamais à la voix ni sans
+        // personne devant l'écran.
+        // Gardée pour le rangement de la réponse : une fiche n'est rangée (pages
+        // lues, images téléchargées) que si la consigne a été donnée au modèle
+        // qui a répondu — le secours la reprend ou la retire.
+        $richOffered = RichResults::offered($nativeWebSearch, $webProvider ?: $llmProvider, $voiceMode, $unattended);
+        if ($richOffered) {
+            $systemPrompt .= RichResults::promptFragment();
         }
 
         // Date et heure de l'utilisateur : sans elles, « demain », « ce soir »
@@ -1370,6 +1536,9 @@ class ChatController
                     => UserOutlookCalendarService::actionPreview($tool, $args, $fileRef ?? []),
                 $tool === 'envoyer_message_slack'   => UserSlackService::actionPreview($tool, $args),
                 $tool === 'envoyer_message_teams'   => UserTeamsService::actionPreview($tool, $args),
+                // SharePoint : l'aperçu est calculé par le fournisseur
+                // (SharePointTools), qui a déjà résolu la cible — il voyage ici.
+                in_array($tool, UserSharePointService::WRITE_TOOLS, true) => (array)($fileRef['preview'] ?? []),
                 // Microsoft To Do : même contexte résolu que Google Tasks (liste, titre visé).
                 in_array($tool, ['creer_tache_todo', 'modifier_tache_todo'], true)
                     => UserMicrosoftTodoService::actionPreview($tool, $args, $fileRef ?? []),
@@ -1384,6 +1553,9 @@ class ChatController
                 // Tâche préparée par MIA : l'aperçu est calculé par le fournisseur
                 // (ScheduleTools), qui a déjà validé la tâche — il voyage ici.
                 $tool === 'programmer_tache'        => (array)($fileRef['preview'] ?? []),
+                // Outil d'un connecteur MCP personnalisé : aperçu calculé par
+                // le fournisseur (simulation comprise).
+                $tool === McpConnectorTools::QUEUED_TOOL => (array)($fileRef['preview'] ?? []),
                 // Assistant préparé par MIA : même chemin (AssistantTools).
                 $tool === AssistantDraft::TOOL      => (array)($fileRef['preview'] ?? []),
                 // Workflow préparé par MIA : même chemin (WorkflowTools).
@@ -1415,7 +1587,7 @@ class ChatController
             $this->turnActionIds[] = $id;
             return [$id, $preview, $mailService];
         };
-        $queueConnectorWrite = function (string $tool, array $args, ?array $fileRef) use ($depositConnectorWrite, $voiceMode, $searchScope, $userId): array {
+        $queueConnectorWrite = function (string $tool, array $args, ?array $fileRef) use ($depositConnectorWrite, $voiceMode, $searchScope, $userId, $convId): array {
             // Un email vers une adresse que les filtres ne permettent pas :
             // refusé AVANT la carte, le modèle corrige.
             $refusal = $searchScope->writeRefusal($tool, $args);
@@ -1438,8 +1610,18 @@ class ChatController
                 ];
                 return ['statut' => 'en_reserve'];
             }
+            // Nouvelle version d'un email déjà proposé dans la conversation
+            // (même destinataire et même objet, ou réponse au même message) :
+            // l'ancienne carte est remplacée — sinon elle resterait une
+            // décision en attente que personne ne tranchera.
+            if ($mailService !== null) {
+                $replaced = $this->supersedeEarlierDrafts($id, $tool, $userId, $convId);
+                if ($replaced !== []) {
+                    $this->sseEmit(['drive_superseded' => ['ids' => $replaced]]);
+                }
+            }
             $this->sseEmit(['drive_confirm' => ['id' => $id] + $preview]);
-            return ['statut' => 'en_attente_approbation', 'message' => self::pendingWriteMessage($mailService !== null, $voiceMode)];
+            return ['statut' => 'en_attente_approbation', 'message' => self::pendingWriteMessage($mailService !== null, $voiceMode, SlackDraftReview::isSlackTool($tool))];
         };
         // Tâche programmée : personne n'est là pour approuver. La file
         // d'approbation est le passage OBLIGÉ de toute écriture — la remplacer
@@ -1605,6 +1787,7 @@ class ChatController
             ConnectorRegistry::MSCALENDAR => $msCalendarService,
             ConnectorRegistry::SLACK      => $slackService,
             ConnectorRegistry::TEAMS      => $teamsService,
+            ConnectorRegistry::SHAREPOINT => $sharepointService,
             ConnectorRegistry::TASKS      => $tasksService,
             ConnectorRegistry::MSTODO     => $msTodoService,
         ] as $cnxKey => $cnxService) {
@@ -1612,6 +1795,10 @@ class ChatController
             if ($cnxProvider !== null) {
                 $registry->add($cnxProvider);
             }
+        }
+        // Connecteurs MCP personnalisés : un fournisseur par serveur allumé.
+        foreach ($mcpRows as $mcpRow) {
+            $registry->add(self::mcpProvider($mcpRow, $turn, $user));
         }
         if ($n8nService !== null) {
             $registry->add(new N8nTools($turn, $n8nService, $n8nTool));
@@ -1731,6 +1918,23 @@ class ChatController
         if ($autoConnectors !== []) {
             $registry->add(new ConnectorLoaderTools($turn, $autoConnectors,
                 function (string $key) use ($turn, &$registry, $user, &$intentServices, $intentTools, &$tableTools, $newTableTools, $tablesPossible): ?ToolProvider {
+                    // Connecteur MCP de l'organisation : revérifié AU MOMENT T
+                    // (actif, groupes, droit, connexion de la personne), comme
+                    // s'il avait été coché.
+                    if (str_starts_with($key, 'mcp:')) {
+                        $row    = McpConnector::find((int)substr($key, 4));
+                        $usable = $row !== null && McpConnector::usableBy($row, $user)
+                            && ((string)$row['auth_mode'] !== McpConnector::AUTH_OAUTH
+                                || McpUserConnection::isConnected((int)$user['id'], (int)$row['id']));
+                        if (!$usable || !$registry instanceof ToolRegistry) {
+                            $this->traceAction('connecteur_active', (string)($row['name'] ?? $key), false);
+                            return null;
+                        }
+                        $provider = self::mcpProvider($row, $turn, $user);
+                        $registry->add($provider);
+                        $this->traceAction('connecteur_active', (string)$row['name']);
+                        return $provider;
+                    }
                     $cls = (string)ConnectorRegistry::serviceClass($key);
                     if ($cls === '' || !ConnectorRegistry::isEnabled($key)) {
                         return null;
@@ -1755,7 +1959,8 @@ class ChatController
                     }
                     $this->traceAction('connecteur_active', ConnectorRegistry::label($key));
                     return $provider;
-                }
+                },
+                $autoHints
             ));
         }
 
@@ -1931,9 +2136,9 @@ class ChatController
             } catch (LlmRetryableException $retryable) {
                 // Le secours reçoit le registre : il garde les outils s'il sait
                 // s'en servir, et ne bascule JAMAIS après qu'un outil a agi.
-                [$llm, $adapter, $llmProvider, $nativeWebSearch, $tokens] = $this->retryStreamWithFallback(
+                [$llm, $adapter, $llmProvider, $nativeWebSearch, $tokens, $richOffered] = $this->retryStreamWithFallback(
                     $llm, $retryable, $llmMsgs, $systemPrompt, $temperature, $webAccess, $textCb, $firstRealChunkSent, $streamError,
-                    $registry, $toolGuidance, $loopOptions
+                    $registry, $toolGuidance, $loopOptions, $unattended, $voiceMode
                 );
             }
         } else {
@@ -1974,6 +2179,11 @@ class ChatController
                 && UserDriveToken::isConnected((int)$user['id'], UserDriveToken::PROVIDER_SLACK)) {
                 $sys .= "\n\nNote : tu ne peux pas consulter les conversations Slack de l'utilisateur avec ce modèle. "
                       . "S'il le demande, invite-le à copier les messages concernés ou à changer de modèle.";
+            }
+            if (!$supportsTools && $sharepointAccess && UserSharePointService::isGloballyEnabled()
+                && UserDriveToken::isConnected((int)$user['id'], UserDriveToken::PROVIDER_SHAREPOINT)) {
+                $sys .= "\n\nNote : tu ne peux pas consulter les fichiers SharePoint de l'utilisateur avec ce modèle. "
+                      . "S'il le demande, invite-le à joindre le document à la conversation ou à changer de modèle.";
             }
             if (!$supportsTools && $teamsAccess && UserTeamsService::isGloballyEnabled()
                 && UserDriveToken::isConnected((int)$user['id'], UserDriveToken::PROVIDER_TEAMS)) {
@@ -2026,8 +2236,9 @@ class ChatController
             try {
                 $tokens = $adapter->stream($llmMsgs, $sys, $textCb, $temperature, $nativeWebSearch);
             } catch (LlmRetryableException $retryable) {
-                [$llm, $adapter, $llmProvider, $nativeWebSearch, $tokens] = $this->retryStreamWithFallback(
-                    $llm, $retryable, $llmMsgs, $sys, $temperature, $webAccess, $textCb, $firstRealChunkSent, $streamError
+                [$llm, $adapter, $llmProvider, $nativeWebSearch, $tokens, $richOffered] = $this->retryStreamWithFallback(
+                    $llm, $retryable, $llmMsgs, $sys, $temperature, $webAccess, $textCb, $firstRealChunkSent, $streamError,
+                    null, '', [], $unattended, $voiceMode
                 );
             }
         }
@@ -2077,7 +2288,11 @@ class ChatController
             // là. Émise comme un fragment ordinaire : visible en direct,
             // persistée avec la réponse.
             $note = LlmErrorPresenter::interruptionNote($interruption);
-            $fullResp = rtrim($fullResp) . $note;
+            // Gardée AVANT un bloc « Sources: » déjà écrit (réponse coupée
+            // par la longueur, erreur arrivée après le texte) : le bloc reste
+            // la fin du texte. L'écran, qui reçoit la note après le bloc, la
+            // reconnaît aussi (web-sources.js, split).
+            $fullResp = SourceList::appendNote($fullResp, $note);
             $this->sseEmit(['chunk' => $note]);
         }
 
@@ -2112,6 +2327,9 @@ class ChatController
             $responseMs
         );
         Message::updateTokens($msg['id'], $tokens['output']);
+        if ($responseMs !== null && $firstTokenMs !== null) {
+            Message::setFirstTokenMs((int)$msg['id'], $firstTokenMs);
+        }
         // Trace des actions du tour → visible au rechargement de la conversation.
         Message::setActions((int)$msg['id'], $this->actionTrace);
         // Plan de travail affiché pendant le tour et raison de poursuivre →
@@ -2140,7 +2358,51 @@ class ChatController
         if ($tableTools !== null && $permanentTables !== [] && $turnTableIds === []) {
             $turnTableIds = WorkTableView::refs(WorkTableView::namedIn($fullResp, $permanentTables));
         }
-        Message::setAgent((int)$msg['id'], ['plan' => $this->turnPlan, 'suite' => $followUp, 'offer' => $polishOffer, 'tables' => $turnTableIds]);
+        // Sources web de la réponse : rangées avec elle (fournisseurs dont les
+        // conditions le permettent) ou montrées seulement en direct (Gemini,
+        // Mistral : rien n'est gardé, `web_live`).
+        $turnWeb = null;
+        $turnWebLive = null;
+        if (is_array($tokens) && $streamError === null) {
+            if (WebSearchPolicy::liveOnly($llmProviderForMsg)) {
+                $live = is_array($tokens['web_live'] ?? null) ? $tokens['web_live'] : null;
+                if ($live !== null) {
+                    $turnWebLive = [
+                        'live' => true,
+                        'sources' => SourceList::normalize(is_array($live['sources'] ?? null) ? $live['sources'] : []),
+                        'google' => is_string($live['google'] ?? null) ? $live['google'] : '',
+                    ];
+                }
+            } else {
+                // Les sources montrées seulement (agent_json est un TEXT de
+                // 64 Ko) et, si la réponse porte une fiche illustrée, les
+                // ADRESSES des pages du tour qu'elle désigne — citées ou
+                // seulement trouvées, celles-ci jamais rangées pour elles-mêmes.
+                $list = RichResults::forStorage(
+                    SourceList::fromTokens($tokens, $this->turnWebPages),
+                    $fullResp,
+                    ConnectorRegistry::webPagesEnabled(),
+                    $richOffered
+                );
+                // `pending` : un job web_meta va compléter les sources (icônes,
+                // extraits) et les images de la fiche — seulement si
+                // l'administrateur laisse le serveur lire les pages citées.
+                // L'écran relit tant que c'est vrai.
+                $turnWeb = $list === null ? null : $list + ['pending' => ($list['sources'] !== [] || isset($list['fiche']))
+                    && WebSearchPolicy::enriched($llmProviderForMsg)
+                    && ConnectorRegistry::webPagesEnabled()];
+            }
+        }
+        Message::setAgent((int)$msg['id'], ['plan' => $this->turnPlan, 'suite' => $followUp, 'offer' => $polishOffer, 'tables' => $turnTableIds, 'web' => $turnWeb]);
+        // Enfilé APRÈS l'écriture : le job relit agent_json.web. Hors du couloir
+        // de la conversation, jamais exécuté dans ce tour — le message suivant,
+        // la voix ou l'étape suivante d'un workflow ne l'attendent pas.
+        if ($turnWeb !== null && $turnWeb['pending'] && !WebMetaJob::launch((int)$msg['id'])) {
+            // Rien d'enfilé : ne rien promettre à l'écran — et la fiche se
+            // range sans image, comme après le job (aucun cadre gris).
+            $turnWeb = WebMetaJob::withoutCompletion($turnWeb);
+            Message::setWeb((int)$msg['id'], $turnWeb);
+        }
         // Ce que l'écran reçoit en fin de tour : la puce de la zone de saisie
         // (une table a pu naître, une table permanente vient d'être engagée)
         // et la ligne « Voir » de cette réponse.
@@ -2185,7 +2447,7 @@ class ChatController
             'profile_id'      => $conv['profile_id'] ?? null,
             'message_id'      => (int)$msg['id'],
         ];
-        $creditResult = UsageMeter::llm($llm, $tokens, UsageSource::CHAT, $billingCtx);
+        $creditResult = UsageMeter::llm($llm, $tokens, $regenerating ? UsageSource::REGENERATE : UsageSource::CHAT, $billingCtx);
         $turnCredits  = (int)$creditResult['total_credits'];
 
         // Crédits des images générées via function-calling (en plus des tokens LLM).
@@ -2204,7 +2466,7 @@ class ChatController
         // programme la relecture de la conversation (MemoryLearner), dix
         // minutes après le dernier échange — jamais pendant un tour, jamais
         // sans personne, et pas pour ce qu'une demande explicite vient de régler.
-        if (!$unattended && $memoryCapture === null) {
+        if (!$unattended && !$replaying && $memoryCapture === null) {
             MemoryLearner::markTurn($user, $convId, $userMsgId, $content);
             // Gestes : une demande de retouche (« plus court », « en tableau »)
             // qui suit une réponse est comptée ; répétée, elle deviendra une
@@ -2235,26 +2497,34 @@ class ChatController
         }
 
         // Titre auto via LLM (3 à 6 mots) — seulement à la 1re réponse
-        // complète. On utilise le même adapter (déjà configuré). En cas
-        // d'échec, le fallback (1re question tronquée) reste en place.
+        // complète. Préparé ici, rédigé APRÈS la fin du tour (afterTurn(),
+        // appelé par ChatJob une fois `done` émis) par le modèle économique
+        // des tâches de fond : la réponse n'attend plus une ligne de titre.
+        // En cas d'échec, le fallback (1re question tronquée) reste en place.
         // Si la 1re réponse est une erreur d'API (les adapters l'émettent comme
         // texte "[Erreur ... : ...]", sans exception), il n'y a rien à résumer :
         // on NE génère PAS de titre LLM et on conserve le fallback (premiers mots
         // de la question), plus lisible dans l'historique qu'un message d'erreur.
-        $newTitle = null;
+        $this->pendingTitle = null;
         if ($needsTitleFromLlm && $streamError === null && trim($fullResp) !== '' && !$this->looksLikeApiError($fullResp)) {
-            $generated = $this->generateConversationTitle($adapter, $llm, $content, $fullResp, $billingCtx);
-            if ($generated !== '') {
-                Conversation::updateTitle($convId, $generated);
-                $newTitle = $generated;
-            }
+            $this->pendingTitle = [
+                'conv'    => $conv,
+                'llm'     => $llm,
+                'content' => $content,
+                'reply'   => $fullResp,
+                'billing' => $billingCtx,
+                'user'    => $user,
+            ];
         }
 
-        // Coût du tour, lu APRÈS le titre et ses appels auxiliaires rattachés :
-        // le badge, le total et le solde affichés en direct sont ceux que le
-        // rechargement retrouvera (avant, le titre n'y était pas encore).
+        // Coût du tour, lu APRÈS les appels auxiliaires rattachés : le badge,
+        // le total et le solde affichés en direct sont ceux que le
+        // rechargement retrouvera. Le titre, rédigé après, renvoie les siens.
         UsageLog::attachTurn($convId, (int)$user['id'], (int)$msg['id'], $turnLedgerStart);
         $turnCredits = max($turnCredits, UsageLog::creditsForMessage((int)$msg['id']));
+        if ($this->pendingTitle !== null) {
+            $this->pendingTitle['credits'] = $turnCredits;
+        }
 
         // Version soignée choisie avant la rédaction : le fichier que la
         // réponse vient d'écrire part aussitôt chez le modèle choisi.
@@ -2269,7 +2539,7 @@ class ChatController
         // Question de MIA (mémoire) : de temps en temps, une carte discrète sous
         // une réponse terminée — écrite par le serveur, répondue sans appel au
         // modèle. Jamais quand la personne a déjà autre chose à décider.
-        $memoryQuestion = MemoryQuestions::forTurn($user, $convId, (int)$msg['id'], [
+        $memoryQuestion = $replaying ? null : MemoryQuestions::forTurn($user, $convId, (int)$msg['id'], [
             'voice'         => $voiceMode,
             'unattended'    => $unattended,
             'error'         => $streamError !== null,
@@ -2295,7 +2565,12 @@ class ChatController
             // Tables de travail du tour : puce de la zone de saisie et ligne
             // « Voir » sous la réponse (null si les outils n'étaient pas là).
             'tables' => $turnTables,
-            'tokens' => $tokens,
+            // Sources web de la réponse : gardées (agent_json.web) ou, pour un
+            // fournisseur « en direct seulement », montrées sans être gardées.
+            'web' => $turnWebLive ?? $turnWeb,
+            // Jamais le jeton brut `web_live` : la charge devient le résultat
+            // stocké du job (ChatJob retire aussi `web` d'une réponse en direct).
+            'tokens' => self::tokensForPayload(is_array($tokens) ? $tokens : [], $llmProviderForMsg),
             // Coût complet du tour (tokens, recherches web, images, appels
             // auxiliaires, titre) : exactement ce que le badge du message
             // retrouvera au rechargement (creditsByMessage).
@@ -2306,7 +2581,8 @@ class ChatController
             // rien n'a réellement été généré.
             'llm_badge' => $streamError !== null ? null : $this->buildLlmBadgePayload($llmProviderForMsg, $llmModelForLog),
             'response_ms' => $responseMs,
-            'conversation_title' => $newTitle,
+            // Le titre suit dans un évènement à part (afterTurn).
+            'conversation_title' => null,
             // Trace complète des actions : un client attaché tardivement (events
             // purgés, seul result_json re-servi) reconstruit quand même la pile.
             'actions' => $this->actionTrace,
@@ -2324,12 +2600,59 @@ class ChatController
     }
 
     /**
-     * Demande au LLM un titre de conversation court (3 à 6 mots) résumant
-     * le sujet du 1er échange. Renvoie '' en cas d'échec — le caller doit
-     * conserver son fallback existant (truncation de la 1re question).
+     * Ce qui suit la fin d'un tour, une fois `done` émis (ChatJob) : le titre
+     * de la première réponse. Rend l'évènement à émettre — titre, et coût du
+     * tour relu avec lui (le badge en direct reste celui du rechargement) —,
+     * ou null s'il n'y avait rien à faire. Ne lève jamais.
+     *
+     * @return array<string,mixed>|null
      */
-    private function generateConversationTitle(LLMInterface $adapter, string $llmKey, string $userPrompt, string $assistantReply, array $billingCtx): string
+    public function afterTurn(): ?array
     {
+        $pending = $this->pendingTitle;
+        $this->pendingTitle = null;
+        if ($pending === null) {
+            return null;
+        }
+        $convId = (int)($pending['conv']['id'] ?? 0);
+        $msgId  = (int)($pending['billing']['message_id'] ?? 0);
+        $userId = (int)($pending['user']['id'] ?? 0);
+        $title  = '';
+        try {
+            $title = $this->generateConversationTitle($pending['conv'], (string)$pending['llm'], (string)$pending['content'], (string)$pending['reply'], $pending['billing']);
+            if ($title !== '') {
+                Conversation::updateTitle($convId, $title);
+            }
+            return [
+                'turn_update'                => true,
+                'msg_id'                     => $msgId,
+                'conversation_title'         => $title !== '' ? $title : null,
+                'credits'                    => max((int)($pending['credits'] ?? 0), UsageLog::creditsForMessage($msgId)),
+                'conversation_credits_total' => UsageLog::conversationCreditsTotal($convId, $userId),
+                'quota_status'               => $this->currentCreditQuotaStatus($pending['user']),
+            ];
+        } catch (\Throwable $e) {
+            error_log('[ConvTitle] après la fin du tour (conv ' . $convId . ') : ' . $e->getMessage());
+            return $title !== '' ? ['turn_update' => true, 'msg_id' => $msgId, 'conversation_title' => $title] : null;
+        }
+    }
+
+    /**
+     * Demande au LLM un titre de conversation court (3 à 6 mots) résumant
+     * le sujet du 1er échange, sur le modèle économique des tâches de fond
+     * (HelperModel) de celui qui vient de répondre. Renvoie '' en cas d'échec
+     * — le caller doit conserver son fallback existant (truncation de la 1re
+     * question).
+     */
+    private function generateConversationTitle(array $conv, string $answeredBy, string $userPrompt, string $assistantReply, array $billingCtx): string
+    {
+        $llmKey = $this->resolveHelperLlm($conv, true, $answeredBy) ?? $answeredBy;
+        try {
+            $adapter = LLMFactory::make($llmKey);
+        } catch (\Throwable $e) {
+            error_log('[ConvTitle] modèle ' . $llmKey . ' indisponible : ' . $e->getMessage());
+            return '';
+        }
         // Le titre s'affiche dans l'historique : il est rédigé dans la langue
         // choisie par la personne (locale du job), quelle que soit celle de
         // l'échange — sinon les consignes en français l'emportaient.
@@ -2356,7 +2679,8 @@ class ChatController
             return '';
         }
         // Un titre n'est pas gratuit : ~300 tokens par conversation, sur le
-        // même modèle que la réponse. Journalisé à part (source `title`).
+        // modèle des tâches de fond. Journalisé à part (source `title`),
+        // rattaché à la réponse (message_id du contexte de facturation).
         UsageMeter::llm($llmKey, is_array($tokens) ? $tokens : [], UsageSource::TITLE, $billingCtx);
 
         return $this->normalizeAutoTitle($title);
@@ -2460,17 +2784,22 @@ class ChatController
         }
 
         // Réponse de l'OUTIL IMAGE : « Regénérer » relance une image — même
-        // outil, même demande — au lieu du flux texte ci-dessous, qui
+        // outil, même demande — au lieu du tour de chat ci-dessous, qui
         // remplaçait l'image par une réponse rédigée. Décidé AVANT toute
-        // suppression et avant les en-têtes SSE : la réponse est un job.
+        // suppression : la réponse est un job `image`.
         $lastAnswer = Message::lastAnswer($convId);
         if ($lastAnswer !== null && Message::isImageToolAnswer($lastAnswer)) {
             $this->regenerateImage($convId, $user, $groupScope, $lastAnswer);
             return;
         }
 
-        // Supprimer le dernier message assistant
-        Message::deleteLastAssistant($convId);
+        // La demande rejouée : le dernier message de l'utilisateur, déjà
+        // persisté — il n'est ni recréé ni retouché.
+        $userMsg = Message::lastUserMessage($convId);
+        if ($userMsg === null) {
+            $this->json(['error' => t('Aucune demande à regénérer dans cette conversation.')], 422);
+            return;
+        }
 
         $conv    = Conversation::findById($convId);
         $profile = $conv['profile_id'] ? Profile::findById($conv['profile_id']) : null;
@@ -2487,14 +2816,59 @@ class ChatController
                 $conv['profile_id'] = null;
             }
         }
-        $requestedLlm = trim((string)($_POST['llm'] ?? ''));
+        [$llm, $llmAllowed] = $this->replayLlm($profile, $conv, $user, $groupScope, trim((string)($_POST['llm'] ?? '')));
+        if (!$llmAllowed) {
+            $this->respondLlmForbidden($llm);
+            return;
+        }
+
+        if ($llm !== $conv['llm_used']) {
+            Database::getInstance()->prepare('UPDATE conversations SET llm_used=? WHERE id=?')->execute([$llm, $convId]);
+        }
+
+        self::discardLastAnswer($convId, (int)$user['id']);
+        Conversation::touch($convId);
+
+        // Le MÊME tour qu'un envoi (job `chat` → runSend) : outils, connecteurs
+        // cochés, recherche Internet, plan de travail, trace en direct. La
+        // régénération passait par un chemin à part, synchrone et SANS aucun
+        // outil : les actions de la réponse d'origine n'étaient pas refaites et
+        // rien n'avançait à l'écran. `regenerate` : ni capture de mémoire ni de
+        // règle, ni question de MIA — la demande a déjà été traitée une fois.
+        $content = (string)($userMsg['content'] ?? '');
+        $jobId = JobQueue::enqueue(
+            'chat',
+            (int)$user['id'],
+            $convId,
+            [
+                'content'     => $content,
+                'llm'         => $llm,
+                'needs_title' => false,
+                'user_msg_id' => (int)$userMsg['id'],
+                'regenerate'  => true,
+            ] + $this->turnOptionsFromPost($user),
+            mb_substr($content !== '' ? $content : 'Message', 0, 60)
+        );
+
+        JobQueue::respondAndDispatch(['job_id' => $jobId, 'type' => 'chat'], $jobId);
+    }
+
+    /**
+     * Modèle d'un tour REJOUÉ sur une conversation existante — « Regénérer »,
+     * reprise après l'accord d'une carte MCP. Avec un assistant actif, le
+     * modèle suit TOUJOURS son default_llm courant (cohérent avec send()), même
+     * hors de la liste du groupe (choix admin) ; sans assistant, le modèle
+     * demandé, sinon celui de la conversation, sinon celui de la personne. Un
+     * modèle arrêté par son éditeur (LlmCatalog::retirement) cède la place au
+     * modèle par défaut, au lieu d'un « pas autorisé pour votre groupe » qui ne
+     * dit rien.
+     *
+     * @return array{0: string, 1: bool} le modèle, et s'il est permis
+     */
+    private function replayLlm(?array $profile, array $conv, array $user, array $groupScope, string $requestedLlm): array
+    {
         $availableLlms = $this->filterLlmsForUserScope(LLMFactory::available(), $groupScope);
-
-        $convLlm = trim((string)($conv['llm_used'] ?? ''));
-
-        // Avec profil actif, le LLM suit TOUJOURS le default_llm courant de
-        // l'assistant (cohérent avec send()). Le check d'autorisation accepte
-        // le LLM de l'assistant même hors whitelist (choix admin).
+        $convLlm       = trim((string)($conv['llm_used'] ?? ''));
         if ($profile) {
             $profileDefaultLlm = $this->resolveProfileDefaultLlm($profile, $availableLlms);
             $llm = $profileDefaultLlm !== ''
@@ -2505,255 +2879,27 @@ class ChatController
             $llm = $requestedLlm !== '' ? $requestedLlm : ($convLlm !== '' ? $convLlm : $this->resolveUserDefaultLlm($user, $availableLlms));
             $allowedLlms = $availableLlms;
         }
-
-        // Modèle arrêté par son éditeur (LlmCatalog::retirement) : la
-        // conversation qui le portait continue sur le modèle par défaut (celui
-        // de la personne sans assistant), au lieu d'un « pas autorisé pour
-        // votre groupe » qui ne dit rien.
         if (!isset($allowedLlms[$llm]) && LLMFactory::isRetired($llm)) {
             $llm = $profile ? $this->resolveAppDefaultLlm($availableLlms) : $this->resolveUserDefaultLlm($user, $availableLlms);
         }
+        return [$llm, isset($allowedLlms[$llm])];
+    }
 
-        if (!isset($allowedLlms[$llm])) {
-            $this->respondLlmForbidden($llm);
-            return;
-        }
-
-        if ($llm !== $conv['llm_used']) {
-            Database::getInstance()->prepare('UPDATE conversations SET llm_used=? WHERE id=?')->execute([$llm, $convId]);
-        }
-
-        $history  = Message::forConversation($convId);
-        $llmProvider = LLMFactory::provider($llm);
-
-        // Libère le verrou de session PHP avant le streaming long (évite de bloquer les autres requêtes)
-        session_write_close();
-
-        // SSE — vide tous les buffers de sortie avant le streaming
-        ini_set('zlib.output_compression', 'Off');
-        while (ob_get_level() > 0) { ob_end_clean(); }
-        ob_implicit_flush(true);
-
-        header('Content-Type: text/event-stream');
-        header('Cache-Control: no-cache');
-        header('X-Accel-Buffering: no');
-        header('Connection: keep-alive');
-
-        $this->sseEmit(['phase' => 'analyzing']);
-        $this->actionTrace = [];
-
-        // Même fenêtre de contexte qu'à l'envoi, sans outil pour relire un
-        // fichier (la régénération n'en expose aucun).
-        // Repère du grand livre : résumé du contexte et question vectorisée de
-        // ce tour seront rattachés à la nouvelle réponse (son badge dit tout).
-        $turnLedgerStart = UsageLog::lastId();
-        [$fittedHistory, $contextFragment] = $this->fitHistory($conv, $history, $llm, (int)$user['id']);
-        $llmMsgs = $this->buildLLMMessages($fittedHistory);
-
-        $systemPrompt = $profile['system_prompt'] ?? 'Tu es un assistant utile.';
-        $systemPrompt .= CompanyProfile::promptFragment();
-        $systemPrompt .= CompanyVocabulary::promptFragment(
-            CompanyVocabulary::contextFrom('', $history, (string)($profile['system_prompt'] ?? ''))
-        );
-        $systemPrompt .= $this->capabilityGuardrails();
-        // Choix en boutons : la régénération rejoue une réponse lue à l'écran.
-        $systemPrompt .= ChoiceButtons::promptFragment();
-        $systemPrompt .= UserPreferences::promptFragment(Session::currentUser());
-        // Mémoire : injectée comme dans send(). Pas de CAPTURE ici —
-        // regenerate() rejoue une demande déjà traitée, mémoriser une 2e fois
-        // le même fait n'aurait aucun sens (parité avec web_access/connecteurs).
-        $memoryOn       = UserMemory::isEnabled();
-        $memoryFragment = $memoryOn ? UserMemory::promptFragment((int)$user['id']) : '';
-        $systemPrompt  .= $memoryFragment;
-        $systemPrompt  .= UserMemory::emptyStateNote(
-            $memoryFragment !== '',
-            UserPreferences::hasContext(Session::currentUser()),
-            $memoryOn
-        );
-        // Résumé du début d'une longue conversation (vide tant que tout tient),
-        // à la même place qu'à l'envoi : après la mémoire, avant les documents.
-        $systemPrompt  .= $contextFragment;
-        // Dégradation ANNONCÉE : sans connecteurs ici, une réponse bâtie sur un
-        // fichier Drive était rejouée de mémoire sans un mot. La note nomme ce
-        // qui n'est plus relisible et renvoie vers un nouvel envoi du message.
-        $systemPrompt  .= ConnectorContext::regenerationNote(ConnectorContext::forConversation($convId));
-
-        // Budget RAG commun (miroir de send() — cf. commentaires là-bas).
-        $ragQuery = (string)(end($history)['content'] ?? '');
-        [$ragProvider, $ragModel] = $this->parseLlmKeyForCostStars($llm);
-        $ragBudget = ProfileDocument::ragTokenBudget(
-            LlmCatalog::contextWindow($ragProvider ?: $llmProvider, $ragModel)
-        );
-        $budget = $profile ? $ragBudget : 0;
-
-        // Trace d'actions du tour — miroir de runSend (regenerate n'a ni
-        // connecteurs ni recherche web, la trace se limite au RAG et au
-        // résumé éventuel du début de conversation). Remise à zéro plus haut,
-        // AVANT fitHistory, qui peut déjà y écrire.
-
-        // RAG #1 — Documents de référence attachés à l'assistant.
-        $docsContext = null;
-        if ($profile && !empty(ProfileDocument::allForProfile((int)$profile['id']))) {
-            $this->sseEmit(['phase' => 'searching_knowledge_base']);
-            $this->traceAction('searching_knowledge_base');
-            $docsContext = ProfileDocument::retrieveRelevantContext((int)$profile['id'], $ragQuery, $budget);
-            if ($docsContext !== null) {
-                $systemPrompt .= "\n\nDocuments de référence de l'assistant :\n" . $docsContext;
+    /**
+     * Retire la réponse que « Regénérer » remplace (Message::deleteLastAssistant)
+     * — et ses cartes d'approbation encore en attente avec elle : la nouvelle
+     * réponse proposera les siennes, deux jeux de cartes pour la même demande
+     * en feraient exécuter deux. Closes AVANT la suppression : la clé étrangère
+     * les détacherait de la réponse et elles resteraient en fin de fil.
+     */
+    public static function discardLastAnswer(int $convId, int $userId): void
+    {
+        foreach (Message::lastAnswerIds($convId) as $answerId) {
+            foreach (DrivePendingAction::pendingIdsForMessage($answerId, $userId) as $cardId) {
+                DrivePendingAction::cancelPending($cardId, 'Réponse regénérée.');
             }
         }
-
-        // RAG #2 — Bases de connaissances (vectoriel partagé, Qdrant embarqué).
-        // Miroir de runSend. La régénération EST concernée par les bases
-        // choisies par l'utilisateur : c'est une lecture pure, sans effet de
-        // bord ni permission supplémentaire — la parité « ni connecteurs ni
-        // web » vise des écritures et des appels externes, pas le RAG. La
-        // priver de ces bases rejouerait la réponse sur des sources amputées,
-        // exactement le mal que ConnectorContext::regenerationNote annonce.
-        $profileKbs = $profile ? KnowledgeBase::forProfileAndUser((int)$profile['id'], $user) : [];
-        $userKbs    = ConversationKnowledgeBase::selectedKbsForTurn($convId, $user);
-        $kbs        = ConversationKnowledgeBase::mergeForTurn($profileKbs, $userKbs);
-        if ($kbs) {
-            $this->sseEmit(['phase' => 'searching_knowledge_bases']);
-            $this->traceAction(
-                'searching_knowledge_bases',
-                ConversationKnowledgeBase::traceDetail($profileKbs, $userKbs)
-            );
-            $kbBudget  = max(0, $ragBudget - TextChunker::estimateTokens((string)$docsContext));
-            $kbContext = $this->buildKnowledgeBaseContext($kbs, $ragQuery, $kbBudget, [
-                'user_id'         => (int)$user['id'],
-                'conversation_id' => $convId,
-                'profile_id'      => $profile ? (int)$profile['id'] : null,
-            ], [
-                // Le dernier message EST la demande rejouée : il sort de l'historique.
-                'history' => self::summarizeCreationsForDigest(array_slice($history, 0, -1)),
-                'trace'   => true,
-            ]);
-            if ($kbContext !== null) {
-                $systemPrompt .= "\n\nBases de connaissances :\n" . $kbContext;
-            }
-        }
-
-        // RAG #1bis — Images de référence du profil en vision multimodale.
-        $llmMsgs = $this->injectProfileVision($llmMsgs, $profile, $llm);
-
-        // Même repère temporel que runSend() : la régénération rejoue la
-        // demande MAINTENANT, avec le fuseau du navigateur.
-        $systemPrompt .= self::nowLine(self::sanitizeTimeZone((string)($_POST['tz'] ?? '')));
-        $systemPrompt .= I18n::replyLanguageNote();
-
-        $adapter     = LLMFactory::make($llm);
-        $temperature = isset($profile['temperature']) && $profile['temperature'] !== null
-            ? (float)$profile['temperature'] : null;
-        $fullResp = '';
-        $streamError = null;
-
-        $this->sseEmit(['phase' => 'generating']);
-
-        // Même garde du flux que runSend() (filterLlmChunk) : bascule sur le
-        // secours et bloc d'erreur avant le premier mot, note sous la réponse
-        // si le fournisseur lâche en route.
-        $firstRealChunkSent = false;
-        $interruption = null;
-        $textCb = function (string $chunk) use (&$fullResp, &$firstRealChunkSent, &$streamError, &$interruption) {
-            $texte = $this->filterLlmChunk($chunk, $firstRealChunkSent, $streamError, $interruption);
-            if ($texte === null) {
-                return;
-            }
-            $fullResp .= $texte;
-            echo 'data: ' . json_encode(['chunk' => $texte]) . "\n\n";
-            if (ob_get_level()) ob_flush();
-            flush();
-        };
-
-        $genStart = microtime(true);
-        try {
-            $tokens = $adapter->stream($llmMsgs, $systemPrompt, $textCb, $temperature);
-        } catch (LlmRetryableException $retryable) {
-            [$llm, $adapter, , , $tokens] = $this->retryStreamWithFallback(
-                $llm, $retryable, $llmMsgs, $systemPrompt, $temperature, false, $textCb, $firstRealChunkSent, $streamError
-            );
-        }
-
-        $aborted = connection_aborted() === 1;
-        if ($aborted) {
-            $tokens = LlmAdapterHelpers::fillAbortedUsage(is_array($tokens ?? null) ? $tokens : [],
-                self::sentInputEstimate($fittedHistory, $systemPrompt), $fullResp);
-        }
-        // Même clôture que runSend() : cause connue plutôt que « réponse
-        // vide », note sous une réponse coupée en route.
-        $interruption ??= LlmErrorPresenter::stopDescriptor($tokens ?? null, LLMFactory::provider($llm));
-        if ($aborted) {
-            $fullResp = self::markAsAborted($fullResp);
-        } elseif ($streamError !== null && trim($fullResp) === '') {
-            $fullResp = LlmErrorPresenter::toPlainText($streamError);
-        } elseif (trim($fullResp) === '') {
-            $streamError = $interruption !== null
-                ? LlmErrorPresenter::present($interruption)
-                : LlmErrorPresenter::emptyError(LLMFactory::provider($llm));
-            $this->sseEmit(['llm_error' => $streamError]);
-            $fullResp = LlmErrorPresenter::toPlainText($streamError);
-        } elseif ($streamError === null && $interruption !== null) {
-            $note = LlmErrorPresenter::interruptionNote($interruption);
-            $fullResp = rtrim($fullResp) . $note;
-            $this->sseEmit(['chunk' => $note]);
-        }
-
-        // Marqueurs de citation ChatGPT (U+E200…U+E201) retirés avant persistance.
-        $fullResp = self::stripCitationMarkers($fullResp);
-
-        $responseMs = ($streamError === null && trim($fullResp) !== '')
-            ? (int)round((microtime(true) - $genStart) * 1000)
-            : null;
-
-        // Même règle que runSend() : un relais de modèle se dit et se voit.
-        $relayEntry = $streamError === null
-            ? self::modelRelayEntry(is_array($tokens) ? $tokens : [], LLMFactory::provider($llm))
-            : null;
-        if ($relayEntry !== null) {
-            $this->traceAction($relayEntry['t'], $relayEntry['d']);
-        }
-
-        [$llmProviderForMsg, $llmModelForLog] = $this->parseLlmKeyForCostStars($llm);
-        if ($relayEntry !== null) {
-            $llmModelForLog = $relayEntry['to'];
-        }
-        $msg = Message::create(
-            $convId, 'assistant', $fullResp, [],
-            $llmProviderForMsg !== '' ? $llmProviderForMsg : null,
-            $llmModelForLog    !== '' ? $llmModelForLog    : null,
-            $responseMs
-        );
-        Message::updateTokens($msg['id'], $tokens['output']);
-        Message::setActions((int)$msg['id'], $this->actionTrace);
-
-        $creditResult = UsageMeter::llm($llm, $tokens, UsageSource::REGENERATE, [
-            'user_id'         => (int)$user['id'],
-            'conversation_id' => $convId,
-            'profile_id'      => $conv['profile_id'] ?? null,
-            'message_id'      => (int)$msg['id'],
-        ]);
-        UsageLog::attachTurn($convId, (int)$user['id'], (int)$msg['id'], $turnLedgerStart);
-        $regenCredits = max((int)$creditResult['total_credits'], UsageLog::creditsForMessage((int)$msg['id']));
-        $quotaStatus = $this->currentCreditQuotaStatus($user);
-        $conversationCreditsTotal = UsageLog::conversationCreditsTotal($convId, (int)$user['id']);
-
-        if ($aborted) {
-            return;
-        }
-
-        echo 'data: ' . json_encode([
-            'done' => true,
-            'msg_id' => $msg['id'],
-            // Même chiffre que le badge au rechargement (appels du tour compris).
-            'credits' => $regenCredits,
-            'quota_status' => $quotaStatus,
-            'conversation_credits_total' => $conversationCreditsTotal,
-            'llm_badge' => $streamError !== null ? null : $this->buildLlmBadgePayload($llmProviderForMsg, $llmModelForLog),
-            'response_ms' => $responseMs,
-            'actions' => $this->actionTrace,
-            'error' => $streamError !== null,
-        ]) . "\n\n";
-        flush();
+        Message::deleteLastAssistant($convId);
     }
 
     /**
@@ -2800,18 +2946,8 @@ class ChatController
         // Refus ci-dessus : rien n'est encore supprimé — `kept` le dit au chat,
         // qui remet l'image d'origine au lieu d'afficher une bulle vide.
 
-        // Image jointe à la demande d'origine : relue sur disque, elle reste la
-        // base de retouche (les jetons d'upload, eux, ont été consommés).
-        $attachments = [];
-        $files = json_decode((string)($userMsg['files_json'] ?? ''), true);
-        foreach (is_array($files) ? $files : [] as $f) {
-            $path = (string)($f['path'] ?? '');
-            $type = (string)($f['type'] ?? '');
-            if (str_starts_with($type, 'image/') && $path !== '' && is_readable($path)) {
-                $attachments[] = ['path' => $path, 'type' => $type];
-            }
-        }
-
+        // Images et documents joints à la demande d'origine : le job les relit
+        // dans le message (`user_msg_id`), comme pour un premier envoi.
         Message::deleteLastAssistant($convId);
 
         $jobId = JobQueue::enqueue(
@@ -2821,7 +2957,6 @@ class ChatController
             [
                 'prompt'      => $prompt,
                 'tool_id'     => (int)$tool['id'],
-                'attachments' => $attachments,
                 'user_msg_id' => (int)$userMsg['id'],
             ],
             '🎨 ' . mb_substr($prompt, 0, 60)
@@ -2917,25 +3052,13 @@ class ChatController
             return;
         }
 
-        // Les jetons de fichiers sont EN SESSION et à usage unique : ils doivent
-        // être consommés ici. Le worker ne recevra que des chemins sur disque
-        // (volume partagé), jamais un jeton devenu introuvable.
-        $attachments   = [];
-        $userFilesData = [];
-        foreach ($this->resolveFileTokens((array)($_POST['file_tokens'] ?? [])) as $f) {
-            $ftype = $f['type'] ?? '';
-            if (!str_starts_with($ftype, 'image/') || empty($f['path']) || !is_readable($f['path'])) {
-                continue;
-            }
-            $binary = @file_get_contents($f['path']);
-            if (!is_string($binary) || $binary === '') {
-                continue;
-            }
-            // `extracted` sert à l'affichage de la bulle utilisateur.
-            $f['extracted']  = base64_encode($binary);
-            $userFilesData[] = $f;
-            $attachments[]   = ['path' => (string)$f['path'], 'type' => (string)$ftype];
-        }
+        // Les jetons de fichiers sont EN SESSION et à usage unique : ils sont
+        // consommés ici. TOUS les fichiers joints sont gardés, comme pour un
+        // message ordinaire (images, PDF, documents) : le job relit la demande
+        // en base et en tire images ET documents (ImageRequestContext). Avant,
+        // seules les images passaient — un document joint disparaissait sans
+        // un mot, de la demande comme de la conversation.
+        $userFilesData = self::storedAttachments($this->resolveFileTokens((array)($_POST['file_tokens'] ?? [])));
 
         // Message utilisateur persisté TOUT DE SUITE (demande ORIGINALE, pas le
         // prompt contextualisé) : visible au rechargement même si le worker
@@ -2954,8 +3077,9 @@ class ChatController
             [
                 'prompt'      => $prompt,
                 'tool_id'     => (int)$tool['id'],
-                'attachments' => $attachments,
-                // Identifiant EXACT du message à exclure du contexte : se fier à
+                // Identifiant EXACT du message : ses pièces jointes sont la
+                // source des images et documents de la demande, et il est
+                // exclu du contexte — se fier à
                 // « le dernier de la liste » casserait si un autre message
                 // s'intercale pendant l'attente en file.
                 'user_msg_id' => (int)$userMsg['id'],
@@ -3023,24 +3147,15 @@ class ChatController
         } else {
             // Historique SANS la demande courante (déjà persistée par la route) :
             // il sert de contexte au prompt et de source pour la retouche.
-            $history = self::historyWithout(Message::forConversation($convId), (int)($payload['user_msg_id'] ?? 0));
+            $userMsgId = (int)($payload['user_msg_id'] ?? 0);
+            $history   = self::historyWithout(Message::forConversation($convId), $userMsgId);
 
-            // 1) Image jointe par l'utilisateur : prioritaire sur la dernière image
-            //    de la conversation.
-            $editImage = null;
-            if ($canEdit) {
-                foreach ((array)($payload['attachments'] ?? []) as $att) {
-                    $path = (string)($att['path'] ?? '');
-                    if ($path === '' || !is_readable($path)) {
-                        continue;
-                    }
-                    $binary = @file_get_contents($path);
-                    if (is_string($binary) && $binary !== '') {
-                        $editImage = ['mime' => (string)($att['type'] ?? 'image/png'), 'b64' => base64_encode($binary)];
-                        break;
-                    }
-                }
-            }
+            // Pièces jointes de la demande, relues dans le message enregistré par
+            // la route : TOUTES ses images, et le texte de ses documents.
+            $userMsg      = $userMsgId > 0 ? Message::findById($userMsgId) : null;
+            $currentFiles = $userMsg !== null && (int)($userMsg['conversation_id'] ?? 0) === $convId
+                ? ContextWindow::files($userMsg) : [];
+            $context = ImageRequestContext::build($history, $currentFiles, fn(array $f): ?string => $this->pdfTextForModel($f));
 
             // Images de référence : documents de l'assistant et images des bases
             // du message (bases de l'assistant + cochées dans la conversation,
@@ -3058,26 +3173,70 @@ class ChatController
                 );
             }
 
-            // 2) Contextualisation : le modèle image ne voit pas la conversation.
-            //    Le même appel choisit les références que la demande vise.
-            $request      = $this->prepareImageRequest($conv, $history, $prompt, $canEdit, $references, $profile);
-            $visualPrompt = $request['prompt'];
-
-            // 3) Retouche : dernière image de la conversation comme base.
-            if ($editImage === null && $request['edit']) {
-                $editImage = $this->materializeImageSource(
-                    $this->resolveLatestConversationImage([], $history)
-                );
+            // GIF animé demandé dans le message (« fais un GIF de… », « anime-la ») :
+            // l'outil doit savoir le rendre — sinon le dire, plutôt que de
+            // facturer une image fixe que personne n'a demandée.
+            $canAnimate = ImageOptions::supportsAnimation($tool);
+            $animate    = ImageOptions::wantsAnimation($prompt);
+            if ($animate && !$canAnimate) {
+                throw new JobErrorException([
+                    'kind'    => 'generic',
+                    'title'   => t('GIF animé impossible avec cet outil'),
+                    'message' => t('L’outil « {outil} » ne sait pas faire de GIF animé. Choisissez dans le menu « + » un outil Image sur GPT Image 2.6 (Flare ou Sunburst), ou demandez à un administrateur d’en créer un.', [
+                        'outil' => (string)($tool['name'] ?? ''),
+                    ]),
+                ], 'GIF animé non pris en charge par l’outil');
             }
 
-            // 4) Références choisies : relues sur disque, après l'image de départ.
-            //    Une référence illisible est écartée ICI (personne à qui demander
-            //    de corriger) et la trace ne nomme que celles réellement parties.
-            $images   = $editImage !== null ? [$editImage] : [];
-            $usedRefs = [];
-            if ($references !== [] && $request['references'] !== []) {
+            // Contextualisation : le modèle image ne voit pas la conversation. Le
+            // même appel lit les documents et choisit les images à transmettre
+            // (de la conversation, de référence).
+            $request      = $this->prepareImageRequest($conv, $history, $prompt, $canEdit, $references, $profile, null, $context, $animate, $canAnimate);
+            $visualPrompt = $request['prompt'];
+            if ($canAnimate && ($animate || $request['animation'])) {
+                $tool = ImageOptions::animatedTool($tool);
+            }
+
+            // Images envoyées, dans l'ordre annoncé au modèle qui a préparé le
+            // prompt : celles de la demande, puis celles de la conversation qu'il
+            // a choisies (à défaut, pour une retouche, la plus récente), puis les
+            // références. Bornées à ce que le modèle image accepte.
+            $images   = [];
+            $usedRefs = $request['documents'];
+            if ($canEdit) {
+                foreach ($context['current_images'] as $img) {
+                    if (count($images) >= ImageGenerator::MAX_SOURCE_IMAGES) {
+                        break;
+                    }
+                    $images[]   = ['b64' => $img['b64'], 'mime' => $img['mime']];
+                    $usedRefs[] = $img['name'];
+                }
+                $fromConversation = ImageRequestContext::pickConversationImages($context, $request['conversation_images']);
+                if ($fromConversation === [] && $request['edit'] && $context['current_images'] === []) {
+                    $latest = ImageRequestContext::latestConversationImage($context);
+                    $fromConversation = $latest !== null ? [$latest] : [];
+                }
+                foreach ($fromConversation as $img) {
+                    if (count($images) >= ImageGenerator::MAX_SOURCE_IMAGES) {
+                        break;
+                    }
+                    $source = $this->materializeImageSource($img['origin'] === 'generated'
+                        ? ['origin' => 'generated', 'url' => $img['url']]
+                        : ['origin' => 'user', 'b64' => $img['b64'], 'mime' => $img['mime']]);
+                    if ($source !== null) {
+                        $images[]   = $source;
+                        $usedRefs[] = $img['origin'] === 'generated' ? t('image créée plus tôt') : $img['name'];
+                    }
+                }
+            }
+
+            // Références choisies : relues sur disque, après les images de départ.
+            // Une référence illisible est écartée ICI (personne à qui demander
+            // de corriger) et la trace ne nomme que celles réellement parties.
+            $slots = min(ReferenceImages::MAX_PER_GENERATION, ImageGenerator::MAX_SOURCE_IMAGES - count($images));
+            if ($references !== [] && $request['references'] !== [] && $slots > 0) {
                 $picked = ReferenceImages::pick($references, $request['references'])['picked'];
-                $loaded = ReferenceImages::loadMany(array_slice($picked, 0, ReferenceImages::MAX_PER_GENERATION));
+                $loaded = ReferenceImages::loadMany(array_slice($picked, 0, $slots));
                 foreach ($loaded['failed'] as $f) {
                     error_log('[Image] référence « ' . $f['name'] . ' » écartée : ' . $f['reason']);
                 }
@@ -3119,10 +3278,12 @@ class ChatController
             !empty($tool['model'])    ? (string)$tool['model']    : null
         );
 
-        // Références transmises : une ligne de trace sous l'image, comme dans
-        // le chat — c'est elle qui dit « d'après « logo.png » ». Rien sans
-        // référence : une image ordinaire reste une image seule.
+        // Ce qui a été pris en compte (documents lus, images transmises,
+        // références) : une ligne de trace sous l'image, comme dans le chat —
+        // c'est elle qui dit « d'après « fiche.pdf », « photo.jpg » ». Rien
+        // sans pièce : une image ordinaire reste une image seule.
         $this->actionTrace = [];
+        $usedRefs = array_values(array_unique($usedRefs));
         if ($usedRefs !== []) {
             $this->traceAction('generating_image', self::imageTraceDetail([], ['references' => $usedRefs]));
             Message::setActions((int)$msg['id'], $this->actionTrace);
@@ -5268,7 +5429,9 @@ class ChatController
         $html = $this->inlineLocalImages($html);
 
         try {
-            $pdfBinary = (new PdfExportService())->buildFromHtml($html, 'Export message', CompanyProfile::pdfChrome());
+            // `auto` : un tableau de plus de six colonnes met la page en
+            // paysage, comme un document livré dans la conversation.
+            $pdfBinary = (new PdfExportService())->buildFromHtml($html, 'Export message', CompanyProfile::pdfChrome(), 'auto');
         } catch (Throwable $e) {
             error_log('[PDF Export] ' . $e->getMessage());
             $this->json(['error' => 'Export PDF indisponible pour le moment.'], 500);
@@ -5482,7 +5645,9 @@ class ChatController
     private function improveMailDraft(string $service, array $user, int $convId, array $args, string $instruction): array
     {
         $conv = Conversation::findById($convId) ?? [];
-        $llm  = $this->resolveHelperLlm($conv);
+        // Un email réécrit se lit comme un texte rédigé : le modèle de la
+        // conversation, jamais le modèle économique des tâches de fond.
+        $llm  = $this->resolveHelperLlm($conv, false);
         if ($llm === null) {
             throw new \RuntimeException(t("Aucun modèle n'est disponible pour réécrire le brouillon."));
         }
@@ -5580,6 +5745,131 @@ class ChatController
     }
 
     /**
+     * Relecture d'un message Slack en attente de publication (carte Slack,
+     * cf. SlackDraftReview) : modification à la main (`mode=edit`, `texte` en
+     * Markdown) ou réécriture par le modèle (`mode=improve`, `preset` ou
+     * `instruction` — les préréglages de l'email). POST : `action_id`, `mode`,
+     * `texte` (absent = inchangé), `restore` (version précédente).
+     *
+     * L'action RESTE en attente : rien n'est publié ici. Arguments et aperçu
+     * sont réécrits ensemble (DrivePendingAction::updatePending), donc
+     * « Publier » publie la dernière version relue et un rechargement de page
+     * la retrouve. Seul le texte change : destination, fil et fichiers joints
+     * restent ceux de la carte.
+     */
+    public function reviseSlackDraft(string $id): void
+    {
+        AuthMiddleware::requireAuth();
+        AuthMiddleware::refreshUser();
+        $user   = Session::currentUser();
+        $convId = (int)$id;
+
+        if (!Conversation::belongsToUser($convId, $user['id'])) {
+            $this->json(['error' => 'Accès refusé'], 403);
+            return;
+        }
+        $actionId = (int)($_POST['action_id'] ?? 0);
+        $mode     = (string)($_POST['mode'] ?? '');
+        if ($actionId <= 0 || !in_array($mode, ['edit', 'improve'], true)) {
+            $this->json(['error' => t('Requête invalide.')], 400);
+            return;
+        }
+        $action = DrivePendingAction::findPending($actionId, (int)$user['id'], $convId);
+        $tool   = $action !== null ? (string)$action['tool'] : '';
+        if ($action === null || !SlackDraftReview::isSlackTool($tool)) {
+            $this->json(['error' => t('Action introuvable, déjà traitée ou expirée.')], 409);
+            return;
+        }
+
+        try {
+            $args = SlackDraftReview::applyEdit($action['args'], $_POST);
+            $note = MailDraftReview::revisionNote(!empty($_POST['restore']) ? 'restore' : 'edit');
+            if ($mode === 'improve') {
+                $consigne    = MailDraftReview::instruction($_POST);
+                // Quota AVANT l'appel payant, comme pour toute opération IA.
+                $quotaStatus = $this->currentCreditQuotaStatus($user);
+                if ($this->isCreditQuotaExceeded($quotaStatus)) {
+                    $this->json([
+                        'error'          => CreditQuota::refusal($quotaStatus)['message'],
+                        'quota_exceeded' => true,
+                        'quota_status'   => $quotaStatus,
+                    ], 429);
+                    return;
+                }
+                $args = $this->improveSlackDraft($user, $convId, $args, $consigne['texte']);
+                $note = MailDraftReview::revisionNote('improve', $consigne['libelle']);
+            }
+        } catch (\RuntimeException $e) {
+            $this->json(['ok' => false, 'error' => $e->getMessage()], 422);
+            return;
+        }
+
+        $preview = SlackDraftReview::withRevision(UserSlackService::actionPreview($tool, $args), $action['preview'], $note);
+        $preview = Provenance::carry($preview, $action['preview']);
+        // Livraison d'un workflow : la carte le reste après retouche.
+        if (!empty($action['preview']['workflow'])) {
+            $preview['workflow'] = true;
+        }
+        if (!DrivePendingAction::updatePending($actionId, (int)$user['id'], $convId, $args, $preview)) {
+            $this->json(['error' => t('Action introuvable, déjà traitée ou expirée.')], 409);
+            return;
+        }
+        $reply = ['ok' => true, 'preview' => ['id' => $actionId] + $preview];
+        if ($mode === 'improve') {
+            $reply['conversation_credits_total'] = UsageLog::conversationCreditsTotal($convId, (int)$user['id']);
+            $reply['quota_status'] = $this->currentCreditQuotaStatus($user);
+        }
+        $this->json($reply);
+    }
+
+    /**
+     * Réécriture d'un message Slack par le modèle de la conversation (même
+     * règle que l'email : un texte rédigé, jamais le modèle économique des
+     * tâches de fond). Comptée au grand livre (UsageSource::MAIL_ASSIST,
+     * « Amélioration de messages »). Lève un message pour l'utilisateur —
+     * jamais le texte brut d'un fournisseur.
+     *
+     * @throws \RuntimeException
+     */
+    private function improveSlackDraft(array $user, int $convId, array $args, string $instruction): array
+    {
+        $conv = Conversation::findById($convId) ?? [];
+        $llm  = $this->resolveHelperLlm($conv, false);
+        if ($llm === null) {
+            throw new \RuntimeException(t("Aucun modèle n'est disponible pour réécrire le message."));
+        }
+        session_write_close();
+
+        $digest = self::buildImageContextDigest(Message::forConversation($convId), 8, 400, 3000);
+        $prompt = SlackDraftReview::improvementPrompt($args, $instruction, $digest);
+
+        $raw = '';
+        try {
+            $tokens = LLMFactory::make($llm)->stream(
+                [['role' => 'user', 'content' => $prompt['user']]],
+                $prompt['system'],
+                function (string $chunk) use (&$raw) { $raw .= $chunk; },
+                0.4,
+                false
+            );
+        } catch (\Throwable $e) {
+            error_log('[Slack] amélioration échouée (' . $e->getMessage() . ')');
+            throw new \RuntimeException(t("Le modèle n'a pas pu réécrire le message — réessayez dans un instant."));
+        }
+        UsageMeter::llm($llm, is_array($tokens) ? $tokens : [], UsageSource::MAIL_ASSIST, self::helperBillingContext($conv, (int)$user['id']));
+
+        $erreur = LlmErrorPresenter::parse($raw);
+        if ($erreur !== null) {
+            throw new \RuntimeException((string)(LlmErrorPresenter::present($erreur)['message'] ?? t('Une erreur est survenue')));
+        }
+        $parsed = MailDraftReview::parseImprovedJson($raw);
+        if ($parsed === null) {
+            throw new \RuntimeException(t('Réponse du modèle inexploitable — réessayez.'));
+        }
+        return SlackDraftReview::withText($args, $parsed['corps']);
+    }
+
+    /**
      * Approbation, ENVOI ou annulation d'une action d'écriture en attente
      * (carte de confirmation en conversation). POST : `action_id`, `decision`
      * ∈ approve|cancel|send — `send` n'existe que pour un email préparé
@@ -5605,7 +5895,14 @@ class ChatController
             $this->driveJson(['error' => 'Requête invalide.'], 400);
             return;
         }
-        $this->decideAction($convId, $user, $actionId, $decision);
+        // La personne tranche : l'accord d'une carte MCP fait reprendre la
+        // réponse avec le résultat (McpSuite).
+        $this->mcpSuiteOn = true;
+        try {
+            $this->decideAction($convId, $user, $actionId, $decision);
+        } finally {
+            $this->mcpSuiteOn = false;
+        }
         // Conversation d'une exécution de workflow : une validation tranchée,
         // ou la dernière carte d'une étape qui agit, fait repartir le rail.
         WorkflowEngine::onCardDecided($convId, $actionId, true);
@@ -5639,6 +5936,8 @@ class ChatController
     private function decideAction(int $convId, array $user, int $actionId, string $decision): void
     {
         $this->driveOutcome = null;
+        // Carte tranchée : le plan de sa réponse suit (driveJson → planUpdate).
+        $this->decidingActionId = $actionId;
         // L'envoi n'existe que pour un email : refusé AVANT de réserver
         // l'action — un POST forgé `send` sur une autre action la consommerait.
         if ($decision === 'send') {
@@ -5675,6 +5974,12 @@ class ChatController
             $this->driveOutcome($convId, '🚫 ' . ($fichier !== ''
                 ? t('Action annulée : {action} — « {objet} ».', ['action' => $label, 'objet' => $fichier])
                 : t('Action annulée : {action}.', ['action' => $label])));
+            // Refuser la dernière carte MCP d'une réponse lance la reprise
+            // des autres, déjà approuvées.
+            if ((string)$action['tool'] === McpConnectorTools::QUEUED_TOOL) {
+                $this->respondMcpDecision($convId, $user, ['ok' => true, 'statut' => 'cancelled']);
+                return;
+            }
             $this->driveJson(['ok' => true, 'statut' => 'cancelled']);
             return;
         }
@@ -5977,6 +6282,11 @@ class ChatController
             return;
         }
 
+        if (in_array((string)$action['tool'], UserSharePointService::WRITE_TOOLS, true)) {
+            $this->approveSharePointAction($convId, $user, $actionId, $action, $label);
+            return;
+        }
+
         if ((string)$action['tool'] === 'envoyer_message_teams') {
             if (!UserTeamsService::isGloballyEnabled()) {
                 DrivePendingAction::resolve($actionId, 'failed', 'Fonctionnalité désactivée par l\'administrateur.');
@@ -6157,6 +6467,11 @@ class ChatController
                 'verbe' => $verbe,
                 'extra' => $listeTxt . $echTxt,
             ]]);
+            return;
+        }
+
+        if ((string)$action['tool'] === McpConnectorTools::QUEUED_TOOL) {
+            $this->approveMcpAction($convId, $user, $actionId, $action);
             return;
         }
 
@@ -6642,6 +6957,298 @@ class ChatController
     }
 
     /**
+     * Accord sur l'outil d'un connecteur MCP personnalisé : tout est revérifié
+     * AU MOMENT T (connecteur encore actif, ouvert à la personne, outil encore
+     * exposé), puis l'appel RÉEL part — sans simulation, sans nouvel essai
+     * automatique : une écriture rejouée pourrait être faite deux fois.
+     */
+    private function approveMcpAction(int $convId, array $user, int $actionId, array $action): void
+    {
+        $args    = (array)$action['args'];
+        $row     = McpConnector::find((int)($args['connector_id'] ?? 0));
+        $mcpName = (string)($args['tool'] ?? '');
+        $tool    = null;
+        foreach ($row !== null ? McpConnector::tools($row) : [] as $t) {
+            if ((string)($t['name'] ?? '') === $mcpName) {
+                $tool = $t;
+                break;
+            }
+        }
+        $mode = $tool !== null
+            ? (McpConnector::modes($row)[$mcpName] ?? McpToolPolicy::defaultMode($tool))
+            : McpToolPolicy::MODE_OFF;
+        $name = $row !== null ? (string)$row['name'] : t('Connecteur MCP');
+        if ($row === null || (int)$row['is_active'] !== 1 || !McpConnector::usableBy($row, $user)
+            || $mode === McpToolPolicy::MODE_OFF) {
+            DrivePendingAction::resolve($actionId, 'failed', 'Connecteur MCP ou outil indisponible.');
+            $this->respondMcpDecision($convId, $user, ['ok' => false, 'error' => t('Le connecteur {connecteur} ou cet outil n\'est plus disponible — rien n\'a été envoyé.', ['connecteur' => $name])]);
+            return;
+        }
+        $label = McpToolPolicy::toolTitle($tool);
+        $callArgs = (array)($args['arguments'] ?? []);
+        // Appel réel : la simulation est dite FAUSSE en toutes lettres — un
+        // serveur qui simule par défaut ne doit pas « effectuer » pour rien.
+        $dryRun = McpToolPolicy::dryRunParam($tool['inputSchema'] ?? null);
+        if ($dryRun !== null) {
+            $callArgs[$dryRun] = false;
+        }
+        try {
+            $raw    = (new McpConnectorService($row, (int)$user['id']))->call($mcpName, $callArgs);
+            $result = McpToolPolicy::resultForModel($raw);
+            $error  = isset($result['error']) ? (string)$result['error'] : '';
+        } catch (McpException $e) {
+            // Sans réponse, impossible de savoir si l'action est partie : ne
+            // jamais inviter à recommencer à l'aveugle.
+            $error = $e->kind === McpException::NETWORK
+                ? t('Le service n\'a pas répondu : l\'action a peut-être été faite. Vérifiez dans le service avant de recommencer.')
+                : McpConnectorService::errorMessage($e, (string)($row['auth_mode'] ?? ''));
+        } catch (\Throwable $e) {
+            error_log('[MCP personnalisé] Accord #' . $actionId . ' : ' . get_class($e) . ' ' . $e->getMessage());
+            $error = t('Erreur inattendue.');
+        }
+        if ($error !== '') {
+            DrivePendingAction::resolve($actionId, 'failed', mb_substr($error, 0, 500));
+            $this->driveOutcome($convId, '⚠️ ' . t("Échec de l'action {service} ({action}) : {erreur}", [
+                'service' => $name, 'action' => $label, 'erreur' => $error,
+            ]));
+            $this->respondMcpDecision($convId, $user, ['ok' => false, 'error' => $error]);
+            return;
+        }
+        $sortie = trim((string)($result['texte'] ?? ''));
+        // La personne vient de trancher et le service a répondu : MIA reprend
+        // la réponse avec ce résultat ENTIER (McpSuite) — la réponse brute,
+        // citée dans le message ✅, n'y est plus que repliée. Jamais pour une
+        // carte qu'une autre demande a suivie : la reprise répondrait à
+        // celle-là.
+        $plan  = $sortie !== '' ? $this->mcpSuitePlan($convId, $user) : null;
+        $suite = $plan !== null && McpSuite::answersLatest((int)($action['message_id'] ?? 0), (int)$plan['user_msg']['id']);
+        // Gardé sur la carte AVANT de la clore : une autre carte de la même
+        // réponse tranchée au même instant la voit encore en cours, et attend.
+        $entry = $suite ? McpSuite::entry($name, $label, $result) : null;
+        if ($entry !== null) {
+            DrivePendingAction::setSuite($actionId, $entry);
+        }
+        DrivePendingAction::resolve($actionId, 'executed');
+        $texte = '✅ ' . t('{connecteur} : {outil} effectué.', ['connecteur' => $name, 'outil' => $label]);
+        $plain = $texte;
+        if ($sortie !== '') {
+            // Citée telle quelle, dans un bloc : c'est la réponse du service
+            // (un contenu de tiers), jamais des mots de MIA relus plus tard.
+            $texte .= "\n\n" . McpSuite::outcomeBlock($sortie, $suite);
+            $plain .= "\n\n" . McpSuite::outcomeBlock($sortie, false);
+        }
+        $outcome = $this->driveOutcome($convId, $texte);
+        $waiting = false;
+        if ($entry !== null) {
+            // Si la reprise ne part pas (une autre demande, plus de crédit), la
+            // réponse brute est dépliée de nouveau : la version dépliée voyage
+            // avec le résultat.
+            DrivePendingAction::setSuite($actionId, $entry + ['outcome' => ['id' => (int)($outcome['id'] ?? 0), 'plain' => $plain]]);
+            $waiting = !$this->mcpSuiteLot && DrivePendingAction::countPendingAfter($convId, (int)$user['id'], McpConnectorTools::QUEUED_TOOL, (int)$plan['user_msg']['id']) > 0;
+        }
+        $this->respondMcpDecision($convId, $user, ['ok' => true, 'statut' => 'executed', 'resultat' => [
+            'nom'   => $name . ' — ' . $label,
+            'url'   => '',
+            'type'  => t('Action'),
+            'verbe' => t('effectuée'),
+            'extra' => $sortie === '' ? '' : ' — ' . (!$suite
+                ? t('résultat ajouté à la conversation')
+                : ($waiting ? t('MIA rédigera la réponse une fois les autres cartes tranchées') : t('MIA rédige la réponse'))),
+        ]]);
+    }
+
+    /**
+     * Réponse d'une décision sur une carte MCP (accord, refus, échec) : si
+     * c'était la dernière carte MCP en attente de la réponse, la reprise part
+     * avec les résultats gardés (une seule pour toutes). Dans un lot, c'est
+     * driveActionsBatch qui la lance, une fois toutes les cartes tranchées.
+     */
+    private function respondMcpDecision(int $convId, array $user, array $data): void
+    {
+        if (!$this->batchMode && ($jobId = $this->launchMcpSuite($convId, $user)) !== null) {
+            $data['suite_job'] = $jobId;
+            $this->driveRespondAndDispatch($data, $jobId);
+            return;
+        }
+        $this->driveJson($data);
+    }
+
+    /**
+     * Reprise possible après l'accord d'une carte MCP ? Seulement quand la
+     * personne a tranché (mcpSuiteOn), avec une demande à reprendre, un modèle
+     * permis et du crédit — sinon la réponse brute reste dépliée, comme avant.
+     * Calculé une fois par requête.
+     *
+     * @return array{llm: string, user_msg: array}|null
+     */
+    private function mcpSuitePlan(int $convId, array $user): ?array
+    {
+        if (!$this->mcpSuiteOn) {
+            return null;
+        }
+        if ($this->mcpSuitePlan !== false) {
+            return $this->mcpSuitePlan;
+        }
+        $this->mcpSuitePlan = null;
+        try {
+            $conv    = Conversation::findById($convId);
+            $userMsg = Message::lastUserMessage($convId);
+            if ($conv === null || $userMsg === null) {
+                return null;
+            }
+            if ($this->isCreditQuotaExceeded($this->currentCreditQuotaStatus($user))) {
+                return null;
+            }
+            $groupScope = $this->groupScope($user);
+            $profile    = !empty($conv['profile_id']) ? Profile::findById((int)$conv['profile_id']) : null;
+            if ($profile) {
+                $reachable = false;
+                foreach (Profile::accessibleByUser((int)$user['id'], (string)$user['role'], $groupScope['active_group_ids'], $groupScope['has_assignments']) as $row) {
+                    if ((int)$row['id'] === (int)$profile['id']) { $reachable = true; break; }
+                }
+                $profile = $reachable ? $profile : null;
+            }
+            [$llm, $allowed] = $this->replayLlm($profile, $conv, $user, $groupScope, '');
+            if (!$allowed || $llm === '') {
+                return null;
+            }
+            $this->mcpSuitePlan = ['llm' => $llm, 'user_msg' => $userMsg];
+        } catch (\Throwable $e) {
+            error_log('[MCP personnalisé] Reprise impossible (conversation #' . $convId . ') : ' . $e->getMessage());
+            $this->mcpSuitePlan = null;
+        }
+        return $this->mcpSuitePlan;
+    }
+
+    /**
+     * Lance la reprise de la réponse, s'il y a lieu : des cartes MCP de la
+     * conversation gardent un résultat (DrivePendingAction::suite_json),
+     * elles répondent toujours à la dernière demande, et plus aucune carte
+     * MCP de cette réponse n'attend. Une seule reprise, avec tous les
+     * résultats ; sous verrou, deux décisions simultanées n'en lancent
+     * jamais deux. Un résultat qui ne sera pas repris (autre demande, plus
+     * de crédit, file indisponible) voit sa réponse brute dépliée de nouveau.
+     */
+    private function launchMcpSuite(int $convId, array $user): ?int
+    {
+        if (!$this->mcpSuiteOn) {
+            return null;
+        }
+        $db   = Database::getInstance();
+        $lock = 'mia_mcp_suite_' . $convId;
+        $held = false;
+        try {
+            $st = $db->prepare('SELECT GET_LOCK(?, 10)');
+            $st->execute([$lock]);
+            $held = (int)$st->fetchColumn() === 1;
+            $rows = DrivePendingAction::suitesForConversation($convId, (int)$user['id']);
+            if ($rows === []) {
+                return null;
+            }
+            $plan     = $this->mcpSuitePlan($convId, $user);
+            $lastUser = $plan !== null ? (int)$plan['user_msg']['id'] : 0;
+            $keep     = [];
+            foreach ($rows as $row) {
+                if ($plan !== null && McpSuite::answersLatest($row['message_id'], $lastUser)) {
+                    $keep[] = $row;
+                } else {
+                    self::unfoldMcpOutcomes([$row['suite']['outcome'] ?? []]);
+                    DrivePendingAction::setSuite($row['id'], null);
+                }
+            }
+            if ($keep === []
+                || DrivePendingAction::countPendingAfter($convId, (int)$user['id'], McpConnectorTools::QUEUED_TOOL, $lastUser) > 0) {
+                return null;
+            }
+            $jobId = $this->enqueueMcpSuite($convId, $user, $plan, $keep);
+            foreach ($keep as $row) {
+                if ($jobId === null) {
+                    self::unfoldMcpOutcomes([$row['suite']['outcome'] ?? []]);
+                }
+                DrivePendingAction::setSuite($row['id'], null);
+            }
+            return $jobId;
+        } catch (\Throwable $e) {
+            error_log('[MCP personnalisé] Reprise non lancée (conversation #' . $convId . ') : ' . $e->getMessage());
+            return null;
+        } finally {
+            if ($held) {
+                $db->prepare('SELECT RELEASE_LOCK(?)')->execute([$lock]);
+            }
+        }
+    }
+
+    /**
+     * Enfile la reprise : le MÊME tour qu'un envoi (job `chat` → runSend), sur
+     * la dernière demande, avec les sources du menu « + » postées par la carte
+     * et la réponse entière des appels approuvés (clé `suite`). Jamais avec la
+     * consigne orale : la conversation vocale ne lit pas la reprise, elle
+     * s'affiche. Rend le job, ou null.
+     *
+     * @param list<array{id: int, message_id: int, suite: array}> $rows
+     */
+    private function enqueueMcpSuite(int $convId, array $user, array $plan, array $rows): ?int
+    {
+        $results  = [];
+        $outcomes = [];
+        foreach ($rows as $row) {
+            $suite = $row['suite'];
+            if (is_array($suite['outcome'] ?? null)) {
+                $outcomes[] = $suite['outcome'];
+            }
+            unset($suite['outcome']);
+            $results[] = $suite;
+        }
+        if (McpSuite::normalize($results) === []) {
+            return null;
+        }
+        try {
+            $conv = Conversation::findById($convId);
+            if ($conv !== null && $plan['llm'] !== (string)($conv['llm_used'] ?? '')) {
+                Database::getInstance()->prepare('UPDATE conversations SET llm_used = ? WHERE id = ?')->execute([$plan['llm'], $convId]);
+            }
+            $content = (string)($plan['user_msg']['content'] ?? '');
+            return JobQueue::enqueue(
+                'chat',
+                (int)$user['id'],
+                $convId,
+                [
+                    'content'     => $content,
+                    'llm'         => $plan['llm'],
+                    'needs_title' => false,
+                    'user_msg_id' => (int)$plan['user_msg']['id'],
+                    'voice_mode'  => false,
+                    'suite'       => ['results' => $results, 'outcomes' => $outcomes],
+                ] + $this->turnOptionsFromPost($user),
+                mb_substr($content !== '' ? $content : 'Message', 0, 60)
+            );
+        } catch (\Throwable $e) {
+            error_log('[MCP personnalisé] Reprise non enfilée (conversation #' . $convId . ') : ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Messages ✅ dont la réponse brute était repliée pour une reprise qui
+     * n'aura pas lieu : réécrits dans leur version dépliée.
+     *
+     * @param list<array{id?: int, plain?: string}|mixed> $outcomes
+     */
+    private static function unfoldMcpOutcomes(array $outcomes): void
+    {
+        foreach ($outcomes as $out) {
+            if (!is_array($out) || (int)($out['id'] ?? 0) <= 0 || (string)($out['plain'] ?? '') === '') {
+                continue;
+            }
+            try {
+                Message::updateContent((int)$out['id'], (string)$out['plain']);
+            } catch (\Throwable $e) {
+                error_log('[MCP personnalisé] Réponse brute non dépliée (message #' . (int)$out['id'] . ') : ' . $e->getMessage());
+            }
+        }
+    }
+
+    /**
      * Accord donné à une écriture dans une table permanente (carte de
      * `modifier_table_permanente`). Tout est revérifié au moment T : la table
      * existe, la personne peut la modifier, son propriétaire autorise encore
@@ -6791,6 +7398,57 @@ class ChatController
             error_log('[Tables] carte d\'écriture après enrichissement impossible (conversation ' . $convId . ') : ' . $e->getMessage());
             return 0;
         }
+    }
+
+    /**
+     * Écriture SharePoint approuvée (fichier, dossier, élément de liste) :
+     * fonctionnalité et connexion revérifiées AU MOMENT T, puis exécution
+     * par le service, qui relit la cible et refuse d'agir sur un élément
+     * modifié depuis la carte (If-Match / eTag). L'objet écrit devient celui
+     * dont on parlera au tour suivant ; un élément supprimé est oublié.
+     */
+    private function approveSharePointAction(int $convId, array $user, int $actionId, array $action, string $label): void
+    {
+        if (!UserSharePointService::isGloballyEnabled()) {
+            DrivePendingAction::resolve($actionId, 'failed', 'Fonctionnalité désactivée par l\'administrateur.');
+            $this->driveJson(['ok' => false, 'error' => t('Fonctionnalité {service} désactivée par l\'administrateur.', ['service' => 'SharePoint'])]);
+            return;
+        }
+        $sp = UserSharePointService::forUser((int)$user['id']);
+        if ($sp === null) {
+            DrivePendingAction::resolve($actionId, 'failed', 'SharePoint non connecté.');
+            $this->driveJson(['ok' => false, 'error' => t('{service} non connecté — reconnectez-le dans Réglages → Comptes connectés.', ['service' => 'SharePoint'])]);
+            return;
+        }
+        $args = (array)$action['args'];
+        // Le fuseau VOYAGE avec l'action (dates d'une liste) : elle s'exécute
+        // au clic, dans une requête qui ne connaît plus le navigateur.
+        $sp->setTimeZone((string)($args['fuseau'] ?? ''));
+        try {
+            $result = $sp->execute((string)$action['tool'], $args);
+        } catch (\RuntimeException $e) {
+            DrivePendingAction::resolve($actionId, 'failed', $e->getMessage());
+            $this->driveOutcome($convId, '⚠️ ' . t("Échec de l'action {service} ({action}) : {erreur}", ['service' => 'SharePoint', 'action' => $label, 'erreur' => $e->getMessage()]));
+            $this->driveJson(['ok' => false, 'error' => $e->getMessage()]);
+            return;
+        }
+        DrivePendingAction::resolve($actionId, 'executed', null, null, (string)($result['lien'] ?? ''));
+        if (($result['ref'] ?? '') !== '') {
+            if (!empty($result['supprime'])) {
+                ConnectorContext::forget($convId, 'sp_item', (string)$result['ref']);
+            } else {
+                ConnectorContext::record($convId, 'sp_item', (string)$result['ref'], (string)$result['nom'], (string)$result['type']);
+            }
+        }
+        $lien = (string)($result['lien'] ?? '');
+        $this->driveOutcome($convId, '✅ ' . (string)$result['message']
+            . ($lien !== '' ? ' ' . t('[Ouvrir dans SharePoint]({url})', ['url' => $lien]) : ''));
+        $this->driveJson(['ok' => true, 'statut' => 'executed', 'resultat' => [
+            'nom'   => (string)$result['nom'],
+            'url'   => $lien,
+            'type'  => (string)$result['type'],
+            'verbe' => (string)$result['verbe'],
+        ]]);
     }
 
     /**
@@ -7329,11 +7987,62 @@ class ChatController
         $this->driveRespondAndDispatch(['ok' => true, 'statut' => 'executed', 'job_id' => $jobId, 'job_type' => 'table_mission', 'resultat' => $resultat], $jobId);
     }
 
+    /** Carte en cours de décision (decideAction) : son plan suit, cf. planUpdate. */
+    private int $decidingActionId = 0;
+
+    /**
+     * Plan de la réponse d'une carte tranchée : tant qu'une de ses cartes
+     * attend, ses étapes « en attente » ne bougent pas ; la dernière décision
+     * les clôt (PlanTools::afterCards), persiste le plan et la raison de
+     * poursuivre, et les renvoie à l'écran, qui redessine la carte du plan.
+     * Null quand rien ne change. Ne lève jamais : un plan pas à jour ne doit
+     * pas faire échouer une décision déjà prise.
+     *
+     * @return array{message_id: int, plan: array, suite: ?string}|null
+     */
+    private static function planUpdate(int $actionId): ?array
+    {
+        if ($actionId <= 0) {
+            return null;
+        }
+        try {
+            $messageId = (int)(DrivePendingAction::statusOf($actionId)['message_id'] ?? 0);
+            $row = $messageId > 0 ? Message::findById($messageId) : null;
+            if ($row === null) {
+                return null;
+            }
+            $agent = Message::agentOf($row);
+            $plan  = is_array($agent['plan'] ?? null) ? PlanTools::normalize($agent['plan']) : null;
+            if ($plan === null || !PlanTools::isWaiting($plan)) {
+                return null;
+            }
+            $o = DrivePendingAction::outcomesForMessage($messageId);
+            $settled = PlanTools::afterCards($plan, $o['pending'], $o['executed'], $o['failed'], $o['cancelled']);
+            if ($settled === $plan) {
+                return null;
+            }
+            // « plan » ne vaut plus quand toutes les étapes sont closes ; « budget »
+            // (allers-retours épuisés) reste une raison de poursuivre.
+            $suite = in_array($agent['suite'] ?? null, ['plan', 'budget'], true) ? (string)$agent['suite'] : null;
+            if ($suite === 'plan' && PlanTools::unfinished($settled) === []) {
+                $suite = null;
+            }
+            Message::setPlan($messageId, $settled, $suite);
+            return ['message_id' => $messageId, 'plan' => $settled, 'suite' => $suite];
+        } catch (\Throwable $e) {
+            error_log('[approbation] plan de la réponse après la décision ' . $actionId . ' : ' . $e->getMessage());
+            return null;
+        }
+    }
+
     /** Réponse d'une décision : au navigateur, ou gardée pour le lot. */
     private function driveJson(array $data, int $status = 200): void
     {
         if ($this->driveOutcome !== null && !isset($data['message'])) {
             $data['message'] = $this->driveOutcome;
+        }
+        if (!isset($data['plan_update']) && ($upd = self::planUpdate($this->decidingActionId)) !== null) {
+            $data['plan_update'] = $upd;
         }
         if ($this->batchMode) {
             $this->batchResult = ['status' => $status, 'data' => $data];
@@ -7347,6 +8056,9 @@ class ChatController
     {
         if ($this->driveOutcome !== null && !isset($data['message'])) {
             $data['message'] = $this->driveOutcome;
+        }
+        if (!isset($data['plan_update']) && ($upd = self::planUpdate($this->decidingActionId)) !== null) {
+            $data['plan_update'] = $upd;
         }
         if ($this->batchMode) {
             $this->batchResult = ['status' => 200, 'data' => $data];
@@ -7384,6 +8096,8 @@ class ChatController
         $results = [];
         $this->batchMode = true;
         $this->batchJobs = [];
+        $this->mcpSuiteOn  = true;
+        $this->mcpSuiteLot = true;
         foreach ($ids as $actionId) {
             $peek = DrivePendingAction::findPending($actionId, (int)$user['id'], $convId);
             if ($peek === null) {
@@ -7411,6 +8125,15 @@ class ChatController
         $payload = ['ok' => true, 'results' => $results];
         $jobs = $this->batchJobs;
         $this->batchJobs = [];
+        // Cartes MCP approuvées dans le lot : UNE reprise pour toutes, lancée
+        // après les autres suivis.
+        $suiteJob = $this->launchMcpSuite($convId, $user);
+        $this->mcpSuiteOn  = false;
+        $this->mcpSuiteLot = false;
+        if ($suiteJob !== null) {
+            $payload['suite_job'] = $suiteJob;
+            $jobs[] = $suiteJob;
+        }
         if ($jobs === []) {
             $this->json($payload);
             return;
@@ -8267,6 +8990,44 @@ class ChatController
      * donne des mots à DIRE — reconnus en français comme en anglais.
      */
     /**
+     * Cartes d'email encore en attente dans la conversation qui portent le
+     * MÊME email que la carte qui vient d'être déposée (MailDraftReview::
+     * draftKey : même réponse, ou mêmes destinataires et même objet) : elles
+     * sont fermées comme remplacées. Constaté chez un client : « ajoute aussi
+     * la bonde slim » faisait déposer une nouvelle carte, la personne
+     * approuvait la nouvelle, et l'ancienne restait « une décision qui vous
+     * attend » (favicon d'état, lien de la barre latérale). Best-effort : un
+     * incident ici ne fait jamais échouer le dépôt.
+     *
+     * @return list<int> identifiants des cartes remplacées
+     */
+    private function supersedeEarlierDrafts(int $newId, string $tool, int $userId, int $convId): array
+    {
+        try {
+            $new = DrivePendingAction::findPending($newId, $userId, $convId);
+            $key = $new !== null ? MailDraftReview::draftKey((array)$new['args']) : null;
+            if ($key === null) {
+                return [];
+            }
+            $replaced = [];
+            foreach (DrivePendingAction::pendingForConversation($convId, $userId) as $row) {
+                if ($row['id'] === $newId || $row['tool'] !== $tool) {
+                    continue;
+                }
+                $old = DrivePendingAction::findPending($row['id'], $userId, $convId);
+                if ($old !== null && MailDraftReview::draftKey((array)$old['args']) === $key
+                    && DrivePendingAction::supersede($row['id'], $userId, $convId)) {
+                    $replaced[] = $row['id'];
+                }
+            }
+            return $replaced;
+        } catch (\Throwable $e) {
+            error_log('[Approbation] remplacement d\'un brouillon impossible : ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
      * Ce que le modèle lit après avoir déposé une écriture (carte
      * d'approbation). Source unique : le tour de chat ET le banc de scénarios
      * de l'agent (tests/Bench) — un banc qui rendrait un autre texte
@@ -8280,8 +9041,19 @@ class ChatController
      * conversation vocale, la carte s'actionne aussi à la voix : la réponse lue
      * doit le dire, et s'arrêter là-dessus.
      */
-    public static function pendingWriteMessage(bool $mail, bool $voiceMode = false): string
+    public static function pendingWriteMessage(bool $mail, bool $voiceMode = false, bool $slack = false): string
     {
+        // Un message Slack a lui aussi sa carte de relecture (SlackDraftReview) :
+        // texte entier, modifiable, publié d'un clic.
+        if ($slack && !$mail) {
+            $message = "Message Slack présenté à l'utilisateur dans une carte de relecture, sous ta réponse : il y "
+                . "voit le message complet tel qu'il sera publié (où il part, texte mis en forme, fichiers joints), "
+                . "peut le modifier à la main, demander à MIA de l'améliorer, puis le publier d'un clic — ou "
+                . "l'abandonner. NE RECOPIE PAS le message dans ta réponse — la carte l'affiche déjà : résume en "
+                . "une phrase ce que tu as préparé (où, quelle intention) et invite-le à relire la carte. Rien "
+                . "n'est publié tant qu'il n'a pas cliqué : n'affirme JAMAIS que le message est parti.";
+            return $voiceMode ? $message . self::voiceApprovalHint(false) : $message;
+        }
         $message = $mail
             ? "Email présenté à l'utilisateur dans une carte de relecture, sous ta réponse : il y voit le "
                 . "message complet (destinataires, objet, corps mis en forme) et choisit lui-même de le créer "
@@ -8851,6 +9623,31 @@ class ChatController
         return $files;
     }
 
+    /**
+     * Pièces jointes telles qu'elles sont enregistrées dans un message (chat
+     * comme outil Image) : une image ou un PDF garde ses octets en base64 —
+     * envoyés tels quels au modèle —, un autre document son texte extrait.
+     * Un fichier illisible sur disque garde ce que l'envoi en avait extrait.
+     *
+     * @param list<array> $files données des jetons (resolveFileTokens)
+     * @return list<array>
+     */
+    private static function storedAttachments(array $files): array
+    {
+        $out = [];
+        foreach ($files as $f) {
+            $ftype = (string)($f['type'] ?? '');
+            if (str_starts_with($ftype, 'image/') || $ftype === 'application/pdf') {
+                $path = $f['path'] ?? null;
+                if ($path && is_readable($path)) {
+                    $f['extracted'] = base64_encode((string)file_get_contents($path));
+                }
+            }
+            $out[] = $f;
+        }
+        return $out;
+    }
+
     private function buildFilesHint(string $llmProvider, array $files): ?string
     {
         return null;
@@ -8884,12 +9681,66 @@ class ChatController
      *
      * @return array{0: list<array>, 1: string, 2: array} historique ajusté, fragment de prompt, plan
      */
+    /**
+     * Texte d'un PDF joint, pour un modèle dont l'éditeur ne lit pas les PDF
+     * tels quels (ContextWindow::adaptFilesForModel). Gardé sur disque d'après
+     * le contenu du fichier : un PDF n'est lu qu'une fois, pas à chaque
+     * message. Null s'il ne se lit pas (numérisé, protégé) — ne lève jamais.
+     */
+    private function pdfTextForModel(array $file): ?string
+    {
+        $b64 = (string)($file['extracted'] ?? '');
+        if ($b64 === '') {
+            return null;
+        }
+        $dir  = ROOT . '/storage/cache/pdf-text';
+        $path = $dir . '/' . sha1($b64) . '.txt';
+        if (is_file($path)) {
+            $cached = @file_get_contents($path);
+            return is_string($cached) && $cached !== '' ? $cached : null;
+        }
+        try {
+            $bytes = base64_decode($b64, true);
+            if ($bytes === false || $bytes === '') {
+                return null;
+            }
+            $text = trim(MailAttachments::extractText($bytes, 'application/pdf', (string)($file['name'] ?? 'document.pdf')));
+        } catch (\Throwable $e) {
+            error_log('[Contexte] PDF « ' . (string)($file['name'] ?? '') . ' » illisible pour ce modèle : ' . $e->getMessage());
+            $text = '';
+        }
+        if (is_dir($dir) || @mkdir($dir, 0775, true)) {
+            // Un PDF sans texte est gardé VIDE : il n'est pas relu à chaque message.
+            $tmp = $path . '.' . bin2hex(random_bytes(4));
+            if (@file_put_contents($tmp, $text) !== false) {
+                @rename($tmp, $path);
+            }
+        }
+        return $text !== '' ? $text : null;
+    }
+
     private function fitHistory(array $conv, array $history, string $llm, ?int $userId): array
     {
         [$provider, $model] = $this->parseLlmKeyForCostStars($llm);
-        $budget  = ContextWindow::budget(LlmCatalog::contextWindow($provider ?: LLMFactory::provider($llm), (string)$model));
+        $provider = $provider ?: LLMFactory::provider($llm);
+        // Budget plafonné (ContextWindow::HISTORY_MAX) et sous le seuil
+        // « contexte long » du modèle : au-delà, toute la requête coûte plus.
+        $budget  = ContextWindow::budget(
+            LlmCatalog::contextWindow($provider, (string)$model),
+            LlmCatalog::longContext($provider, (string)$model)['above'] ?? null
+        );
         $convId  = (int)($conv['id'] ?? 0);
         $summary = ConversationSummary::forConversation($convId);
+        // La conversation a pu changer de modèle : les pièces jointes partent
+        // telles que CE modèle sait les lire (image → note, PDF → son texte).
+        $history = ContextWindow::adaptFilesForModel(
+            $history,
+            LlmCatalog::acceptsImages($provider, (string)$model),
+            LlmCatalog::acceptsPdf($provider),
+            fn(array $file): ?string => $this->pdfTextForModel($file)
+        );
+        // Pages web et itinéraires des tours anciens : une ligne qui les nomme.
+        $history = ContextWindow::compactCreations($history);
         // Une pièce jointe texte démesurée (journal, export, code source) ne
         // part qu'en partie : sans borne, un seul fichier dépasserait toute
         // fenêtre — même joint au message en cours, que le plan garde intact.
@@ -9071,6 +9922,10 @@ class ChatController
                         'name' => $file['name'] ?? '',
                         'path' => $file['path'] ?? '',
                     ];
+                } elseif ($ftype === ContextWindow::NOTE_TYPE) {
+                    // Pièce jointe que le modèle de ce tour ne sait pas lire
+                    // (ContextWindow::adaptFilesForModel) : la note la nomme.
+                    $text .= "\n\n" . $extracted;
                 } else {
                     $text .= "\n\n[Contenu du fichier \"" . $file['name'] . "\" :]\n" . $extracted;
                 }
@@ -9083,7 +9938,10 @@ class ChatController
                 $msgs[]  = ['role' => $m['role'], 'content' => $text];
             }
         }
-        return $msgs;
+        // Deux messages du même rôle à la suite (réponse + message ✅ d'une
+        // action, demande arrêtée avant sa réponse) : un seul, pour que tous
+        // les éditeurs acceptent la requête, quel que soit le modèle du tour.
+        return ContextWindow::mergeSameRoles($msgs);
     }
 
     /**
@@ -10045,9 +10903,15 @@ class ChatController
      * LLM, erreur API ou réponse illisible → retour au prompt brut +
      * heuristique lexicale, et références citées par leur nom.
      *
+     * GIF animé : `$animate` (demandé en toutes lettres) fait décrire le
+     * mouvement et la boucle ; `$canAnimate` (l'outil sait le rendre) laisse
+     * l'appel reconnaître une demande d'animation que la lecture prudente de
+     * ImageOptions::wantsAnimation n'a pas vue (« et maintenant qu'il cligne
+     * des yeux », dit après un GIF).
+     *
      * @param  list<array>                $history    messages ANTÉRIEURS à la demande courante
      * @param  list<array<string, mixed>> $references catalogue ReferenceImages, déjà ordonné
-     * @return array{prompt:string,edit:bool,references:list<string>}
+     * @return array{prompt:string,edit:bool,references:list<string>,conversation_images:list<int>,documents:list<string>,animation:bool}
      */
     private function prepareImageRequest(
         array $conv,
@@ -10056,19 +10920,28 @@ class ChatController
         bool $canEdit,
         array $references = [],
         ?array $profile = null,
-        ?string $dossier = null
+        ?string $dossier = null,
+        array $context = [],
+        bool $animate = false,
+        bool $canAnimate = false
     ): array {
+        // Sans modèle : la demande telle quelle, + documents joints (ImageRequestContext).
         $fallback = [
-            'prompt'     => $prompt,
-            'edit'       => $canEdit && self::looksLikeImageEditRequest($prompt),
-            'references' => ReferenceImages::mentionedIn($references, $prompt),
+            'prompt'              => ImageRequestContext::fallbackPrompt($prompt, $context),
+            'edit'                => $canEdit && self::looksLikeImageEditRequest($prompt),
+            'references'          => ReferenceImages::mentionedIn($references, $prompt),
+            'conversation_images' => [],
+            'documents'           => ImageRequestContext::documentNames($context, true),
+            'animation'           => false,
         ];
 
-        // `$dossier` : les pièces lues par une brique Création de workflow, à
-        // la place des échanges de la conversation (WorkflowCreations::request).
-        $digest = $dossier ?? self::buildImageContextDigest($history);
-        if ($digest === '' && $references === []) {
-            return $fallback; // 1re demande, aucune référence : rien à contextualiser ni à choisir
+        // `$dossier` : pièces d'une brique Création de workflow (WorkflowCreations::request) ;
+        // `$context` : conversation, documents, images de l'outil Image (ImageRequestContext).
+        $withContext = $dossier === null && $context !== [];
+        $digest = $dossier ?? ($withContext ? '' : self::buildImageContextDigest($history));
+        $nothing = $withContext ? ImageRequestContext::isEmpty($context) : $digest === '';
+        if ($nothing && $references === []) {
+            return $fallback; // 1re demande, aucune pièce ni référence : rien à contextualiser ni à choisir
         }
 
         $llm = $this->resolveHelperLlm($conv);
@@ -10076,8 +10949,11 @@ class ChatController
             return $fallback;
         }
 
-        $sys = $dossier !== null
-            ? "Tu prépares la demande envoyée à un modèle de génération d'images. Ce modèle ne voit "
+        $convImages = $withContext && $canEdit ? ($context['conversation_images'] ?? []) : [];
+        $hasCurrent = $withContext && ($context['current_images'] ?? []) !== [];
+
+        if ($dossier !== null) {
+            $sys = "Tu prépares la demande envoyée à un modèle de génération d'images. Ce modèle ne voit "
                 . "RIEN des pièces du dossier : il ne reçoit QUE le texte que tu produis"
                 . ($canEdit ? ", et les images jointes à la demande (image 1, image 2…)" : '') . ".\n\n"
                 . "- `prompt` : description visuelle autoportante et précise de l'image attendue (sujet, "
@@ -10087,22 +10963,24 @@ class ChatController
                 . "- `modification` : true si la demande consiste à ajuster, retoucher ou décliner l'image 1 "
                 . "jointe ; false s'il s'agit d'une image nouvelle (les images jointes servent alors de référence).\n"
                 . "- Quand `modification` vaut true, le `prompt` décrit UNIQUEMENT les transformations à "
-                . "appliquer à l'image 1 — ne redécris pas la scène de zéro."
-            : "Tu prépares la demande envoyée à un modèle de génération d'images. Ce modèle ne voit "
-            . "RIEN de la conversation : il ne reçoit QUE le texte que tu produis.\n\n"
-            . "- `prompt` : description visuelle autoportante et précise de l'image attendue (sujet, "
-            . "composition, style, ambiance, couleurs, format). Reprends fidèlement la demande de "
-            . "l'utilisateur ET tous les éléments utiles déjà décidés dans la conversation (sujets, noms, "
-            . "contraintes, style validé). Résous les références implicites (« ça », « le même », « lui ») "
-            . "en les nommant explicitement. Aucun méta-commentaire.\n"
-            . "- `modification` : true si la demande consiste à ajuster, retoucher ou décliner l'image "
-            . "PRÉCÉDENTE de la conversation ; false s'il s'agit d'une image nouvelle et indépendante.\n"
-            . "- Quand `modification` vaut true, le `prompt` décrit UNIQUEMENT les transformations à "
-            . "appliquer à l'image existante — ne redécris pas la scène de zéro.";
-
-        if (!$canEdit) {
-            $sys .= "\n\nContrainte : le modèle image ne sait pas partir d'une image existante. "
-                . "`modification` doit valoir false et le `prompt` doit décrire l'image complète.";
+                . "appliquer à l'image 1 — ne redécris pas la scène de zéro.";
+            if (!$canEdit) {
+                $sys .= "\n\nContrainte : le modèle image ne sait pas partir d'une image existante. "
+                    . "`modification` doit valoir false et le `prompt` doit décrire l'image complète.";
+            }
+        } else {
+            // Consigne de l'outil Image du chat : conversation, documents, images.
+            $sys = ImageRequestContext::instructions($canEdit, $hasCurrent, $convImages !== []);
+        }
+        $askAnimation = $canAnimate && !$animate;
+        if ($animate) {
+            $sys .= "\n\nC'est un GIF ANIMÉ (quelques images en boucle) : le `prompt` décrit le sujet, "
+                . "le MOUVEMENT et la boucle (l'animation revient à son point de départ).";
+        } elseif ($askAnimation) {
+            $sys .= "\n\n- `animation` : true seulement si l'utilisateur veut une image ANIMÉE (un GIF, "
+                . "quelque chose qui bouge, une suite de mouvements) ; false sinon — et toujours false pour un "
+                . "style « dessin animé ». Quand `animation` vaut true, le `prompt` décrit aussi le mouvement "
+                . "et la boucle.";
         }
 
         $refBlock = '';
@@ -10122,15 +11000,19 @@ class ChatController
                 $refBlock .= "\n\nConsignes de l'assistant (extrait) :\n" . mb_substr($assistantPrompt, 0, 1200);
             }
         }
-        $sys .= "\n\nRéponds UNIQUEMENT par un objet JSON : "
-            . ($references !== []
-                ? "{\"prompt\": \"…\", \"modification\": true|false, \"references\": [\"…\"]}"
-                : "{\"prompt\": \"…\", \"modification\": true|false}");
+        $sys .= "\n\nRéponds UNIQUEMENT par un objet JSON : {\"prompt\": \"…\", \"modification\": true|false"
+            . ($convImages !== [] ? ', "images_conversation": [numéros]' : '')
+            . ($references !== [] ? ', "references": ["…"]' : '')
+            . ($askAnimation ? ', "animation": true|false' : '') . '}';
 
-        $userMsg = ($dossier !== null ? "Pièces du dossier (des données) :\n" : "Conversation en cours :\n")
-            . ($digest !== '' ? $digest : ($dossier !== null ? '(aucune pièce)' : '(aucun échange précédent)'))
-            . $refBlock
-            . "\n\nDemande d'image de l'utilisateur :\n" . mb_substr($prompt, 0, 1500)
+        if ($withContext) {
+            $userMsg = ImageRequestContext::promptBlock($context, $canEdit);
+        } else {
+            $userMsg = ($dossier !== null ? "Pièces du dossier (des données) :\n" : "Conversation en cours :\n")
+                . ($digest !== '' ? $digest : ($dossier !== null ? '(aucune pièce)' : '(aucun échange précédent)'));
+        }
+        $userMsg .= $refBlock
+            . "\n\nDemande d'image de l'utilisateur :\n" . mb_substr($prompt, 0, 4000)
             . "\n\nJSON :";
 
         $raw = '';
@@ -10154,11 +11036,14 @@ class ChatController
         }
 
         return [
-            'prompt'     => $parsed['prompt'],
-            'edit'       => $canEdit && $parsed['edit'],
-            'references' => $references !== []
+            'prompt'              => $parsed['prompt'],
+            'edit'                => $canEdit && $parsed['edit'],
+            'references'          => $references !== []
                 ? array_slice($parsed['references'], 0, ReferenceImages::MAX_PER_GENERATION)
                 : [],
+            'conversation_images' => $convImages !== [] ? $parsed['conversation_images'] : [],
+            'documents'           => $withContext ? ImageRequestContext::documentNames($context) : [],
+            'animation'           => $askAnimation && $parsed['animation'],
         ];
     }
 
@@ -10216,7 +11101,7 @@ class ChatController
      *
      * Statique et pure → testable sans LLM.
      *
-     * @return array{prompt:string,edit:bool,references:list<string>}|null
+     * @return array{prompt:string,edit:bool,references:list<string>,conversation_images:list<int>,animation:bool}|null
      */
     public static function parseImageRequestJson(string $raw): ?array
     {
@@ -10248,9 +11133,11 @@ class ChatController
         }
 
         return [
-            'prompt'     => $prompt,
-            'edit'       => filter_var($data['modification'] ?? false, FILTER_VALIDATE_BOOLEAN),
-            'references' => ReferenceImages::normalizeWanted($data['references'] ?? []),
+            'prompt'              => $prompt,
+            'edit'                => filter_var($data['modification'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            'references'          => ReferenceImages::normalizeWanted($data['references'] ?? []),
+            'conversation_images' => ImageRequestContext::normalizeNumbers($data['images_conversation'] ?? []),
+            'animation'           => filter_var($data['animation'] ?? false, FILTER_VALIDATE_BOOLEAN),
         ];
     }
 
@@ -10276,20 +11163,33 @@ class ChatController
         ];
     }
 
-    private function resolveHelperLlm(array $conv): ?string
+    /**
+     * Modèle d'une tâche de fond de la conversation : le modèle ÉCONOMIQUE de
+     * son éditeur (HelperModel, titre, résumé, suggestion, juges…), sauf
+     * `$economy` faux — un texte que la personne lit comme rédigé (réécriture
+     * d'un brouillon d'email) garde le modèle de la conversation. `$base` force
+     * le modèle de départ (celui qui vient de répondre, secours compris).
+     */
+    private function resolveHelperLlm(array $conv, bool $economy = true, ?string $base = null): ?string
     {
         $available = LLMFactory::available();
         if ($available === []) {
             return SemanticChunker::resolveChunkingLlm();
         }
-
-        $convLlm = trim((string)($conv['llm_used'] ?? ''));
-        if ($convLlm !== '' && isset($available[$convLlm])) {
-            return $convLlm;
-        }
-
         $default = $this->resolveAppDefaultLlm($available);
-        return isset($available[$default]) ? $default : SemanticChunker::resolveChunkingLlm();
+
+        if ($base === null) {
+            $convLlm = trim((string)($conv['llm_used'] ?? ''));
+            if ($convLlm !== '' && isset($available[$convLlm])) {
+                $base = $convLlm;
+            } else {
+                $base = isset($available[$default]) ? $default : SemanticChunker::resolveChunkingLlm();
+            }
+        }
+        if ($base === null || !$economy) {
+            return $base;
+        }
+        return HelperModel::pick($base, $available, isset($available[$default]) ? $default : null);
     }
 
     // -----------------------------------------------------------------------
@@ -11070,6 +11970,10 @@ class ChatController
         }
 
         [$remoteKbs, $kbs, $tableKbs] = KnowledgeBase::partitionByBackend($kbs);
+        // Texte cherché dans les bases locales et les tables : la question
+        // enrichie des demandes précédentes quand elle est courte
+        // (RagSelection::searchQuery). MyBrain reçoit le message et le fil.
+        $searchQuery = trim((string)($opts['search_query'] ?? '')) !== '' ? (string)$opts['search_query'] : $query;
         // Tables permanentes : avec les outils de tables (`tables` = tools),
         // rien ici — leur consigne les nomme et le serveur les lit. Sinon, un
         // APERÇU, dit comme tel : un début de table n'est pas la table.
@@ -11081,7 +11985,7 @@ class ChatController
                 max(2000, min(KbTablePrompt::MAX_CHARS, intdiv($tokenBudget, 3) * 4)),
                 // Une table plus longue que l'aperçu montre d'abord les lignes
                 // qui citent la question (condition, décision, modèle sans outils).
-                $query
+                $searchQuery
             );
             if ($tableText !== null) {
                 KnowledgeBase::markUsed(array_map(static fn(array $kb): int => (int)$kb['id'], $tableKbs));
@@ -11130,7 +12034,7 @@ class ChatController
         $remoteText = $remoteBlocks === [] ? null : implode("\n\n", $remoteBlocks);
         $localText  = $kbs === [] || $tokenBudget <= 0
             ? null
-            : $this->buildLocalKnowledgeBaseContext($kbs, $query, $tokenBudget, $billingCtx);
+            : $this->buildLocalKnowledgeBaseContext($kbs, $searchQuery, $tokenBudget, $billingCtx);
         $parts = array_values(array_filter([$remoteText, $tableText, $localText], static fn(?string $t): bool => $t !== null && $t !== ''));
         return $parts === [] ? null : implode("\n\n", $parts);
     }
@@ -11153,7 +12057,9 @@ class ChatController
             $store = new QdrantStore();
 
             $queryVectors = [];
-            $hits         = [];
+            // Résultats rangés par modèle d'embedding : des scores de modèles
+            // différents ne se comparent pas (RagSelection::select).
+            $hitsByGroup  = [];
             foreach ($kbs as $kb) {
                 $groupKey = $kb['embedding_provider'] . '|' . $kb['embedding_model'];
                 if (!array_key_exists($groupKey, $queryVectors)) {
@@ -11181,7 +12087,7 @@ class ChatController
                         $queryVectors[$groupKey]
                     );
                     foreach ($found as $hit) {
-                        $hits[] = $hit;
+                        $hitsByGroup[$groupKey][] = $hit;
                     }
                 } catch (\Throwable $e) {
                     // Collection absente / base en échec : les autres continuent.
@@ -11189,14 +12095,15 @@ class ChatController
                 }
             }
 
-            if ($hits === []) {
+            if (array_sum(array_map('count', $hitsByGroup)) === 0) {
                 // Bases vides ou toutes les recherches en échec : le fallback
                 // lexical tranche (il renvoie null s'il n'y a vraiment rien).
                 return KnowledgeBaseDocument::retrieveLexicalFallback($kbIds, $query, $tokenBudget);
             }
 
-            usort($hits, static fn(array $a, array $b): int => $b['score'] <=> $a['score']);
-            $ids  = array_slice(array_map(static fn(array $h): int => (int)$h['id'], $hits), 0, 50);
+            // Seuls les extraits proches du meilleur de leur modèle restent,
+            // RagSelection::MAX_KB_CHUNKS au plus (douze PAR BASE partaient).
+            $ids  = RagSelection::select($hitsByGroup);
             $rows = KnowledgeBaseDocument::chunksByIds($ids);
 
             // Points orphelins uniquement (chunks disparus côté MySQL) :
@@ -11272,6 +12179,7 @@ class ChatController
         'drive_search'              => 'Recherche dans Google Drive',
         'drive_read'                => 'Lecture d\'un document Google Drive',
         'drive_list'                => 'Contenu d\'un dossier Google Drive',
+        'drive_recent'              => 'Fichiers récents de Google Drive',
         'gmail_search'              => 'Recherche dans Gmail',
         'gmail_read'                => 'Lecture d\'un email Gmail',
         'gmail_attachment'          => 'Lecture d\'une pièce jointe Gmail',
@@ -11292,8 +12200,11 @@ class ChatController
         'slack_read'                => 'Lecture d\'une conversation Slack',
         'teams_search'              => 'Recherche dans Teams',
         'teams_read'                => 'Lecture d\'une conversation Teams',
+        'sharepoint_search'         => 'Recherche dans SharePoint',
+        'sharepoint_read'           => 'Lecture SharePoint',
         'n8n_list'                  => 'Consultation des automatisations n8n',
         'n8n_run'                   => 'Exécution d\'une automatisation n8n',
+        'mcp_call'                  => 'Appel à un connecteur',
         'creer_google_doc'          => 'Préparation d\'un document Google Docs',
         'modifier_google_doc'       => 'Préparation d\'une modification Google Docs',
         'creer_google_sheet'        => 'Préparation d\'une feuille Google Sheets',
@@ -11311,6 +12222,15 @@ class ChatController
         'modifier_evenement_agenda_outlook' => 'Préparation d\'une modification d\'évènement Outlook',
         'envoyer_message_slack'     => 'Préparation d\'un message Slack',
         'envoyer_message_teams'     => 'Préparation d\'un message Teams',
+        'creer_fichier_sharepoint'  => 'Préparation d\'un fichier SharePoint',
+        'modifier_fichier_sharepoint' => 'Préparation d\'une modification de fichier SharePoint',
+        'creer_dossier_sharepoint'  => 'Préparation d\'un dossier SharePoint',
+        'deplacer_sharepoint'       => 'Préparation d\'un rangement SharePoint',
+        'copier_sharepoint'         => 'Préparation d\'une copie SharePoint',
+        'supprimer_sharepoint'      => 'Préparation d\'une suppression SharePoint',
+        'creer_element_liste_sharepoint' => 'Préparation d\'un élément de liste SharePoint',
+        'modifier_element_liste_sharepoint' => 'Préparation d\'une modification de liste SharePoint',
+        'supprimer_element_liste_sharepoint' => 'Préparation d\'une suppression dans une liste SharePoint',
         'creer_tache'               => 'Préparation d\'une tâche Google',
         'modifier_tache'            => 'Préparation d\'une modification de tâche',
         'supprimer_tache'           => 'Préparation d\'une suppression de tâche',
@@ -11387,6 +12307,7 @@ class ChatController
         'drive_search'              => 'drive',
         'drive_read'                => 'doc',
         'drive_list'                => 'folder',
+        'drive_recent'              => 'drive',
         'gmail_search'              => 'mail',
         'gmail_read'                => 'mail',
         'gmail_attachment'          => 'doc',
@@ -11411,8 +12332,20 @@ class ChatController
         'teams_search'              => 'chat',
         'teams_read'                => 'chat',
         'envoyer_message_teams'     => 'chat',
+        'sharepoint_search'         => 'search',
+        'sharepoint_read'           => 'doc',
+        'creer_fichier_sharepoint'  => 'doc',
+        'modifier_fichier_sharepoint' => 'doc',
+        'creer_dossier_sharepoint'  => 'folder',
+        'deplacer_sharepoint'       => 'folder',
+        'copier_sharepoint'         => 'copy',
+        'supprimer_sharepoint'      => 'folder',
+        'creer_element_liste_sharepoint' => 'sheet',
+        'modifier_element_liste_sharepoint' => 'sheet',
+        'supprimer_element_liste_sharepoint' => 'sheet',
         'n8n_list'                  => 'automation',
         'n8n_run'                   => 'automation',
+        'mcp_call'                  => 'automation',
         'creer_google_doc'          => 'doc',
         'modifier_google_doc'       => 'doc',
         'creer_google_sheet'        => 'sheet',
@@ -11552,6 +12485,9 @@ class ChatController
      */
     private array $actionTrace = [];
 
+    /** Pages lues par l'outil de lecture ce tour (rejoignent les sources de la réponse). @var list<array{url:string,title:string}> */
+    private array $turnWebPages = [];
+
     /**
      * Cartes d'approbation déposées pendant le tour en cours (ids) : rattachées
      * à la réponse une fois celle-ci persistée (DrivePendingAction::attachToMessage).
@@ -11559,6 +12495,14 @@ class ChatController
      * @var list<int>
      */
     private array $turnActionIds = [];
+
+    /**
+     * Titre à rédiger après la fin du tour (afterTurn) : conversation, modèle
+     * qui a répondu, échange, contexte de facturation, coût du tour. Null
+     * quand il n'y a rien à rédiger. Remis à zéro à chaque tour.
+     * @var array<string,mixed>|null
+     */
+    private ?array $pendingTitle = null;
 
     /** Plan de travail affiché pendant le tour en cours (PlanTools), ou null. */
     private ?array $turnPlan = null;
@@ -11632,6 +12576,17 @@ class ChatController
     /** Décision d'une opération de fond sur une table : aucune issue dans le fil. */
     private bool $silentOutcome = false;
 
+    /**
+     * Reprise après l'accord d'une carte MCP (McpSuite) : permise seulement
+     * quand la PERSONNE tranche (carte seule ou lot, driveAction /
+     * driveActionsBatch), jamais pour une décision prise par le serveur.
+     */
+    private bool $mcpSuiteOn = false;
+    /** « Tout approuver » en cours : la reprise partira une fois le lot tranché. */
+    private bool $mcpSuiteLot = false;
+    /** Modèle et demande de la reprise, calculés une fois par requête (false = pas encore). */
+    private array|false|null $mcpSuitePlan = false;
+
     /** Approbation groupée en cours : les réponses sont gardées, pas envoyées. */
     private bool $batchMode = false;
     private ?array $batchResult = null;
@@ -11697,6 +12652,13 @@ class ChatController
         $arg = static fn(string $k): ?string => isset($args[$k]) && is_scalar($args[$k]) ? (string)$args[$k] : null;
         $res = static fn(string $k): ?string => isset($result[$k]) && is_scalar($result[$k]) ? (string)$result[$k] : null;
 
+        // Outil d'un connecteur MCP personnalisé (`m<id>_…`) : « Connecteur ·
+        // outil », lus dans la table remplie par son fournisseur.
+        if (preg_match('/^m\d+_/', $name) === 1) {
+            $mcp = McpConnectorTools::labelFor($name);
+            return $mcp !== null ? ['t' => 'mcp_call', 'd' => $mcp['connecteur'] . ' · ' . $mcp['outil']] : null;
+        }
+
         return match ($name) {
             // Image : les références transmises d'abord (ce que la trace doit
             // dire), puis la consigne. Une image refusée n'en porte aucune.
@@ -11716,7 +12678,9 @@ class ChatController
             'rechercher_google_drive'  => ['t' => 'drive_search',
                 'd' => trim(($arg('requete') ?? '')
                     . (($arg('type') ?? '') !== '' ? ' [' . $arg('type') . ']' : '')
+                    . (($arg('type_fichier') ?? '') !== '' ? ' [' . $arg('type_fichier') . ']' : '')
                     . (($arg('dossier') ?? '') !== '' ? ' (dans ' . $arg('dossier') . ')' : ''))],
+            'fichiers_recents_google_drive' => ['t' => 'drive_recent', 'd' => $arg('ordre')],
             'lire_google_drive'        => ['t' => 'drive_read',       'd' => $res('nom') ?? $arg('fichier')],
             // `chemin` = le dossier RÉELLEMENT atteint : « 01-CLIENTS/INITECH »
             // se lit mieux dans la trace que ce que le modèle a tapé.
@@ -11747,6 +12711,18 @@ class ChatController
                 'd' => ($res('canal') ?? $arg('canal')) !== null ? '#' . ltrim((string)($res('canal') ?? $arg('canal')), '#') : null],
             // Teams : le nom RÉSOLU de la conversation ou du canal (le modèle a
             // pu passer une référence ou un lien), sinon ce qu'il a demandé.
+            // SharePoint : la recherche dit ses mots ; une lecture, le nom RÉSOLU
+            // de ce qui a été lu (le modèle a pu passer une référence).
+            'lister_sites_sharepoint'  => ['t' => 'sharepoint_search', 'd' => $arg('recherche')],
+            'rechercher_sharepoint'    => ['t' => 'sharepoint_search', 'd' => $arg('requete')],
+            'parcourir_sharepoint'     => ['t' => 'sharepoint_read',
+                'd' => (is_array($result['emplacement'] ?? null) && is_scalar($result['emplacement']['nom'] ?? null)
+                    ? (string)$result['emplacement']['nom'] : null)
+                    ?? (is_array($result['liste'] ?? null) && is_scalar($result['liste']['nom'] ?? null) ? (string)$result['liste']['nom'] : null)],
+            'lire_fichier_sharepoint'  => ['t' => 'sharepoint_read', 'd' => $res('nom')],
+            'lire_liste_sharepoint'    => ['t' => 'sharepoint_read',
+                'd' => (is_array($result['liste'] ?? null) && is_scalar($result['liste']['nom'] ?? null)
+                    ? (string)$result['liste']['nom'] : null) ?? $res('titre')],
             'lister_conversations_teams' => ['t' => 'teams_search',   'd' => $arg('recherche')],
             'lister_canaux_teams'      => ['t' => 'teams_search',     'd' => $arg('recherche')],
             'rechercher_teams'         => ['t' => 'teams_search',     'd' => $arg('requete')],
@@ -11800,6 +12776,13 @@ class ChatController
                 : (($arg('personne') ?? '') !== '' ? UserSlackService::personDisplay((string)$arg('personne')) : null)],
             'envoyer_message_teams'    => ['t' => $name, 'd' => $arg('conversation_nom') ?? $arg('conversation')],
             'supprimer_tache'          => ['t' => $name, 'd' => null],
+            // SharePoint : le nom du fichier créé, du dossier ; sinon rien (la
+            // référence d'un élément ne se lit pas — la carte le nomme).
+            'creer_fichier_sharepoint', 'creer_dossier_sharepoint' => ['t' => $name, 'd' => $arg('nom')],
+            'deplacer_sharepoint', 'copier_sharepoint' => ['t' => $name, 'd' => $arg('nouveau_nom')],
+            'modifier_fichier_sharepoint', 'supprimer_sharepoint',
+            'creer_element_liste_sharepoint', 'modifier_element_liste_sharepoint',
+            'supprimer_element_liste_sharepoint' => ['t' => $name, 'd' => null],
             // Tables de travail : ce qui a été collecté, croisé, transformé ou
             // remis, et le nombre de lignes une fois connu (résultat).
             WorkTableTools::COLLECT, WorkTableTools::WRITE, WorkTableTools::JOIN,
@@ -11821,6 +12804,10 @@ class ChatController
             ? $result['references']
             : (isset($result['error']) ? [] : ReferenceImages::normalizeWanted($args['references'] ?? []));
         $prompt = isset($args['prompt']) && is_scalar($args['prompt']) ? trim((string)$args['prompt']) : '';
+        // GIF animé rendu : la trace le dit (le handler pose `animation`).
+        if (!empty($result['animation'])) {
+            $prompt = t('GIF animé') . ($prompt !== '' ? ' — ' . $prompt : '');
+        }
         if ($refs === []) {
             return $prompt !== '' ? $prompt : null;
         }
@@ -11932,6 +12919,26 @@ class ChatController
     }
 
     /**
+     * Jetons d'un tour tels qu'ils partent dans la charge `done` : sans ce que
+     * les conditions de Google et de Mistral interdisent de garder (`web_live`,
+     * `grounding`). La charge devient le résultat stocké du job
+     * (`async_jobs.result_json`, purgé après 30 jours) : les sources « en
+     * direct » n'y voyagent que normalisées, sous `web` — que ChatJob retire
+     * du résultat avant qu'il soit gardé. Pure.
+     *
+     * @param array<string, mixed> $tokens
+     * @return array<string, mixed>
+     */
+    public static function tokensForPayload(array $tokens, string $provider): array
+    {
+        unset($tokens['web_live'], $tokens['grounding']);
+        if (WebSearchPolicy::liveOnly($provider)) {
+            unset($tokens['sources'], $tokens['search_results']);
+        }
+        return $tokens;
+    }
+
+    /**
      * Marque une réponse partielle quand l'utilisateur a stoppé la génération :
      * la marque que l'écran a posée au clic (chat.js, renderStoppedReply), à
      * la suite du texte déjà écrit — ou seule, si rien ne l'était. La réponse
@@ -11943,7 +12950,9 @@ class ChatController
         if (trim($partial) === '') {
             return $marker;
         }
-        return rtrim($partial) . "\n\n" . $marker;
+        // Avant un bloc « Sources: » déjà affiché (arrêt juste après lui) :
+        // le bloc reste la fin du texte gardé.
+        return SourceList::appendNote($partial, "\n\n" . $marker);
     }
 
     /**
@@ -12096,14 +13105,55 @@ class ChatController
     }
 
     /**
+     * La consigne « pas de recherche Internet » (WebSearchPolicy) décrit le
+     * modèle qui répond : celle du modèle principal ne vaut pas pour son
+     * secours. Posée si le secours est privé de recherche par la règle sans
+     * écran, retirée sinon.
+     */
+    private static function alignUnattendedSearchNote(string $prompt, bool $webAccess, string $provider, bool $unattended): string
+    {
+        $note     = WebSearchPolicy::unattendedNote();
+        $withheld = $webAccess && !WebSearchPolicy::googleSearchAllowed($provider, $unattended);
+        $has      = str_contains($prompt, $note);
+        if ($withheld && !$has) {
+            return $prompt . "\n\n" . $note;
+        }
+        if (!$withheld && $has) {
+            return str_replace(["\n\n" . $note, $note], '', $prompt);
+        }
+        return $prompt;
+    }
+
+    /**
+     * La consigne de la fiche illustrée (RichResults) décrit, elle aussi, le
+     * modèle qui RÉPOND : un secours qui ne la permet pas (Gemini avec la
+     * recherche Google, Mistral, ou sans recherche) ne la reçoit pas ; un
+     * secours qui la permet la reçoit, même si le principal ne l'avait pas.
+     * Une seule fois. Pure.
+     */
+    private static function alignRichResultsPrompt(string $prompt, bool $offered): string
+    {
+        $fragment = RichResults::promptFragment();
+        $has      = str_contains($prompt, $fragment);
+        if ($offered && !$has) {
+            return $prompt . $fragment;
+        }
+        if (!$offered && $has) {
+            return str_replace($fragment, '', $prompt);
+        }
+        return $prompt;
+    }
+
+    /**
      * Bascule sur le LLM de secours après une erreur "retryable" pré-stream.
      * - Si aucun secours utilisable : rejoue l'erreur côté client (chunk normal)
      *   pour préserver l'UX existante, et retourne un tableau de tokens à zéro.
      * - Sinon : émet un événement SSE `llm_fallback`, recrée un adapter sur le
      *   LLM de secours et stream une nouvelle fois.
      *
-     * @return array{0:string,1:LLMInterface,2:string,3:bool,4:array{input:int,output:int}}
-     *         [nouveau slug LLM, adapter, provider, nativeWebSearch, tokens]
+     * @return array{0:string,1:LLMInterface,2:string,3:bool,4:array{input:int,output:int},5:bool}
+     *         [nouveau slug LLM, adapter, provider, nativeWebSearch, tokens,
+     *          consigne de la fiche illustrée donnée au modèle qui répond]
      */
     private function retryStreamWithFallback(
         string $currentLlm,
@@ -12117,7 +13167,9 @@ class ChatController
         &$streamError = null,
         ?ToolRegistry $registry = null,
         string $toolGuidance = '',
-        array $loopOptions = []
+        array $loopOptions = [],
+        bool $unattended = false,
+        bool $voiceMode = false
     ): array {
         // Cause de la panne, présentée : c'est elle que l'utilisateur doit
         // lire, avec ou sans secours (« Crédit épuisé chez OpenAI »…).
@@ -12139,7 +13191,7 @@ class ChatController
             // et on retourne des tokens nuls pour ne pas casser le flow.
             $streamError = $cause;
             $this->sseEmit(['llm_error' => $streamError]);
-            return [$currentLlm, LLMFactory::make($currentLlm), LLMFactory::provider($currentLlm), false, ['input' => 0, 'output' => 0]];
+            return [$currentLlm, LLMFactory::make($currentLlm), LLMFactory::provider($currentLlm), false, ['input' => 0, 'output' => 0], false];
         }
 
         // Notifie le client de la bascule (toast + mise à jour potentielle du badge).
@@ -12163,7 +13215,11 @@ class ChatController
         // de providers figée (le LLM de secours peut être d'un autre provider).
         [$fbProvider, $fbModel] = $this->parseLlmKeyForCostStars($newLlm);
         $newNativeWebSearch = $webAccess
-            && LlmCatalog::supportsWebSearch($fbProvider ?: $newProvider, (string)$fbModel);
+            && LlmCatalog::supportsWebSearch($fbProvider ?: $newProvider, (string)$fbModel)
+            && WebSearchPolicy::googleSearchAllowed($fbProvider ?: $newProvider, $unattended);
+        $systemPrompt = self::alignUnattendedSearchNote($systemPrompt, $webAccess, $fbProvider ?: $newProvider, $unattended);
+        $newRichOffered = RichResults::offered($newNativeWebSearch, $fbProvider ?: $newProvider, $voiceMode, $unattended);
+        $systemPrompt = self::alignRichResultsPrompt($systemPrompt, $newRichOffered);
 
         try {
             if ($registry !== null && $registry->hasTools() && $newAdapter->supportsToolUse()) {
@@ -12197,7 +13253,51 @@ class ChatController
             $tokens = ['input' => 0, 'output' => 0];
         }
 
-        return [$newLlm, $newAdapter, $newProvider, $newNativeWebSearch, $tokens];
+        return [$newLlm, $newAdapter, $newProvider, $newNativeWebSearch, $tokens, $newRichOffered];
+    }
+
+    /**
+     * Connecteurs MCP personnalisés proposés dans le menu « + » : ceux que la
+     * personne peut utiliser (actifs, groupes, droit), avec l'état de SA
+     * connexion pour un connecteur OAuth (McpConnector::chatRows). Une base en
+     * panne ne casse pas le chat.
+     *
+     * @return list<array>
+     */
+    private static function mcpChatRows(array $user): array
+    {
+        try {
+            return McpConnector::chatRows($user);
+        } catch (\Throwable $e) {
+            error_log('[MCP personnalisé] Menu « + » : ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
+     * Connecteurs MCP prêts pour cette personne (proposés, reliés) mais dont
+     * l'interrupteur est éteint pour ce message : activables par MIA
+     * (« Laisser MIA choisir »), sinon nommés par la note des connecteurs
+     * éteints. Un connecteur OAuth que la personne n'a pas relié n'en est pas.
+     *
+     * @param list<int> $asked connecteurs allumés pour ce message
+     * @return list<array>
+     */
+    private static function mcpAutoConnectors(array $user, array $asked): array
+    {
+        return array_values(array_filter(
+            self::mcpChatRows($user),
+            static fn(array $r): bool => !empty($r['connected']) && !in_array((int)$r['id'], $asked, true)
+        ));
+    }
+
+    /**
+     * Outils d'un connecteur MCP dans la conversation. Fabrique UNIQUE :
+     * connecteur coché ou activé par MIA à la demande.
+     */
+    private static function mcpProvider(array $row, AgentTurn $turn, array $user): McpConnectorTools
+    {
+        return new McpConnectorTools($turn, $row, new McpConnectorService($row, (int)$user['id']));
     }
 
     /**
@@ -12223,6 +13323,8 @@ class ChatController
             // (consentement administrateur), les conversations rester lisibles.
             ConnectorRegistry::TEAMS      => $service instanceof UserTeamsService
                 && ($service->canRead() || $service->canWrite()) ? new TeamsTools($turn, $service) : null,
+            ConnectorRegistry::SHAREPOINT => $service instanceof UserSharePointService && $service->canRead()
+                ? new SharePointTools($turn, $service) : null,
             ConnectorRegistry::TASKS      => $service instanceof UserTasksService && $service->canRead() ? new TasksTools($turn, $service) : null,
             ConnectorRegistry::MSTODO     => $service instanceof UserMicrosoftTodoService && $service->canRead() ? new MicrosoftTodoTools($turn, $service) : null,
             default                       => null,
@@ -12519,7 +13621,7 @@ class ChatController
 
     /**
      * Drapeaux des connecteurs personnels pour les gabarits du chat, dans
-     * l'ordre fixe [drive, gmail, calendar, tasks, outlook, mscalendar, mstodo, teams, slack]
+     * l'ordre fixe [drive, gmail, calendar, tasks, outlook, mscalendar, mstodo, teams, sharepoint, slack]
      * × [feature, connected]. La logique (prérequis + autorisation admin +
      * compte relié) vit dans ConnectorRegistry::chatFeatureState — ici, seule la
      * mise à plat vers les variables attendues par templates/chat/index.php.
@@ -12537,7 +13639,7 @@ class ChatController
                   ConnectorRegistry::CALENDAR, ConnectorRegistry::TASKS,
                   ConnectorRegistry::OUTLOOK, ConnectorRegistry::MSCALENDAR,
                   ConnectorRegistry::MSTODO, ConnectorRegistry::TEAMS,
-                  ConnectorRegistry::SLACK] as $key) {
+                  ConnectorRegistry::SHAREPOINT, ConnectorRegistry::SLACK] as $key) {
             $flags[] = (bool)($state[$key]['feature'] ?? false);
             $flags[] = (bool)($state[$key]['connected'] ?? false);
         }
@@ -12724,6 +13826,11 @@ class ChatController
         $nativeRuns = NativeDeckRun::forMessages($rawMessages, time(), $creditsByMsg);
         // Tables de travail : puce de la zone de saisie et lignes « Voir » (cf. show()).
         [$workTablesChip, $tableLines] = self::workTablesFor($convId, $rawMessages, self::engagedTables($convId, $conversation, $user));
+        // Cartes encore en attente, et les réponses qui les portent : une étape
+        // de plan « en attente » sans carte qui attende ne s'affiche plus ainsi
+        // (PlanTools::forDisplay — même règle que templates/partials/message.php).
+        $pendingActions = DrivePendingAction::pendingForConversation($convId, (int)$user['id']);
+        $cardMessages   = array_flip(array_filter(array_map(static fn(array $a): int => (int)($a['message_id'] ?? 0), $pendingActions)));
 
         // Sérialisation des messages (sans base64 pour performance)
         $messages = [];
@@ -12772,7 +13879,8 @@ class ChatController
                     : null,
                 // Plan de travail affiché pendant la réponse et raison de la
                 // poursuivre (migration 078).
-                'plan'         => $m['role'] === 'assistant' ? (Message::agentOf($m)['plan'] ?? null) : null,
+                'plan'         => $m['role'] === 'assistant' && is_array($msgPlan = Message::agentOf($m)['plan'] ?? null)
+                    ? PlanTools::forDisplay($msgPlan, isset($cardMessages[(int)$m['id']])) : null,
                 'suite'        => $m['role'] === 'assistant' ? (Message::agentOf($m)['suite'] ?? null) : null,
                 'offer'        => $m['role'] === 'assistant' && in_array(Message::agentOf($m)['offer'] ?? null, PolishOffer::OFFERED_KINDS, true)
                     ? Message::agentOf($m)['offer'] : null,
@@ -12783,6 +13891,8 @@ class ChatController
                 'run_html'     => isset($nativeRuns[(int)$m['id']]) ? NativeDeckRun::html($nativeRuns[(int)$m['id']]) : null,
                 // Tables de travail établies par cette réponse : la ligne « Voir », toute rendue.
                 'tables_html'  => isset($tableLines[(int)$m['id']]) ? WorkTableView::lineHtml($tableLines[(int)$m['id']]) : null,
+                // Sources web gardées avec la réponse (null : aucune).
+                'web'          => $m['role'] === 'assistant' ? Message::webOf($m) : null,
                 'llm_badge'    => $m['role'] === 'assistant'
                     ? $this->buildLlmBadgePayload(
                         (string)($m['llm_provider'] ?? ''),
@@ -12828,7 +13938,7 @@ class ChatController
             // Cartes d'approbation encore en attente : elles vivent hors
             // messages, un changement de conversation les perdait jusqu'au
             // rechargement de la page (même liste que show()).
-            'pending_actions' => DrivePendingAction::pendingForConversation($convId, (int)$user['id']),
+            'pending_actions' => $pendingActions,
             // Question de MIA (mémoire) restée sans réponse sous la dernière
             // réponse (même règle que show()).
             'memory_question' => self::pendingMemoryQuestion((int)$user['id'], $convId, $rawMessages),

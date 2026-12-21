@@ -224,7 +224,7 @@
         if (!Browser) return;
         document.addEventListener('click', (ev) => {
             const a = ev.target && ev.target.closest
-                ? ev.target.closest('a[href^="/settings/drive/connect"], a[href^="/settings/gmail/connect"], a[href^="/settings/calendar/connect"], a[href^="/settings/tasks/connect"], a[href^="/settings/outlook/connect"], a[href^="/settings/mscalendar/connect"], a[href^="/settings/mstodo/connect"], a[href^="/settings/teams/connect"], a[href^="/settings/onedrive/connect"]')
+                ? ev.target.closest('a[href^="/settings/drive/connect"], a[href^="/settings/gmail/connect"], a[href^="/settings/calendar/connect"], a[href^="/settings/tasks/connect"], a[href^="/settings/outlook/connect"], a[href^="/settings/mscalendar/connect"], a[href^="/settings/mstodo/connect"], a[href^="/settings/teams/connect"], a[href^="/settings/sharepoint/connect"], a[href^="/settings/onedrive/connect"]')
                 : null;
             if (!a) return;
             ev.preventDefault();

@@ -34,21 +34,29 @@ class DocxExportService
         // a ce flag à false par défaut.
         PhpWordSettings::setOutputEscapingEnabled(true);
 
+        $safeHtml = $this->prepareHtmlForWord($html);
+
         $phpWord = new PhpWord();
         $phpWord->setDefaultFontName('Calibri');
         $phpWord->setDefaultFontSize(11);
-        $section = $phpWord->addSection([
+        $pageStyle = [
             'marginTop'    => 720,  // ≈ 1,27 cm (twips)
             'marginBottom' => 720,
             'marginLeft'   => 720,
             'marginRight'  => 720,
-        ]);
+        ];
+        // Un tableau trop large pour une page en portrait : paysage, comme le
+        // PDF (même seuil, MarkdownHtml::PORTRAIT_MAX_COLUMNS).
+        if (class_exists('HtmlTables') && class_exists('MarkdownHtml')
+            && HtmlTables::maxColumnsInHtml($safeHtml) > MarkdownHtml::PORTRAIT_MAX_COLUMNS) {
+            $pageStyle['orientation'] = 'landscape';
+        }
+        $section = $phpWord->addSection($pageStyle);
 
         if ($companyChrome && class_exists('CompanyDocx')) {
             CompanyDocx::addChrome($section);
         }
 
-        $safeHtml = $this->prepareHtmlForWord($html);
         try {
             // fullHTML=false, preserveWhiteSpace=false : on injecte un fragment.
             Html::addHtml($section, $safeHtml, false, false);
@@ -67,6 +75,12 @@ class DocxExportService
         try {
             $writer = IOFactory::createWriter($phpWord, 'Word2007');
             $writer->save($tmpFile);
+            // Tableaux en largeur fixe, à la largeur de la page : en
+            // ajustement automatique, Word élargit une colonne pour ne pas
+            // couper un mot long et le tableau sort de la marge.
+            if (class_exists('DocxTables')) {
+                DocxTables::fitFile($tmpFile);
+            }
             $binary = (string)file_get_contents($tmpFile);
         } finally {
             if (is_file($tmpFile)) {

@@ -226,8 +226,10 @@ final class ConversationKnowledgeBaseTest extends TestCase
     public function testLesTroisSitesRagResolventLesDeuxOrigines(): void
     {
         $src = $this->chatSource();
-        $this->assertSame(4, substr_count($src, 'ConversationKnowledgeBase::mergeForTurn('));
-        $this->assertSame(4, substr_count($src, 'ConversationKnowledgeBase::selectedKbsForTurn('));
+        // Envoi (la régénération y passe aussi), présentation, recherche
+        // multi-sources et tables engagées.
+        $this->assertSame(3, substr_count($src, 'ConversationKnowledgeBase::mergeForTurn('));
+        $this->assertSame(3, substr_count($src, 'ConversationKnowledgeBase::selectedKbsForTurn('));
     }
 
     /**
@@ -249,26 +251,30 @@ final class ConversationKnowledgeBaseTest extends TestCase
     public function testLeBudgetRagNEstPlusConditionneAUnAssistant(): void
     {
         $src = $this->chatSource();
-        $this->assertSame(2, substr_count($src, '$budget = $profile ? $ragBudget : 0;'));
+        // Le budget d'extraits (RagSelection) vaut aussi SANS assistant dès
+        // qu'une base est cochée ; $ragBudget lui-même reste inconditionnel.
+        $this->assertSame(1, substr_count($src, '$injectBudget   = $profile || $kbs !== [] ? RagSelection::injectBudget($ragBudget) : 0;'));
+        $this->assertStringNotContainsString('if ($profile) {' . "\n" . '            $ragBudget', $src);
         $this->assertStringNotContainsString("\$budget   = 0;\n        if (\$profile) {", $src);
         $this->assertStringNotContainsString("\$budget = 0;\n        if (\$profile) {", $src);
     }
 
     /**
      * P2 : sans assistant, $kbs peut être non vide — la garde est nécessaire.
-     * Quatre sites : envoi, régénération, présentation, et la recherche
-     * multi-sources (IntentTools) qui interroge aussi les bases du message.
+     * Trois sites : envoi (la régénération y passe aussi), présentation, et
+     * la recherche multi-sources (IntentTools) qui interroge aussi les bases
+     * du message.
      */
     public function testLImputationDeFacturationToleLAbsenceDAssistant(): void
     {
         $src = $this->chatSource();
-        $this->assertSame(4, substr_count($src, "'profile_id'      => \$profile ? (int)\$profile['id'] : null,"));
+        $this->assertSame(3, substr_count($src, "'profile_id'      => \$profile ? (int)\$profile['id'] : null,"));
         $this->assertStringNotContainsString("'profile_id'      => (int)\$profile['id'],", $src);
     }
 
     public function testLaTraceDistingueLesDeuxOrigines(): void
     {
-        $this->assertSame(2, substr_count($this->chatSource(), 'ConversationKnowledgeBase::traceDetail('));
+        $this->assertSame(1, substr_count($this->chatSource(), 'ConversationKnowledgeBase::traceDetail('));
     }
 
     public function testLHistoriqueJsonPorteLesBasesDeLaConversation(): void

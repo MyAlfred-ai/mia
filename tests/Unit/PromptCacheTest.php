@@ -66,7 +66,9 @@ final class PromptCacheTest extends TestCase
     {
         $src = AgentSource::chat();
         $this->assertStringContainsString('$loopOptions = self::toolLoopOptions($convId, $engagedConnectors, $voiceMode) + [', $src);
-        $this->assertSame(3, substr_count($src, "\$loopOptions\n                );"),
+        $this->assertSame(3, substr_count($src, "\$loopOptions\n                );")
+            + substr_count($src, "\$loopOptions, \$unattended\n                );")
+            + substr_count($src, "\$loopOptions, \$unattended, \$voiceMode\n                );"),
             'L’appel principal, le passage au secours ET l’appel du secours portent les options.');
     }
 }

@@ -74,9 +74,12 @@ final class LlmRetirementTest extends TestCase
     {
         LlmCatalog::setToday('2026-10-14');
         $attendus = [
-            'o3'            => ['2026-12-11', 'gpt-5.6-sol'],
-            'gpt-5-mini'    => ['2026-12-11', 'gpt-5.6-terra'],
-            'gpt-5.3-codex' => ['2027-04-01', 'gpt-6-sol'],
+            // Remplaçants désignés relus le 2026-12-09.
+            'o3'            => ['2026-12-11', 'gpt-6.2-sol'],
+            'gpt-5-mini'    => ['2026-12-11', 'gpt-6.1-terra'],
+            'gpt-5.3-codex' => ['2027-04-01', 'gpt-6.2-sol'],
+            'gpt-5.1'       => ['2027-04-01', 'gpt-6.2-sol'],
+            'gpt-5.4-nano'  => ['2027-04-01', 'gpt-6-luna'],
         ];
         foreach ($attendus as $modele => [$date, $remplacant]) {
             $arret = LlmCatalog::retirement('openai', $modele);
@@ -84,8 +87,7 @@ final class LlmRetirementTest extends TestCase
             $this->assertSame($date, $arret['date'], $modele);
             $this->assertSame($remplacant, $arret['replacement'], $modele);
         }
-        // GPT-6 Sol n'est pas au catalogue : son identifiant tient lieu de libellé.
-        $this->assertSame('gpt-6-sol', LlmCatalog::retirement('openai', 'gpt-5.3-codex')['replacement_label']);
+        $this->assertSame('GPT-6.2 Sol', LlmCatalog::retirement('openai', 'gpt-5.3-codex')['replacement_label']);
     }
 
     /**
@@ -97,18 +99,18 @@ final class LlmRetirementTest extends TestCase
     public function testLesSixModelesDuCourrielDOpenAiSArretentLe11Decembre2026(): void
     {
         $attendus = [
-            'gpt-5'                 => 'gpt-5.6-sol',
-            'gpt-5-2025-08-07'      => 'gpt-5.6-sol',
-            'gpt-5-mini'            => 'gpt-5.6-terra',
-            'gpt-5-mini-2025-08-07' => 'gpt-5.6-terra',
-            'gpt-5-nano'            => 'gpt-5.6-luna',
-            'gpt-5-nano-2025-08-07' => 'gpt-5.6-luna',
-            'gpt-5-pro'             => 'gpt-5.6-sol',
-            'gpt-5-pro-2025-10-06'  => 'gpt-5.6-sol',
-            'o3'                    => 'gpt-5.6-sol',
-            'o3-2025-04-16'         => 'gpt-5.6-sol',
-            'o3-pro'                => 'gpt-5.6-sol',
-            'o3-pro-2025-06-10'     => 'gpt-5.6-sol',
+            'gpt-5'                 => 'gpt-6.2-sol',
+            'gpt-5-2025-08-07'      => 'gpt-6.2-sol',
+            'gpt-5-mini'            => 'gpt-6.1-terra',
+            'gpt-5-mini-2025-08-07' => 'gpt-6.1-terra',
+            'gpt-5-nano'            => 'gpt-6-luna',
+            'gpt-5-nano-2025-08-07' => 'gpt-6-luna',
+            'gpt-5-pro'             => 'gpt-6.2-sol',
+            'gpt-5-pro-2025-10-06'  => 'gpt-6.2-sol',
+            'o3'                    => 'gpt-6.2-sol',
+            'o3-2025-04-16'         => 'gpt-6.2-sol',
+            'o3-pro'                => 'gpt-6.2-sol',
+            'o3-pro-2025-06-10'     => 'gpt-6.2-sol',
         ];
         LlmCatalog::setToday('2026-12-10');
         foreach ($attendus as $modele => $remplacant) {
@@ -242,14 +244,14 @@ final class LlmRetirementTest extends TestCase
     public function testToutModeleProposeUnJourResteConnuDuCatalogue(): void
     {
         $proposes = [
-            'openai' => ['gpt-4.1', 'gpt-4.1-mini', 'gpt-4.5-preview', 'gpt-4o', 'gpt-4o-mini', 'gpt-4o-search-preview', 'gpt-5-mini', 'gpt-5-mini-2025-08-07', 'gpt-5.2', 'gpt-5.3-chat-latest', 'gpt-5.3-codex', 'gpt-5.4', 'gpt-5.4-2026-03-05', 'gpt-5.5', 'gpt-5.5-pro', 'gpt-5.6', 'gpt-5.6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-6-astra', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'o3', 'o4-mini'],
+            'openai' => ['gpt-4.1', 'gpt-4.1-mini', 'gpt-4.5-preview', 'gpt-4o', 'gpt-4o-mini', 'gpt-4o-search-preview', 'gpt-5-mini', 'gpt-5-mini-2025-08-07', 'gpt-5.2', 'gpt-5.3-chat-latest', 'gpt-5.3-codex', 'gpt-5.4', 'gpt-5.4-2026-03-05', 'gpt-5.5', 'gpt-5.5-pro', 'gpt-5.6', 'gpt-5.6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-6-astra', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.3-astra', 'o3', 'o4-mini'],
             'anthropic' => ['claude-fable-5', 'claude-fable-5-1', 'claude-fable-5-2', 'claude-haiku-4-5-20251001', 'claude-haiku-5-5', 'claude-opus-4-6', 'claude-opus-4-7', 'claude-opus-4-8', 'claude-opus-5', 'claude-opus-5-5', 'claude-sonnet-4-6', 'claude-sonnet-5', 'claude-sonnet-5-5'],
-            'mistral' => ['codestral-2508', 'codestral-latest', 'mistral-large-2512', 'mistral-large-4-0', 'mistral-large-latest', 'mistral-medium-2508', 'mistral-medium-2604', 'mistral-medium-3-5', 'mistral-medium-latest', 'mistral-small-2506', 'mistral-small-2603', 'mistral-small-latest'],
+            'mistral' => ['codestral-2508', 'codestral-latest', 'mistral-5-0-flash', 'mistral-5-0-nano', 'mistral-large-2512', 'mistral-large-4-0', 'mistral-large-latest', 'mistral-medium-2508', 'mistral-medium-2604', 'mistral-medium-3-5', 'mistral-medium-latest', 'mistral-small-2506', 'mistral-small-2603', 'mistral-small-latest'],
             'perplexity' => ['sonar', 'sonar-pro', 'sonar-reasoning', 'sonar-reasoning-pro'],
             'gemini' => ['gemini-2.0-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-flash-preview-04-17', 'gemini-2.5-pro', 'gemini-2.5-pro-preview-03-25', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite', 'gemini-3.1-flash-lite-preview', 'gemini-3.1-pro-preview', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.7-flash', 'gemini-3.8-flash', 'gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon'],
             'deepseek' => ['deepseek-chat', 'deepseek-flash', 'deepseek-reasoner'],
-            'moonshot' => ['kimi-k2.6', 'kimi-k3'],
-            'zai' => ['glm-5.2', 'glm-5.3', 'glm-5.3-flash'],
+            'moonshot' => ['kimi-k2.6', 'kimi-k3', 'kimi-k3.1-pro'],
+            'zai' => ['glm-5.2', 'glm-5.3', 'glm-5.3-flash', 'glm-5.4'],
         ];
         // `gpt-5.6-pro` (au catalogue du 27/06 au 07/10/2026) n'a jamais
         // existé chez OpenAI, qui sert le mode Pro par `gpt-5.6-sol` : aucune
@@ -394,7 +396,7 @@ final class LlmRetirementTest extends TestCase
             ],
             []
         ));
-        $this->assertStringContainsString('GPT-5 Nano (le 11/12/2026, remplaçant : GPT-5.6 Luna)', $s['llm_arret_annonce']['text']);
+        $this->assertStringContainsString('GPT-5 Nano (le 11/12/2026, remplaçant : GPT-6 Luna)', $s['llm_arret_annonce']['text']);
         $this->assertStringContainsString('o4-mini (depuis le 23/10/2026, remplaçant : GPT-5.6 Terra)', $s['llm_modeles_arretes']['text']);
     }
 

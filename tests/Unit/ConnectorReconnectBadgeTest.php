@@ -256,7 +256,7 @@ final class ConnectorReconnectBadgeTest extends TestCase
         $js = self::lire('public/assets/js/chat.js');
         $this->assertStringContainsString('.plus-menu-row[data-reason="reconnect"]', $js);
         $this->assertStringContainsString(
-            "if (reason === 'reconnect') window.location.href = '/settings/connections#connector-' + c.name;",
+            "if (reason === 'reconnect') window.location.href = '/settings/connections#connector-' + c.name.replace(':', '-');",
             $js
         );
         // Le point ambre du « + » s'allume aussi : c'est dans ce menu que la ligne mène à la

@@ -413,8 +413,9 @@ final class SlackTools extends AbstractToolProvider
                 . "Slack approuvé part RÉELLEMENT et devient aussitôt visible de tout le canal — tu ne "
                 . "pourras ni le corriger ni le supprimer ensuite. Chaque publication est donc soumise à son "
                 . "approbation : l'outil renvoie `en_attente_approbation` et une carte s'affiche sous ta "
-                . "réponse. N'affirme JAMAIS que le message est parti : annonce qu'il attend son approbation, "
-                . "en résumant le canal visé et le contenu. Pour répondre à un message existant, passe son "
+                . "réponse, qui montre le message EN ENTIER (modifiable avant publication). N'affirme JAMAIS "
+                . "que le message est parti : annonce qu'il attend son approbation, en résumant en une phrase "
+                . "le canal visé et l'intention — sans recopier le message. Pour répondre à un message existant, passe son "
                 . "identifiant dans `repondre_a` plutôt que d'ouvrir une nouvelle discussion dans le canal.";
             if ($canDirect) {
                 $txt .= " Pour écrire à UNE personne plutôt que dans un canal, passe-la dans `personne` (nom, pseudo "

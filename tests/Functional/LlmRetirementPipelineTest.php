@@ -92,7 +92,7 @@ final class LlmRetirementPipelineTest extends DatabaseTestCase
         $this->assertSame('gpt-5-nano', ApiKey::getModel('openai'));
         $constats = array_column(AdminAttention::current(), null, 'id');
         $this->assertStringContainsString('o4-mini (le 23/10/2026, remplaçant : GPT-5.6 Terra)', $constats['llm_arret_annonce']['text']);
-        $this->assertStringContainsString('GPT-5 (figé) (le 11/12/2026, remplaçant : GPT-5.6 Sol)', $constats['llm_arret_annonce']['text']);
+        $this->assertStringContainsString('GPT-5 (figé) (le 11/12/2026, remplaçant : GPT-6.2 Sol)', $constats['llm_arret_annonce']['text']);
 
         LlmCatalog::setToday('2026-11-12');
         AdminAttention::forget();

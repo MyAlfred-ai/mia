@@ -52,6 +52,10 @@ final class I18nContractTest extends TestCase
         'public/assets/js/generated-files.js',
         // Choix proposés en boutons sous une réponse.
         'public/assets/js/choice-buttons.js',
+        // Sources web en pastille sous une réponse : aucun texte (window.WEB_SOURCES).
+        'public/assets/js/web-sources.js',
+        // Fiche illustrée en tête d'une réponse web : aucun texte (window.WEB_FICHE).
+        'public/assets/js/web-fiche.js',
         // Idées d'utilisation de la zone de saisie (phrases traduites côté serveur).
         'public/assets/js/composer-hints.js',
         // Tâches programmées : formulaire (aperçu, contrôles) et liste.
@@ -65,6 +69,8 @@ final class I18nContractTest extends TestCase
         'public/assets/js/html-preview.js',
         // Volet « Avancement » d'une exécution dans le chat : aucun texte (HTML du serveur).
         'public/assets/js/workflow-progress.js',
+        // Volet « Améliorer avec MIA » de l'éditeur : aucun texte (HTML et gabarits du serveur).
+        'public/assets/js/workflow-improve.js',
         // Palette ⌘K : aucun texte (tout vient de window.MIA_PALETTE).
         'public/assets/js/command-palette.js',
         // Carte de réalisation d'une « Version soignée » : aucun texte (posés par la carte).
@@ -106,6 +112,14 @@ final class I18nContractTest extends TestCase
         'src/Memory/MemoryQuestions.php',
         'src/Connectors/ConnectorContext.php',
         'src/Connectors/ConnectorRegistry.php',
+        // Connecteurs MCP personnalisés : saisie, erreurs présentées, écran.
+        'src/Mcp/McpConnector.php',
+        'src/Mcp/McpConnectorService.php',
+        'src/Controllers/McpConnectorController.php',
+        'src/Agent/Tools/McpConnectorTools.php',
+        'src/Mcp/McpOAuth.php',
+        'src/Mcp/McpUserConnection.php',
+        'src/Controllers/McpConnectionController.php',
         // Cartes d'approbation (affichées à l'utilisateur avant toute écriture).
         'src/Drive/UserDriveService.php',
         'src/Gmail/UserGmailService.php',
@@ -153,6 +167,8 @@ final class I18nContractTest extends TestCase
         'src/Files/FileDelivery.php',
         // Choix en boutons : le prompt qui en enseigne la forme (exemple compris).
         'src/Helpers/ChoiceButtons.php',
+        // Fiche illustrée d'une réponse web : textes de l'encadré (RichResults::clientConfig).
+        'src/Web/RichResults.php',
         // Idées d'utilisation affichées dans la zone de saisie vide.
         'src/Helpers/ComposerHints.php',
         'src/Files/FileFormats.php',
@@ -204,6 +220,16 @@ final class I18nContractTest extends TestCase
         'src/Workflow/WorkflowProgress.php',
         // Brique « Appeler un workflow » : points « À régler », refus de paramètres.
         'src/Workflow/WorkflowCall.php',
+        // « Améliorer avec MIA » : critères (libellés, aides), refus de la demande.
+        'src/Workflow/WorkflowImprove.php',
+        // « Améliorer avec MIA » : cartes des propositions (effets, avant / après).
+        'src/Workflow/WorkflowImproveView.php',
+        // « Améliorer avec MIA » : refus des routes, analyse rattrapée.
+        'src/Workflow/WorkflowImproveActions.php',
+        // « Améliorer avec MIA » : refus d'un changement (montrés à l'application).
+        'src/Workflow/WorkflowImproveOps.php',
+        'src/Workflow/WorkflowImproveGuard.php',
+        'src/Workflow/WorkflowImproveStructure.php',
         'src/Connectors/OutgoingAttachments.php',
         'src/Controllers/WorkflowHookController.php',
         'src/Models/Workflow.php',
@@ -262,6 +288,7 @@ final class I18nContractTest extends TestCase
         'src/Logs/LogView.php',
         'src/Controllers/LogsController.php',
         'src/Backup/BackupService.php',
+        'src/Backup/BackupStore.php',
         'src/Controllers/BackupController.php',
         'src/Controllers/PruningController.php',
         'src/Slack/SlackApp.php',
@@ -310,6 +337,7 @@ final class I18nContractTest extends TestCase
         'templates/settings/connections.php',
         // Carte « Claude dans Office » de Comptes connectés (jeton personnel).
         'templates/settings/partials/office-addin-card.php',
+        'templates/settings/partials/mcp-connector-card.php',
         'templates/workflows/index.php',
         'templates/workflows/new.php',
         'templates/workflows/edit.php',
@@ -319,6 +347,11 @@ final class I18nContractTest extends TestCase
         'templates/workflows/partials/history-journal.php',
         // Volet « Avancement » d'une exécution, dans sa conversation.
         'templates/workflows/partials/run-progress.php',
+        // « Améliorer avec MIA » : volet de l'éditeur et cartes des propositions.
+        'templates/workflows/partials/improve-panel.php',
+        'templates/workflows/partials/improve-card.php',
+        'templates/workflows/partials/improve-applied.php',
+        'templates/workflows/partials/improve-structure.php',
         'templates/settings/creations.php',
         'templates/settings/oauth-done.php',
         'templates/settings/memory.php',
@@ -333,6 +366,12 @@ final class I18nContractTest extends TestCase
         'templates/admin/profiles/show.php',
         'templates/admin/profiles/edit.php',
         'templates/admin/knowledge-bases.php',
+        // Recherche Google Drive : moteur MCP de Google (essai) et son réglage.
+        'templates/admin/connectors-google-mcp.php',
+        'templates/admin/connectors-mcp.php',
+        'templates/admin/partials/mcp-connectors-section.php',
+        'templates/admin/partials/mcp-test-result.php',
+        'templates/admin/partials/google-mcp-card.php',
         'templates/admin/knowledge-bases/edit.php',
         'templates/admin/knowledge-bases/show.php',
         // Tables permanentes : création, fiche (lignes, colonnes, import), aperçu de la liste.

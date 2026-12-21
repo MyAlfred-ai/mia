@@ -32,20 +32,8 @@ class Database
         }
 
         if (self::$instance === null) {
-            $dsn = sprintf(
-                'mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',
-                DB_HOST,
-                DB_PORT,
-                DB_NAME
-            );
-
             try {
-                self::$instance = new PDO($dsn, DB_USER, DB_PASS, [
-                    PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                    PDO::ATTR_EMULATE_PREPARES   => false,
-                    self::initCommandAttribute() => "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci",
-                ]);
+                self::$instance = new PDO(self::dsn(), DB_USER, DB_PASS, self::options());
             } catch (PDOException $e) {
                 // Le message brut de PDO est journalisé (il porte le détail
                 // utile) mais n'est JAMAIS renvoyé au client.
@@ -62,6 +50,52 @@ class Database
         }
 
         return self::$instance;
+    }
+
+    /**
+     * Connexion À PART dont les résultats sont lus AU FIL DE L'EAU : PDO MySQL
+     * met sinon toute la réponse en mémoire avant la première ligne (une
+     * grosse table dépasserait la limite de PHP). Pour parcourir de gros
+     * volumes en lecture seule (export de la sauvegarde). Tant qu'une requête
+     * n'est pas lue jusqu'au bout, cette connexion n'en accepte pas d'autre :
+     * d'où une connexion dédiée, jamais l'instance partagée. Migrations
+     * appliquées et panne présentée par getInstance(), comme partout.
+     */
+    public static function streamingConnection(): PDO
+    {
+        self::getInstance();
+        try {
+            return new PDO(self::dsn(), DB_USER, DB_PASS, self::options() + [
+                self::bufferedQueryAttribute() => false,
+            ]);
+        } catch (PDOException $e) {
+            error_log('[db] connexion impossible : ' . $e->getMessage());
+            throw new DatabaseUnavailableException(self::messageConnexion($e), 0, $e);
+        }
+    }
+
+    private static function dsn(): string
+    {
+        return sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', DB_HOST, DB_PORT, DB_NAME);
+    }
+
+    /** @return array<int, mixed> options de toute connexion de l'application */
+    private static function options(): array
+    {
+        return [
+            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES   => false,
+            self::initCommandAttribute() => "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci",
+        ];
+    }
+
+    /** Même raison que initCommandAttribute() : la constante de PHP 8.5 d'abord. */
+    private static function bufferedQueryAttribute(): int
+    {
+        return defined('Pdo\Mysql::ATTR_USE_BUFFERED_QUERY')
+            ? (int)constant('Pdo\Mysql::ATTR_USE_BUFFERED_QUERY')
+            : (int)constant('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY');
     }
 
     /** Verrou nommé MySQL : une seule migration à la fois, tous conteneurs confondus. */

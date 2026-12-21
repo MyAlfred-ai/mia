@@ -140,6 +140,12 @@ final class OutlookCalendarTools extends AbstractToolProvider
                 } catch (\RuntimeException $e) {
                     return ['error' => $e->getMessage()];
                 }
+                // Répétition qui ne donne qu'une date : évènement unique, et la
+                // carte comme la file d'approbation n'en gardent aucune trace.
+                $single = UserCalendarService::singleDateArgs($args, isset($payload['recurrence']));
+                if ($single !== null) {
+                    $args = $single;
+                }
                 // Salle libre sur ce créneau ? Vu AVANT la carte : elle le dit,
                 // et le modèle propose une autre salle plutôt qu'un refus plus tard.
                 $ctx = $msCalendarService->roomCheck(
@@ -147,10 +153,10 @@ final class OutlookCalendarTools extends AbstractToolProvider
                     $payload,
                     isset($payload['recurrence'])
                 );
-                return self::withRoomWarning(
+                return self::withSingleDateNote(self::withRoomWarning(
                     $queueConnectorWrite(UserOutlookCalendarService::TOOL_CREATE, $args, $ctx !== [] ? $ctx : null),
                     $ctx
-                );
+                ), $single !== null);
             };
             $toolHandlers['modifier_evenement_agenda_outlook'] = function (array $args) use ($queueConnectorWrite, $msCalendarService) {
                 $this->sseEmit(['phase' => 'mscalendar_read']);
@@ -192,6 +198,15 @@ final class OutlookCalendarTools extends AbstractToolProvider
             unset($args['salle']);
         }
         return $args;
+    }
+
+    /** Résultat de la file d'approbation, complété quand une répétition n'a donné qu'une date. */
+    private static function withSingleDateNote(array $result, bool $single): array
+    {
+        if ($single && !isset($result['error'])) {
+            $result['note'] = trim((string)($result['note'] ?? '') . ' ' . UserCalendarService::SINGLE_OCCURRENCE_NOTE);
+        }
+        return $result;
     }
 
     /** Résultat de la file d'approbation, complété quand la salle semble prise. */
@@ -320,10 +335,10 @@ final class OutlookCalendarTools extends AbstractToolProvider
                         'invites' => ['type' => 'string', 'description' => "Adresses email des invités OBLIGATOIRES (des personnes), séparées par des virgules. Vide = évènement personnel, aucune invitation."],
                         'invites_optionnels' => ['type' => 'string', 'description' => "Adresses email des invités FACULTATIFS, séparées par des virgules."],
                     ] + $options + [
-                        'recurrence' => ['type' => 'string', 'enum' => UserOutlookCalendarService::RECURRENCES, 'description' => "Répétition. Omets pour un évènement unique. Le `debut` est la première occurrence."],
+                        'recurrence' => ['type' => 'string', 'enum' => UserOutlookCalendarService::RECURRENCES, 'description' => "Répétition, SEULEMENT si l'utilisateur demande une réunion qui revient (chaque semaine, chaque mois…). Réunion unique : omets `recurrence` et tous les `recurrence_*`. Le `debut` est la première occurrence."],
                         'recurrence_intervalle' => ['type' => 'integer', 'description' => "Tous les N jours / semaines / mois / ans (défaut : 1 ; 2 = une semaine sur deux)."],
                         'recurrence_jours' => ['type' => 'string', 'description' => "Récurrence hebdomadaire : jours, séparés par des virgules (ex. « lundi, jeudi »). Défaut : le jour du début."],
-                        'recurrence_fin' => ['type' => 'string', 'description' => "Dernier jour de la série, AAAA-MM-JJ (optionnel)."],
+                        'recurrence_fin' => ['type' => 'string', 'description' => "Dernier jour de la série, AAAA-MM-JJ (optionnel). Jamais la date de la réunion elle-même : ce n'est pas sa fin (cf. `fin`)."],
                         'recurrence_occurrences' => ['type' => 'integer', 'description' => "Nombre d'occurrences, si aucune date de fin (optionnel). Ni l'un ni l'autre = sans fin."],
                         'agenda'  => ['type' => 'string', 'description' => "Id de l'agenda cible. Vide = agenda principal."],
                     ],

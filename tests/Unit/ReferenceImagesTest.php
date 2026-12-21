@@ -522,13 +522,13 @@ final class ReferenceImagesTest extends TestCase
         $imagine = self::method($src, 'public function runImagine(');
         $this->assertStringContainsString('ConversationKnowledgeBase::selectedKbsForTurn($convId, $user)', $imagine);
         $this->assertStringContainsString('ReferenceImages::forTurn($profile, KnowledgeBase::partitionByBackend($kbs)[1])', $imagine);
-        $this->assertStringContainsString('$this->prepareImageRequest($conv, $history, $prompt, $canEdit, $references, $profile)', $imagine);
+        $this->assertStringContainsString('$this->prepareImageRequest($conv, $history, $prompt, $canEdit, $references, $profile, null, $context, $animate, $canAnimate)', $imagine);
         $this->assertStringContainsString('ReferenceImages::loadMany(', $imagine);
         $this->assertStringContainsString('Message::setActions((int)$msg[\'id\'], $this->actionTrace)', $imagine);
         $this->assertStringContainsString("'actions' => \$this->actionTrace", $imagine);
 
         $prepare = self::method($src, 'private function prepareImageRequest(');
-        $this->assertStringContainsString("if (\$digest === '' && \$references === [])", $prepare,
+        $this->assertStringContainsString('if ($nothing && $references === [])', $prepare,
             'Avec des références, la première demande passe aussi par le choix.');
         $this->assertStringContainsString('ReferenceImages::promptList($references', $prepare);
     }

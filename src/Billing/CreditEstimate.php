@@ -64,6 +64,9 @@ final class CreditEstimate
         UsageSource::MAP_TOOL          => ['input' => 3000, 'output' => 2500],
         UsageSource::PRESENTATION_TOOL => ['input' => 6000, 'output' => 9000],
         UsageSource::WORKFLOW_JUDGE    => ['input' => 2500, 'output' => 120],
+        // Analyse d'un workflow (« Améliorer avec MIA ») : le brouillon décrit,
+        // les faits des lancements, jusqu'à six propositions.
+        UsageSource::WORKFLOW_IMPROVE  => ['input' => 9000, 'output' => 2500],
         // Préparation de la demande d'une image (prompt visuel rédigé par un
         // modèle) : quelques centaines de jetons dans chaque sens.
         UsageSource::IMAGE_PROMPT      => ['input' => 700, 'output' => 350],

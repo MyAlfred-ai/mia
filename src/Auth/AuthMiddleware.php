@@ -49,7 +49,26 @@ class AuthMiddleware
             Session::destroy();
             self::denyUnauthenticated('inactive');
         }
+        // Le numéro désigne désormais une AUTRE personne (restauration d'une
+        // sauvegarde dont les comptes diffèrent) : la session ne passe jamais
+        // d'une personne à l'autre. L'adresse ne change pas autrement que par
+        // Mon profil, qui rafraîchit la session (refreshUser).
+        if (!self::sameAccount((array)Session::currentUser(), $fresh)) {
+            Session::destroy();
+            self::denyUnauthenticated('account_changed');
+        }
         Session::set('user', $fresh);
+    }
+
+    /**
+     * La session et le compte relu désignent-ils la même personne ? Faute
+     * d'adresse d'un côté, on ne peut rien dire : oui.
+     */
+    public static function sameAccount(array $session, array $fresh): bool
+    {
+        $a = mb_strtolower(trim((string)($session['email'] ?? '')));
+        $b = mb_strtolower(trim((string)($fresh['email'] ?? '')));
+        return $a === '' || $b === '' || $a === $b;
     }
 
     /**

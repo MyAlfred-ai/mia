@@ -34,7 +34,8 @@ Deux façons de le faire :
    est remplacé par sa valeur — *« une affiche pour @[Informations de départ › Évènement] »*.
 4. Pour une image, **Format et fond** : le **format** (celui de l'outil, carré, paysage ou
    portrait), **Fond transparent** — le fichier passe alors en PNG — et le **format du fichier**
-   (celui de l'outil, PNG, JPEG ou WebP). Seuls les réglages que l'outil accepte sont proposés. Pour
+   (celui de l'outil, PNG, JPEG, WebP, ou **GIF animé** avec un outil sur GPT Image 2.6 — il part
+   animé par email). Seuls les réglages que l'outil accepte sont proposés. Pour
    une page illustrée, le **style des illustrations**.
 5. **Remet au dossier** : nommez la pièce. Cochez **Je relis le résultat avant la suite** pour
    l'approuver, ou la renvoyer avec une remarque.

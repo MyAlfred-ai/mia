@@ -32,7 +32,7 @@ final class GlmKimiPerplexityTest extends TestCase
 
     public function testGlm53EtSaVersionFlashSontAuCatalogueSansDevenirLeDefaut(): void
     {
-        $this->assertSame(['glm-5.3-flash', 'glm-5.3', 'glm-5.2'], array_keys(LlmCatalog::models('zai')), 'du plus récent au plus ancien');
+        $this->assertSame(['glm-5.4', 'glm-5.3-flash', 'glm-5.3', 'glm-5.2'], array_keys(LlmCatalog::models('zai')), 'du plus récent au plus ancien');
         $this->assertSame('glm-5.2', LlmCatalog::defaultModel('zai'), 'un nouveau modèle ne devient pas le défaut en silence');
 
         foreach (['glm-5.3' => 'GLM 5.3', 'glm-5.3-flash' => 'GLM 5.3 Flash'] as $id => $label) {
@@ -57,6 +57,32 @@ final class GlmKimiPerplexityTest extends TestCase
         $this->assertSame(1.40, $glm53['cache_write'], 'aucune surfacturation à l\'écriture de cache');
         $this->assertSame(['tool_choice_none' => false, 'tool_message_name' => false, 'reasoning_echo' => true],
             LlmCatalog::toolCallingDialect('zai'), 'tool_choice « only supports auto », raisonnement rendu dans la boucle');
+    }
+
+    public function testGlm54(): void
+    {
+        // Fiche, grille et guide Thinking Mode relus le 2026-12-09.
+        $info = LlmCatalog::model('zai', 'glm-5.4');
+        $this->assertSame('GLM 5.4', $info['label']);
+        $this->assertSame('glm-5.2', LlmCatalog::defaultModel('zai'), 'pas le défaut');
+        $this->assertSame(1000000, LlmCatalog::contextWindow('zai', 'glm-5.4'));
+        $this->assertTrue(LlmCatalog::acceptsImages('zai', 'glm-5.4'));
+        $this->assertTrue(LlmCatalog::supportsToolUse('zai', 'glm-5.4'));
+        $this->assertTrue(LlmCatalog::supportsTemperature('zai', 'glm-5.4'));
+        $this->assertFalse(LlmCatalog::supportsWebSearch('zai', 'glm-5.4'));
+        $p = LlmCatalog::pricing('zai', 'glm-5.4');
+        $this->assertSame([1.40, 4.40, 0.26, 1.40], [$p['input'], $p['output'], $p['cached_input'], $p['cache_write']]);
+
+        // Raisonnement des tours précédents gardé PAR DÉFAUT chez 5.4 : MIA
+        // ne le conserve pas, elle demande `clear_thinking: true`, à chaque
+        // requête (flux simple et boucle d'outils) — jamais pour les autres.
+        $this->assertSame(['thinking' => ['type' => 'enabled', 'clear_thinking' => true]], ZaiAdapter::requestExtras('glm-5.4'));
+        foreach (['glm-5.3', 'glm-5.3-flash', 'glm-5.2'] as $id) {
+            $this->assertSame([], ZaiAdapter::requestExtras($id), $id);
+        }
+        $source = (string)file_get_contents(ROOT . '/src/LLM/ZaiAdapter.php');
+        $this->assertStringContainsString('$payload += self::requestExtras($this->model);', $source);
+        $this->assertStringContainsString('return self::requestExtras($this->model);', $source);
     }
 
     public function testLaVersionFlashRecoitLesImagesLesAutresLeTexte(): void
@@ -84,7 +110,7 @@ final class GlmKimiPerplexityTest extends TestCase
 
     public function testKimiK3AjusteEtK26Ajoute(): void
     {
-        $this->assertSame(['kimi-k3', 'kimi-k2.6'], array_keys(LlmCatalog::models('moonshot')));
+        $this->assertSame(['kimi-k3.1-pro', 'kimi-k3', 'kimi-k2.6'], array_keys(LlmCatalog::models('moonshot')));
         $this->assertSame('kimi-k3', LlmCatalog::defaultModel('moonshot'));
 
         $this->assertSame(1048576, LlmCatalog::contextWindow('moonshot', 'kimi-k3'));
@@ -101,6 +127,24 @@ final class GlmKimiPerplexityTest extends TestCase
         $this->assertNull(LlmCatalog::maxOutputTokens('moonshot', 'kimi-k2.6'), 'entrée + plafond > contexte serait refusé : aucun plafond imposé');
         $k26 = LlmCatalog::pricing('moonshot', 'kimi-k2.6');
         $this->assertSame([0.95, 4.00, 0.16, 0.95], [$k26['input'], $k26['output'], $k26['cached_input'], $k26['cache_write']]);
+    }
+
+    public function testKimiK31Pro(): void
+    {
+        // Model List, Pricing et guide de démarrage relus le 2026-12-09.
+        $info = LlmCatalog::model('moonshot', 'kimi-k3.1-pro');
+        $this->assertSame('Kimi K3.1 Pro', $info['label']);
+        $this->assertSame('kimi-k3', LlmCatalog::defaultModel('moonshot'), 'pas le défaut');
+        $this->assertSame(1048576, LlmCatalog::contextWindow('moonshot', 'kimi-k3.1-pro'));
+        $this->assertTrue(LlmCatalog::acceptsImages('moonshot', 'kimi-k3.1-pro'));
+        $this->assertTrue(LlmCatalog::supportsToolUse('moonshot', 'kimi-k3.1-pro'));
+        $this->assertFalse(LlmCatalog::supportsTemperature('moonshot', 'kimi-k3.1-pro'), 'temperature figée : jamais envoyée');
+        $this->assertFalse(LlmCatalog::supportsWebSearch('moonshot', 'kimi-k3.1-pro'));
+        $this->assertNull(LlmCatalog::maxOutputTokens('moonshot', 'kimi-k3.1-pro'), 'plafond par défaut de Moonshot');
+        $p = LlmCatalog::pricing('moonshot', 'kimi-k3.1-pro');
+        $this->assertSame([2.00, 10.00, 0.20, 2.00], [$p['input'], $p['output'], $p['cached_input'], $p['cache_write']],
+            'écriture de cache (TTL 5 min) au prix de l\'entrée');
+        $this->assertNull(LlmCatalog::model('moonshot', 'kimi-k3.1-pro-highspeed'), 'variante rapide non reprise');
     }
 
     public function testLesModelesKimiRetiresOuEcartesNeSontPasProposes(): void

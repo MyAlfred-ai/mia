@@ -1,6 +1,6 @@
 ---
 title: Autoriser MIA dans Microsoft Entra ID
-description: Les inscriptions d'applications, les autorisations Microsoft Graph et les consentements exacts à accorder dans Entra ID pour la connexion, Outlook, le calendrier Outlook, Microsoft To Do, Microsoft Teams, OneDrive et SharePoint.
+description: Les inscriptions d'applications, les autorisations Microsoft Graph et les consentements exacts à accorder dans Entra ID pour la connexion, Outlook, le calendrier Outlook, Microsoft To Do, Microsoft Teams, le connecteur SharePoint, OneDrive et la synchronisation SharePoint.
 sidebar:
   order: 2
 ---
@@ -19,6 +19,7 @@ droits : une organisation qui ne se sert que d'Outlook n'a rien à faire pour Sh
 | **Calendrier Outlook** | *MIA* | `offline_access`, `User.Read`, `Calendars.Read`, `Calendars.ReadWrite` | Déléguées |
 | **Microsoft To Do** | *MIA* | `offline_access`, `User.Read`, `Tasks.Read`, `Tasks.ReadWrite` | Déléguées |
 | **Microsoft Teams** | *MIA* | `offline_access`, `User.Read`, `Chat.Read`, `ChatMessage.Send`, `Team.ReadBasic.All`, `Channel.ReadBasic.All`, `ChannelMessage.Read.All`, `ChannelMessage.Send` | Déléguées |
+| **SharePoint**, dans les conversations | *MIA* | `offline_access`, `User.Read`, `Sites.Read.All`, `Sites.ReadWrite.All` | Déléguées |
 | **OneDrive**, source d'une base de connaissances | *MIA*, ou une inscription dédiée facultative | `offline_access`, `User.Read`, `Files.Read.All` | Déléguées |
 | **SharePoint**, source d'une base de connaissances | *MIA — SharePoint* | `Files.Read.All` | **Application** |
 
@@ -67,8 +68,8 @@ besoin que des identifiants.
 | Autorisation déléguée | Pour | Ce que Microsoft permet | Ce que MIA en fait |
 |---|---|---|---|
 | `openid`, `profile`, `email` | Continuer avec Microsoft | Identifier la personne | La connecter — aucune donnée lue |
-| `offline_access` | Outlook, calendrier, To Do, Teams | Garder l'accès entre deux connexions | Renouveler l'accès sans redemander |
-| `User.Read` | Outlook, calendrier, To Do, Teams | Lire le profil de la personne | Afficher l'adresse du compte relié ; pour le calendrier, trouver les salles de réunion de l'organisation |
+| `offline_access` | Outlook, calendrier, To Do, Teams, SharePoint | Garder l'accès entre deux connexions | Renouveler l'accès sans redemander |
+| `User.Read` | Outlook, calendrier, To Do, Teams, SharePoint | Lire le profil de la personne | Afficher l'adresse du compte relié ; pour le calendrier, trouver les salles de réunion de l'organisation |
 | `Mail.Read` | Outlook | Lire toute la boîte | Rechercher et lire les mails |
 | `Mail.ReadWrite` | Outlook | Lire, créer, modifier et supprimer des mails | Créer des brouillons, après approbation — ni modification, ni suppression, ni envoi |
 | `Calendars.Read` | Calendrier Outlook | Lire les agendas de la personne | Consulter ses évènements |
@@ -81,6 +82,8 @@ besoin que des identifiants.
 | `Channel.ReadBasic.All` | Microsoft Teams | Lire le nom des canaux | Retrouver un canal par son nom |
 | `ChannelMessage.Read.All` | Microsoft Teams | Lire les messages des canaux de la personne — **consentement administrateur obligatoire** | Rechercher et lire les canaux et leurs fils |
 | `ChannelMessage.Send` | Microsoft Teams | Envoyer un message dans un canal | Publier ou répondre dans un fil, après approbation |
+| `Sites.Read.All` | SharePoint | Lire les sites, bibliothèques, fichiers et listes auxquels la personne a accès | Chercher, parcourir et lire |
+| `Sites.ReadWrite.All` | SharePoint | Créer, modifier et supprimer fichiers, dossiers et éléments de liste là où la personne a le droit d'écrire | Créer, modifier, renommer, déplacer, copier et supprimer, chaque fois après approbation — un fichier supprimé va dans la corbeille du site |
 
 `Mail.ReadWrite`, `Calendars.ReadWrite` et `Tasks.ReadWrite` sont les droits les plus étroits qui permettent de créer un
 brouillon, un évènement ou une tâche : Microsoft n'en propose pas qui s'arrête à la création. Ce sont les
@@ -100,6 +103,13 @@ son adresse.
 Pour Teams, MIA ne demande **jamais** `Chat.ReadWrite`, qui ouvrirait la modification et la
 suppression de messages : les deux droits d'envoi ne font qu'envoyer, et chaque publication attend
 l'accord de la personne.
+
+Pour SharePoint, `Sites.ReadWrite.All` est le droit délégué le plus étroit qui permette d'écrire, et il
+couvre la suppression : MIA la propose, mais **toujours par une carte**, jamais sans validation, même
+pour une tâche programmée ou un workflow. MIA ne demande **ni** `Files.ReadWrite.All`, qui ouvrirait
+aussi le OneDrive personnel de chacun, **ni** `Sites.Manage.All` ou `Sites.FullControl.All` : elle ne
+crée ni ne supprime de site, de bibliothèque ou de liste, et ne touche pas aux partages. Ce connecteur
+n'a rien à voir avec l'inscription *MIA — SharePoint* de la synchronisation des bases, plus bas.
 
 Un consentement accordé après coup est pris en compte au renouvellement suivant de l'accès, sans que
 personne ait à relier son compte de nouveau — comptez jusqu'à une heure.
@@ -124,7 +134,7 @@ connexion Microsoft à un compte existant, voir
 **Accordez le consentement administrateur**, pour chaque inscription. Le réglage par défaut de
 Microsoft, **Laisser Microsoft gérer vos paramètres de consentement**, réserve aux administrateurs
 l'accès aux mails, aux agendas et aux fichiers : sans ce consentement, personne d'autre ne peut relier
-Outlook, le calendrier Outlook, Microsoft To Do ni OneDrive. Microsoft Teams l'exige dans tous les cas
+Outlook, le calendrier Outlook, Microsoft To Do, SharePoint ni OneDrive. Microsoft Teams l'exige dans tous les cas
 (`ChannelMessage.Read.All`) : tant qu'il n'est pas accordé, **personne** ne peut relier Teams,
 administrateurs compris.
 
@@ -212,6 +222,7 @@ d'autorisations. Gardez celle de la connexion à part : ses consentements sont d
 | **Accès conditionnel** | Vos stratégies s'appliquent à la connexion et à chaque liaison. MIA renouvelle ensuite l'accès **depuis son serveur** : une stratégie par emplacement doit connaître l'adresse de sortie du serveur ; une fréquence de connexion imposée oblige chacun à relier son compte de nouveau à l'échéance. |
 | **Pas de boîte Exchange Online** | Outlook, le calendrier Outlook et Microsoft To Do exigent une boîte Exchange Online, donc une licence avec messagerie. Une boîte restée sur un Exchange local n'est pas lue. |
 | **Microsoft Teams** | Réservé aux comptes de votre organisation disposant d'une licence Teams : les comptes Microsoft personnels n'ont pas d'accès Teams pour les applications. MIA ne voit que les équipes dont la personne est membre. |
+| **Connecteur SharePoint** | Réservé aux comptes de votre organisation. MIA agit avec les droits SharePoint de la personne : un site où elle n'a pas accès reste invisible, un dossier en lecture seule refuse l'écriture. `Sites.Selected` n'est pas pris en charge. |
 | **Invités de votre annuaire** | Ils peuvent se connecter à MIA, pas relier Outlook ni leur calendrier : leur boîte dépend de leur propre organisation. |
 | **Boîtes, agendas et listes de tâches partagés** | Non lus : MIA ne demande aucune autorisation `.Shared`. Seuls la boîte, les agendas et les listes de tâches de la personne comptent. |
 | **Comptes Microsoft personnels** | Seulement avec une inscription multilocataire et comptes personnels, et l'annuaire `common` ou `consumers`. Aucun consentement administrateur n'existe pour eux : chacun accepte lui-même. |
@@ -226,8 +237,8 @@ d'autorisations. Gardez celle de la connexion à part : ses consentements sont d
 3. **Sources synchronisées** : **Vérifier la configuration** pour OneDrive, **Tester la connexion**
    pour SharePoint.
 4. Avec un compte **sans rôle d'administrateur** : **Réglages → Comptes connectés → Connecter mon
-   Outlook**, **Connecter mon calendrier Outlook**, **Connecter Microsoft To Do**, puis **Connecter
-   Microsoft Teams**. Tous les badges affichent ✓.
+   Outlook**, **Connecter mon calendrier Outlook**, **Connecter Microsoft To Do**, **Connecter
+   Microsoft Teams**, puis **Connecter SharePoint**. Tous les badges affichent ✓.
 
 ## En cas de problème
 
@@ -238,6 +249,7 @@ Journaux** — voir [Consulter les logs et le diagnostic](../instance/consulter-
 |---|---|---|
 | **AADSTS90094**, **AADSTS65001**, « Permissions non consenties dans cet annuaire Microsoft… » | Une autorisation demandée n'a pas reçu le consentement administrateur | L'accorder (**Accorder le consentement administrateur**, toutes les lignes « Accordé »), puis relier de nouveau — voir [Le consentement](#le-consentement) |
 | « Permission Outlook non accordée… », « Permission de calendrier non accordée… » | Autorisation d'écriture absente de l'accès | Déclarer `Mail.ReadWrite` ou `Calendars.ReadWrite`, consentir, puis faire relier le service |
+| « Autorisation de modification SharePoint non accordée… », badge **Modifications et suppressions approuvées —** | `Sites.ReadWrite.All` absente de l'accès | La déclarer, consentir, puis faire relier SharePoint |
 | **AADSTS65004** | La personne a refusé l'écran de Microsoft | Relancer la liaison et accepter |
 | **AADSTS50105** | Affectation requise, personne non affectée | L'ajouter dans **Utilisateurs et groupes** |
 | **AADSTS50194** | Inscription à locataire unique, annuaire `common` dans MIA | Renseigner l'ID de l'annuaire |

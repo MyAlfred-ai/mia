@@ -83,8 +83,8 @@ final class ApprovalBatchTest extends TestCase
             'Au rechargement, la carte revient sous sa réponse.');
         $this->assertStringContainsString("!card.classList.contains('mail-draft-card')", $js);
         $this->assertStringContainsString('if (cards.length < 2) return;', $js, 'Le lot n’a de sens qu’à partir de deux cartes.');
-        $this->assertStringContainsString('`/chat/${convId()}/drive-actions`', $js);
-        $this->assertStringContainsString('applyDriveDecision(card, decision, payload);', $js, 'Même rendu qu’un clic sur chaque carte.');
+        $this->assertStringContainsString('`/chat/${cid}/drive-actions`', $js);
+        $this->assertStringContainsString('applyDriveDecision(card, decision, payload, cid);', $js, 'Même rendu qu’un clic sur chaque carte.');
         $this->assertSame(3, substr_count($js, 'showDriveOutcome(data);'), 'Issue affichée pour une action faite, annulée ou échouée.');
 
         $css = (string)file_get_contents(ROOT . '/public/assets/css/main.css');

@@ -193,6 +193,9 @@ $router->get('/app',                      [MobileAppController::class, 'download
 // avec aucune autre route.
 $router->get('/assets/img/generated/{name}',   static fn(string $name) => (new MediaController())->serve('img', $name));
 $router->get('/assets/video/generated/{name}', static fn(string $name) => (new MediaController())->serve('video', $name));
+// Icônes des sources web (cache de MIA, écrit par le job web_meta) : session
+// exigée, seuls les fichiers que le serveur a lui-même écrits sont servis.
+$router->get('/web/img/{name}', [WebResultsController::class, 'image']);
 
 // Chat
 $router->get('/',                         [ChatController::class, 'index']);
@@ -259,6 +262,14 @@ $router->post('/workflows/{id}/preview',           [WorkflowController::class, '
 $router->post('/workflows/{id}/hook',              [WorkflowController::class, 'hook']);
 $router->post('/workflows/{id}/email-test',        [WorkflowController::class, 'testEmailFilters']);
 $router->get('/workflows/{id}/recent-emails',      [WorkflowController::class, 'recentEmails']);
+// « Améliorer avec MIA » : demande, état, aperçu, application au brouillon, retour en arrière.
+$router->get('/workflows/{id}/improve',                           [WorkflowImproveController::class, 'panel']);
+$router->post('/workflows/{id}/improve',                          [WorkflowImproveController::class, 'start']);
+$router->get('/workflows/{id}/improve/{iid}',                     [WorkflowImproveController::class, 'show']);
+$router->post('/workflows/{id}/improve/{iid}/preview',            [WorkflowImproveController::class, 'preview']);
+$router->post('/workflows/{id}/improve/{iid}/apply',              [WorkflowImproveController::class, 'apply']);
+$router->post('/workflows/{id}/improve/{iid}/undo',               [WorkflowImproveController::class, 'undo']);
+$router->post('/workflows/{id}/improve/{iid}/revert/{pid}',       [WorkflowImproveController::class, 'revert']);
 // Notifications sur cet appareil (tâches programmées). Littérales AVANT
 // `/settings/push/{id}/delete`.
 $router->post('/settings/push/subscribe',   [PushController::class, 'subscribe']);
@@ -293,10 +304,18 @@ $router->post('/settings/mstodo/disconnect', [UserSettingsController::class, 'ms
 $router->get('/settings/teams/connect',     [UserSettingsController::class, 'teamsConnect']);
 $router->get('/settings/teams/callback',    [UserSettingsController::class, 'teamsCallback']);
 $router->post('/settings/teams/disconnect', [UserSettingsController::class, 'teamsDisconnect']);
+$router->get('/settings/sharepoint/connect',     [UserSettingsController::class, 'sharepointConnect']);
+$router->get('/settings/sharepoint/callback',    [UserSettingsController::class, 'sharepointCallback']);
+$router->post('/settings/sharepoint/disconnect', [UserSettingsController::class, 'sharepointDisconnect']);
 $router->get('/settings/slack/connect',    [UserSettingsController::class, 'slackConnect']);
 $router->get('/settings/slack/callback',   [UserSettingsController::class, 'slackCallback']);
 $router->post('/settings/slack/disconnect', [UserSettingsController::class, 'slackDisconnect']);
 // Claude dans Office : jeton personnel (carte de Réglages → Comptes connectés).
+// Connecteurs MCP personnalisés : connexion de chaque personne (OAuth).
+// Route littérale du retour AVANT les routes à {id}.
+$router->get('/settings/mcp/callback',         [McpConnectionController::class, 'callback']);
+$router->get('/settings/mcp/{id}/connect',     [McpConnectionController::class, 'connect']);
+$router->post('/settings/mcp/{id}/disconnect', [McpConnectionController::class, 'disconnect']);
 $router->post('/settings/office/token',        [OfficeAddinController::class, 'issueToken']);
 $router->post('/settings/office/token/delete', [OfficeAddinController::class, 'revokeToken']);
 $router->post('/settings/profile',        [UserSettingsController::class, 'updateProfile']);
@@ -308,6 +327,8 @@ $router->post('/settings/display',        [UserSettingsController::class, 'updat
 $router->post('/settings/lang',           [UserSettingsController::class, 'updateLang']);
 // Fenêtre « Quoi de neuf » : nouveautés majeures vues (MajorFeatures).
 $router->post('/news/seen',               [FeatureNewsController::class, 'seen']);
+// … et leurs schémas animés, à revoir dans la fenêtre « Nouveautés ».
+$router->get('/news/schema/{id}',         [FeatureNewsController::class, 'schema']);
 // Réglages de voix (vitesse de lecture, longueur des réponses orales) : même
 // colonne que la carte des Préférences IA, appelée aussi depuis le bandeau de
 // la conversation vocale, dans le chat.
@@ -371,6 +392,8 @@ $router->get('/chat/{id}/tables/{table}/{file}', [WorkTableController::class, 'd
 // modification à la main ou réécriture par le modèle, l'action reste en
 // attente — c'est /drive-action qui la crée. Deux segments après {id}.
 $router->post('/chat/{id}/mail-draft/revise', [ChatController::class, 'reviseMailDraft']);
+// Relecture d'un message Slack avant publication (carte Slack : modifier, améliorer).
+$router->post('/chat/{id}/slack-draft/revise', [ChatController::class, 'reviseSlackDraft']);
 $router->post('/chat/{id}/upload',        [ChatController::class, 'upload']);
 $router->post('/chat/realtime-transcription', [ChatController::class, 'realtimeTranscriptionToken']);
 $router->post('/chat/realtime-transcription/usage', [ChatController::class, 'realtimeTranscriptionUsage']); // minutes dictées (fin de session)
@@ -393,6 +416,8 @@ $router->post('/chat/message/{id}/deck-image/generate', [ChatController::class, 
 $router->post('/chat/message/{id}/deck/pptx', [ChatController::class, 'exportDeckPptx']);
 $router->post('/chat/message/{id}/deck/pdf',  [ChatController::class, 'exportDeckPdf']);
 $router->get('/chat/message/{id}/map',     [ChatController::class, 'getMessageMap']);
+// Sources web d'une réponse (complétées en tâche de fond) : relues par l'écran.
+$router->get('/chat/message/{id}/web', [WebResultsController::class, 'messageWeb']);
 $router->get('/chat/message/{id}/html',    [ChatController::class, 'getMessageHtml']);
 $router->post('/chat/message/{id}/html',   [ChatController::class, 'updateMessageHtml']);
 $router->post('/chat/message/{id}/html-image', [ChatController::class, 'uploadHtmlImage']);
@@ -417,6 +442,7 @@ $router->post('/files/build',             [FileController::class, 'build']);
 // Générations asynchrones : attache au flux d'un job (GET → EventSource, donc
 // reconnexion et Last-Event-ID gérés par le navigateur).
 $router->get('/jobs/active',              [JobController::class, 'active']);
+$router->get('/jobs/status',              [JobController::class, 'status']);
 $router->get('/jobs/{id}/stream',         [JobController::class, 'stream']);
 $router->post('/jobs/{id}/cancel',        [JobController::class, 'cancel']);
 // Conversation vocale : lecture de la réponse PENDANT qu'elle s'écrit.
@@ -586,6 +612,23 @@ $router->post('/admin/connectors',        [AdminController::class, 'saveConnecto
 $router->get('/admin/connectors/slack',          [AdminController::class, 'slackApp']);
 $router->post('/admin/connectors/slack/settings', [AdminController::class, 'saveSlackApp']);
 $router->post('/admin/connectors/slack/test',     [AdminController::class, 'testSlackApp']);
+// Connecteurs MCP personnalisés : routes LITTÉRALES avant `{id}` (le motif
+// `{id}` capture un segment). Enregistrement manuel, comme Slack.
+$router->get('/admin/connectors/mcp/new',          [McpConnectorController::class, 'create']);
+$router->post('/admin/connectors/mcp/test',        [McpConnectorController::class, 'test']);
+$router->post('/admin/connectors/mcp',             [McpConnectorController::class, 'store']);
+$router->get('/admin/connectors/mcp/{id}',         [McpConnectorController::class, 'edit']);
+$router->post('/admin/connectors/mcp/{id}',        [McpConnectorController::class, 'update']);
+$router->post('/admin/connectors/mcp/{id}/oauth',  [McpConnectorController::class, 'prepareOAuth']);
+$router->post('/admin/connectors/mcp/{id}/tools',  [McpConnectorController::class, 'saveTools']);
+$router->post('/admin/connectors/mcp/{id}/toggle', [McpConnectorController::class, 'toggle']);
+$router->post('/admin/connectors/mcp/{id}/delete', [McpConnectorController::class, 'destroy']);
+// Serveurs MCP de Google (Drive, Gmail, Agenda — essai) : enregistrement
+// MANUEL, un essai par service. /admin/connectors/drive = ancienne adresse.
+$router->get('/admin/connectors/google-mcp',           [GoogleMcpController::class, 'admin']);
+$router->post('/admin/connectors/google-mcp/settings', [GoogleMcpController::class, 'save']);
+$router->post('/admin/connectors/google-mcp/test',     [GoogleMcpController::class, 'test']);
+$router->get('/admin/connectors/drive',                [GoogleMcpController::class, 'legacyDrive']);
 // Claude dans Office (passerelle /office pour l'add-in Office d'Anthropic) :
 // réglages, manifeste à déposer dans Microsoft 365, test. Chemins littéraux.
 $router->get('/admin/connectors/office',           [OfficeAddinController::class, 'admin']);
@@ -607,6 +650,8 @@ $router->post('/admin/pruning/orphans',       [PruningController::class, 'sweepO
 $router->get('/admin/backup',             [BackupController::class, 'index']);
 $router->post('/admin/backup/export',     [BackupController::class, 'export']);
 $router->post('/admin/backup/import',     [BackupController::class, 'import']);
+$router->post('/admin/backup/upload',     [BackupController::class, 'upload']);
+$router->get('/admin/backup/file/{name}', [BackupController::class, 'download']);
 $router->get('/admin/tools',              [AdminController::class, 'tools']);
 $router->get('/admin/tools/tests/latest', [AdminController::class, 'latestToolsTestRun']);
 $router->get('/admin/tools/tests/{id}',   [AdminController::class, 'toolsTestRunStatus']);

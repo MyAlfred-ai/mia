@@ -56,6 +56,146 @@
   publiées, les suivantes restent ici comme mémoire du produit.
 -->
 
+## MIA pense à vos connecteurs d'organisation
+<!-- id: connecteurs-organisation-a-la-demande | genre: amelioration | pour: tous -->
+
+Un connecteur ajouté par votre organisation — MyBrief, votre CRM… — est désormais **allumé d'office** dans le menu **+** : dès que l'administrateur le propose, ou dès que vous reliez votre compte dans **Réglages → Comptes connectés**, MIA s'en sert sans rien à cocher (vous pouvez toujours l'éteindre). Éteint, **Laisser MIA choisir** le rallume quand votre demande en a besoin — « retrouve le compte rendu de la réunion Acme » passe par vos réunions MyBrief —, sinon MIA vous dit lequel allumer. Plus la description donnée au connecteur par l'administrateur est précise, mieux MIA sait quand s'en servir.
+
+## Vos réunions MyBrief, dans MIA
+<!-- id: reunions-mybrief | genre: nouveaute | pour: tous | majeure: oui -->
+
+MIA lit désormais vos réunions **MyBrief** : demandez vos dernières réunions, leur durée, leurs tags, ce qui a été décidé ou qui a dit quoi, et elle répond en citant la transcription, avec le moment exact où la phrase a été dite. Un administrateur branche MyBrief une fois pour toute l'équipe dans **Administration → Capacités → Connecteurs** (connecteur personnalisé, à l'adresse MCP de votre MyBrief), puis chacun relie son compte dans **Réglages → Comptes connectés** : MyBrief est alors allumé d'office dans le menu **+**. MIA ne voit que vos propres réunions, et sans rien pouvoir y modifier.
+
+## GPT-6.3 Astra, Mistral 5 Flash et Mistral 5 Nano
+<!-- id: catalogue-llm-decembre-2026 | genre: nouveaute | pour: administrateurs -->
+
+Trois nouveaux modèles s'activent dans **Modèles IA → Fournisseurs et modèles** : **GPT-6.3 Astra**, le plus capable d'OpenAI, au même tarif que GPT-6.2 Astra, et, chez Mistral, **Mistral 5 Flash** et **Mistral 5 Nano**, très économiques, qui lisent les images et réfléchissent avant de répondre (encore en aperçu chez Mistral). Aucun ne devient le modèle par défaut.
+
+## Vos fichiers et listes SharePoint dans la conversation
+<!-- id: connecteur-sharepoint | genre: nouveaute | pour: tous -->
+
+Reliez SharePoint dans **Réglages → Comptes connectés**, puis allumez **Fichiers SharePoint** dans le menu **+** : MIA retrouve un document sur les sites que vous voyez déjà (« la dernière procédure qualité »), le lit, parcourt une bibliothèque ou une liste. À votre demande, elle crée, modifie, renomme, déplace, copie ou supprime un fichier, un dossier ou un élément de liste — toujours après votre accord sur une carte qui dit ce qui va changer. Un fichier supprimé part dans la corbeille du site, d'où il se restaure.
+
+## Restaurer une sauvegarde sans risque
+<!-- id: sauvegarde-restauration-sure | genre: amelioration | pour: administrateurs -->
+
+Avant chaque restauration, MIA garde une copie de la configuration en place : **Revenir à l'état d'avant** annule la restauration en un geste, et la page **Sauvegarde** liste les copies gardées sur le serveur. Une archive se restaure maintenant quelle que soit sa taille, tout ou rien, fichiers compris. La restauration est refusée si un compte de la sauvegarde n'est pas la même personne que le compte du même numéro ici : les conversations ne passent jamais d'une personne à une autre.
+
+## Les grandes nouveautés se revoient en animation
+<!-- id: nouveautes-majeures-a-revoir | genre: amelioration | pour: tous -->
+
+La fenêtre **Quoi de neuf** ne s'ouvre qu'une fois. Pour revoir ses animations, cliquez le **numéro de version** : dans la liste des nouveautés, chaque grande nouveauté porte la mention **Nouveauté majeure** et rejoue son animation en tête de sa carte.
+
+## Branchez MIA à vos outils : Notion, Jira, HubSpot, Salesforce…
+<!-- id: connecteurs-mcp-personnalises | genre: nouveaute | pour: administrateurs | majeure: oui | date: 2026-12-17 | version: 1.5.6.0 -->
+
+Notion, Jira, HubSpot, Salesforce, Asana, monday.com, Stripe, Pennylane, Canva, Zapier et ses milliers d'applications : les logiciels qui parlent MCP, le standard qui relie les assistants IA aux outils de travail, se branchent désormais à MIA, tout comme vos applications maison. Un administrateur les ajoute en quelques minutes dans **Administration → Capacités → Connecteurs**, et chacun les allume dans le menu **+** pour demander « retrouve les factures impayées de Durand » ou « crée ce prospect dans HubSpot ». MIA lit pour vous ; dès qu'il faut agir, une carte vous demande votre accord avant que rien ne parte, puis MIA vous répond avec ce que le service a renvoyé.
+
+## Les sources d'une recherche Internet, en une pastille
+<!-- id: sources-internet-en-pastille | genre: nouveaute | pour: tous -->
+
+Quand MIA cherche sur Internet, ses sources s'affichent sous la réponse dans une pastille « N sources » : un clic la déplie en liste (icône du site, titre, extrait), et les renvois [1], [2] du texte ouvrent la page. Avec Gemini et Mistral, les sources n'apparaissent que pendant que la réponse s'écrit. Sur un lieu, une œuvre, un produit ou une personnalité précis, la réponse s'ouvre aussi sur une fiche illustrée : titre, repères clés et photos, tirées de la photothèque libre Wikimedia Commons et des pages trouvées, à droite du texte sur ordinateur et en haut sur téléphone. Demander à voir des images (« montre-moi des chats ») répond aussi par une fiche.
+
+## Les tableaux restent dans la page, en PDF comme en Word
+<!-- id: tableaux-dans-la-page-pdf-word | genre: correctif | pour: tous -->
+
+Un tableau large ou portant une longue adresse, un email ou un IBAN ne sort plus de la page : dans **Exporter en PDF** d'une réponse, ses dernières colonnes étaient coupées au bord de la feuille, et dans un document Word, une colonne courte comme « Réf » s'écrivait lettre par lettre pendant que le tableau débordait de la marge. Chaque colonne prend désormais la largeur de son contenu, un mot trop long passe à la ligne dans sa cellule, et au-delà de six colonnes la page passe en paysage — y compris dans le modèle Word de l'entreprise et le rapport PDF des usages.
+
+## Améliorer un workflow avec MIA
+<!-- id: ameliorer-un-workflow-avec-mia | genre: nouveaute | pour: createurs -->
+
+Dans l'éditeur d'un workflow, **Améliorer avec MIA** : choisissez jusqu'à trois critères (qualité, moins de crédits, rapidité, fiabilité, contrôle, simplicité) et MIA relit le workflow et ses derniers lancements pour proposer des changements précis — une consigne réécrite, un autre modèle, une étape de contrôle ajoutée, deux étapes fusionnées. Les propositions suivent l'ordre du workflow, les pièces qu'une consigne cite s'y lisent en pastilles de couleur comme dans l'éditeur, et toucher une proposition met en avant sa brique sur le rail. Vous acceptez ou refusez chacune ; seul le brouillon change, et **Tout annuler** le remet comme avant tant que vous ne l'avez pas retouché.
+
+## Consignes et prompts se relisent en entier
+<!-- id: champs-consigne-pleine-hauteur | genre: amelioration | pour: tous -->
+
+Le prompt système d'un assistant et la consigne d'une tâche programmée s'affichent désormais en entier : le champ s'agrandit avec le texte, au fil de la frappe comme quand un modèle ou un exemple le remplit. Plus besoin de faire défiler un petit cadre pour relire ce que reçoit l'assistant.
+
+## Le menu s'ouvre du premier coup au téléphone
+<!-- id: pastille-menu-telephone | genre: correctif | pour: tous -->
+
+Quand une pastille verte de nouveauté était posée sur le bouton du menu ☰ (ou sur l'avatar, les boutons Réglages et Admin), le toucher affichait sa petite bulle au lieu d'ouvrir le menu : il fallait viser un coin précis du bouton. Le bouton répond désormais à chaque toucher ; ce qu'annonce la pastille se retrouve dans le menu.
+
+## Gmail et Google Agenda lus par les serveurs de Google
+<!-- id: serveurs-mcp-google | genre: amelioration | pour: administrateurs -->
+
+Comme pour Google Drive, MIA peut lire Gmail et Google Agenda par les serveurs MCP de Google, la voie que Google réserve aux agents IA à partir de février 2027 : **Connecteurs → Serveur MCP de Google**, un bouton « Essayer et activer » par service, qui n'active que si l'essai réussit. Quand Google cache à MIA les emails d'un client, des brouillons ou toute une période de l'agenda, MIA relit par l'accès habituel : rien ne manque. En cas de refus de Google, MIA revient d'elle-même à la lecture d'avant, sauf blocage décidé par l'organisation. Une pastille signale aux administrateurs un service activé malgré un essai refusé.
+
+## Un email retouché ne laisse plus de décision en attente
+<!-- id: email-retouche-sans-decision-fantome | genre: correctif | pour: tous -->
+
+Quand vous demandiez une nouvelle version d'un email que MIA venait de préparer (« ajoute aussi tel produit »), l'ancienne carte restait en attente : l'onglet et la barre latérale annonçaient « 1 décision vous attend » alors que vous aviez déjà approuvé la nouvelle. L'ancienne version est désormais marquée « Remplacée » dès que la nouvelle arrive. Et une réponse déjà rédigée ne finit plus, de temps à autre, par « Génération impossible ».
+
+## Retrouver un fichier Drive en le décrivant
+<!-- id: recherche-drive-decrite | genre: amelioration | pour: tous -->
+
+Décrivez le fichier comme à un collègue — qui l'a partagé, quand, quel format — et MIA le retrouve dans votre Google Drive ; *« le document d'hier »* liste vos fichiers récents. Les administrateurs peuvent aussi faire chercher MIA avec le moteur de Google (**Connecteurs → Google Drive → Serveur MCP de Google**) : un extrait de chaque fichier l'aide à choisir le bon sans tous les ouvrir.
+
+## Des images plus fidèles, et animées
+<!-- id: images-decembre-2026 | genre: nouveaute | pour: tous | majeure: oui -->
+
+L'outil **Image** s'appuie désormais sur ce que vous lui donnez : documents et photos joints, à la demande comme plus tôt dans la conversation, et les longs messages ne sont plus coupés — la ligne **D'après « … »** sous l'image dit ce qui a servi. Avec **Nano Banana 3**, le nouveau modèle de Google, une image peut être détourée sur **fond transparent**, et avec GPT Image 2.6, « fais un GIF de… » ou « anime-la » rend un **GIF animé** qui s'affiche, se télécharge et se partage comme une image. Les administrateurs choisissent Nano Banana 3 à la création d'un outil Gemini (un outil existant garde son modèle) et le format **GIF animé** pour un outil, un assistant ou une brique de workflow.
+
+## GLM 5.4 et Kimi K3.1 Pro
+<!-- id: glm-5-4-kimi-k3-1-pro | genre: nouveaute | pour: administrateurs -->
+
+Deux nouveaux modèles s'activent dans **Modèles IA → Fournisseurs et modèles** : **GLM 5.4**, le nouveau modèle phare de Z.ai, au même prix que GLM 5.3, et **Kimi K3.1 Pro**, plus capable que Kimi K3 et moins cher. Tous deux lisent les images jointes.
+
+## Modèles arrêtés en décembre et recherches DeepSeek gratuites
+<!-- id: catalogue-modeles-decembre-2026 | genre: amelioration | pour: administrateurs -->
+
+Gemini 4 Argon (15 décembre) et Codestral (31 décembre) portent désormais leur date d'arrêt dans **Modèles IA → Fournisseurs et modèles** : à cette date, leurs conversations passent au modèle par défaut. Les modèles OpenAI arrêtés le 11 décembre désignent les remplaçants qu'OpenAI conseille aujourd'hui, et Claude Opus 4.5 est signalé pour le 22 janvier. Les recherches Internet de DeepSeek, devenues gratuites chez DeepSeek, ne sont plus comptées, et une grande collecte d'emails Gmail respecte la nouvelle limite de Google au lieu de s'interrompre.
+
+## L'onglet de MIA dit où elle en est
+<!-- id: favicon-etat | genre: nouveaute | pour: tous -->
+
+Changez d'onglet pendant une tâche longue : l'icône de MIA porte un rond gris clair au repos, bleu tant qu'elle travaille, orange quand une décision vous attend (un email à approuver, une validation de workflow), vert quand c'est terminé et rouge en cas d'échec. Le titre de l'onglet le répète — « (2) », « (!) », « ✓ » — et le vert ou le rouge s'effacent dès que vous revenez. Quand une décision attend, la barre latérale du chat le dit, avec **Voir** pour aller droit à la carte.
+
+## Mémoire : une question déjà répondue ne revient plus
+<!-- id: memoire-question-repondue-ne-revient-plus | genre: correctif | pour: tous -->
+
+Passé quelques souvenirs, la question de MIA sur la présentation des réponses (listes à puces, tableaux ou paragraphes) pouvait revenir presque chaque jour, même déjà répondue. Une question répondue ne revient plus, et les questions suivent à nouveau le rythme choisi dans Réglages → Mémoire.
+
+## Slack : relire et retoucher un message avant de le publier
+<!-- id: slack-relire-retoucher-avant-publication | genre: amelioration | pour: tous -->
+
+Quand MIA prépare un message Slack, la carte montre désormais le message en entier, mis en forme comme Slack l'affichera, et non plus un court extrait. Comme pour un email, vous le corrigez directement dans la carte ou le faites réécrire par MIA (**Améliorer** : plus court, plus formel, ou votre consigne), puis vous le publiez d'un clic avec **Publier** — **Envoyer** pour un message direct.
+
+## Google Agenda : changer l'heure d'une série garde ses dates sautées
+<!-- id: google-agenda-serie-dates-sautees | genre: correctif | pour: tous -->
+
+Quand MIA changeait l'heure de toute une série Google Agenda, une date que vous aviez fait sauter (un jour férié, par exemple) pouvait réapparaître. Les dates sautées suivent désormais la nouvelle heure.
+
+## Agenda : une réunion unique ne devient plus une série
+<!-- id: agenda-reunion-unique-sans-serie | genre: correctif | pour: tous -->
+
+Une réunion préparée par MIA dans Outlook ou Google Agenda pouvait arriver en série « chaque vendredi, du 4 jusqu'au 4 » au lieu d'une réunion simple. Une répétition qui ne donne qu'une seule date crée désormais une réunion unique, et la carte d'approbation ne parle plus de série.
+
+## Changer de modèle en cours de conversation, sans perdre le fil
+<!-- id: changer-de-modele-sans-perdre-le-fil | genre: amelioration | pour: tous -->
+
+Le modèle choisi dans le sélecteur reprend toute la conversation : vos demandes, les réponses des modèles précédents et le résumé du début. Une image jointe plus tôt est signalée au modèle qui ne voit pas les images, au lieu de faire échouer la réponse, et un PDF part sous forme de texte vers un modèle qui ne lit pas les PDF — y compris quand vous le joignez directement à ce modèle.
+
+## Des réponses plus sobres, mieux appuyées sur vos documents
+<!-- id: conversation-economies-sobres | genre: amelioration | pour: tous -->
+
+MIA ne garde plus que les passages de vos documents et de vos bases qui se rapprochent vraiment de votre question, indique de quel document vient une information importante, et dit quand ils ne contiennent pas la réponse plutôt que de compléter de mémoire. Une question courte comme « et la durée ? » est cherchée avec votre question précédente, pour retrouver les bons passages. Un simple « merci » ne déclenche plus de recherche, la fin d'une réponse n'attend plus le titre de la conversation, et les très longues conversations relisent un résumé de leur début au lieu de tout reprendre à chaque message : moins de crédits pour une même réponse.
+
+## Tâches de fond sur un modèle économique, et de nouvelles mesures
+<!-- id: taches-de-fond-modele-economique | genre: amelioration | pour: administrateurs -->
+
+Le titre des conversations, la suggestion de suite, le résumé des longues conversations et la mémoire sont désormais rédigés par le modèle économique du même éditeur que la conversation, jamais plus cher qu'elle : une case de la carte Qui répond par défaut (Modèles IA → Fournisseurs et modèles) le ramène au modèle de la conversation. Coûts → Consommation montre aussi le délai avant le premier mot de chaque modèle et la part de son entrée relue en cache, facturée bien moins cher.
+
+## Regénérer refait tout, et le plan ne tourne plus dans le vide
+<!-- id: regenerer-tour-complet-plan-fige | genre: correctif | pour: tous -->
+
+**Regénérer** rejoue maintenant votre demande comme un nouvel envoi : recherche Internet, connecteurs, plan de travail et cartes d'approbation compris, avec les actions qui s'affichent au fur et à mesure — avant, une régénération ne refaisait rien de tout cela. Et une réponse terminée n'affiche plus d'étape « en cours » qui tourne sans fin : une étape qui attend votre décision est marquée **À valider** et se coche dès la carte tranchée.
+
+## Depuis votre portail interne, MIA s'ouvre sans page de connexion
+<!-- id: connexion-sans-clic-portail | genre: amelioration | pour: administrateurs -->
+
+Si vos équipes ouvrent MIA depuis un portail où elles sont déjà connectées à leur compte Google, le lien du portail peut désormais les y amener directement, sans page de connexion ni bouton à cliquer. L'adresse à donner à ce lien est indiquée dans le guide d'administration, à Organisation → Authentification ; sans elle, la page de connexion reste exactement la même.
+
 ## Workflows : une pièce se corrige aussi dans la discussion
 <!-- id: workflow-piece-corrigee-discussion | genre: correctif | pour: createurs -->
 
@@ -64,7 +204,7 @@ Pendant une validation, donnez ou corrigez les valeurs directement dans la conve
 ## Les tableaux d'un email arrivent en vrais tableaux
 <!-- id: emails-tableaux | genre: correctif | pour: tous -->
 
-Un tableau rédigé par MIA dans un email (Gmail, Outlook, livrable d'un workflow) arrive mis en forme chez le destinataire, avec ses bordures et ses colonnes de chiffres alignées. Avant, il s'affichait en lignes de barres verticales illisibles.
+Un tableau rédigé par MIA dans un email (Gmail, Outlook, livrable d'un workflow) arrive mis en forme chez le destinataire, avec ses bordures et ses colonnes de chiffres alignées. Avant, il s'affichait en lignes de barres verticales illisibles. Il reste aussi un tableau quand vous retouchez le message dans sa carte de relecture (un mot mis en gras, une cellule corrigée) ou que vous le faites améliorer : une simple retouche envoyait jusqu'ici le texte de toutes ses cellules collé dans un seul paragraphe.
 
 ## Plus besoin de se reconnecter après une mise à jour
 <!-- id: sessions-persistantes | genre: correctif | pour: tous -->

@@ -320,7 +320,9 @@ $acceptDocs = FileExtractor::acceptAttribute(array_keys(KnowledgeBaseDocument::A
                 </div>
                 <?php endif; ?>
 
-                <textarea name="system_prompt" id="mpSystemPrompt" class="form-textarea" rows="14" required
+                <?php /* data-autogrow : le champ prend la hauteur de son texte
+                         (textarea-autogrow.js) — un long prompt se relit d'un coup. */ ?>
+                <textarea name="system_prompt" id="mpSystemPrompt" class="form-textarea" rows="14" required data-autogrow
                           placeholder="<?= htmlspecialchars($promptSkeleton) ?>"><?= htmlspecialchars($pfPrompt) ?></textarea>
                 <div class="pf-prompt-foot">
                     <p class="profile-hint" style="margin:0"><?= teb('Instructions injectées en tête du prompt. Les modèles suivent six sections — rôle, mission, ton et format, règles et limites, sources, cas limites — gardez-les, complétez les {b}[crochets]{/b}, supprimez ce qui ne s\'applique pas.') ?></p>
@@ -642,6 +644,7 @@ window.ASSISTANT_FORM_DIAGRAM = <?= json_encode($diagram, JSON_UNESCAPED_UNICODE
 </script>
 <script src="/assets/js/diagram.js?v=<?= (int)$diagramJsVersion ?>"></script>
 <script src="/assets/js/assistant-diagram.js?v=<?= (int)$assistantDiagramJsVersion ?>"></script>
+<script src="/assets/js/textarea-autogrow.js?v=<?= (int)(@filemtime(ROOT . '/public/assets/js/textarea-autogrow.js') ?: 1) ?>"></script>
 <script>
 (function () {
     // Textes : traduits par le serveur (tj). fill() n'y pose que les
@@ -833,17 +836,13 @@ window.ASSISTANT_FORM_DIAGRAM = <?= json_encode($diagram, JSON_UNESCAPED_UNICODE
 
         function selectFirstPlaceholder() {
             const m = PLACEHOLDER_RE.exec(promptEl.value);
-            promptEl.focus();
-            if (m) {
-                promptEl.setSelectionRange(m.index, m.index + m[0].length);
-                // Amène la sélection dans la zone visible (le champ démarre en haut).
-                const before = promptEl.value.slice(0, m.index).split('\n').length;
-                const lineH  = parseFloat(getComputedStyle(promptEl).lineHeight) || 20;
-                promptEl.scrollTop = Math.max(0, (before - 3) * lineH);
-            } else {
-                promptEl.setSelectionRange(0, 0);
-                promptEl.scrollTop = 0;
-            }
+            const at = m ? m.index : 0;
+            // Le champ grandit avec son texte (textarea-autogrow.js) : c'est la
+            // PAGE qui défile jusqu'au premier [crochet], pas le champ.
+            const grows = !!window.MiaAutoGrow;
+            promptEl.focus({ preventScroll: grows });
+            promptEl.setSelectionRange(at, m ? at + m[0].length : at);
+            if (grows) window.MiaAutoGrow.reveal(promptEl, at);
         }
 
         function applyPrompt(text, opts) {
@@ -1484,7 +1483,7 @@ window.ASSISTANT_FORM_DIAGRAM = <?= json_encode($diagram, JSON_UNESCAPED_UNICODE
     function syncTransparent() {
         const on = cb.checked && !cb.disabled;
         [...out.options].forEach(o => { if (o.value === 'jpeg') o.disabled = on; });
-        if (on && (out.value === 'jpeg' || out.value === '')) {
+        if (on && (out.value === 'jpeg' || out.value === '' || out.value === 'gif')) {
             const keep = [...out.options].find(o => o.value === 'png' && !o.hidden) || [...out.options].find(o => o.value === 'webp' && !o.hidden);
             if (keep && out.value !== keep.value) {
                 out.value = keep.value;
@@ -1507,6 +1506,13 @@ window.ASSISTANT_FORM_DIAGRAM = <?= json_encode($diagram, JSON_UNESCAPED_UNICODE
     [cb, out, fmt].forEach(x => { if (x.disabled) x.dataset.readonly = '1'; });
     inputs().forEach(i => i.addEventListener('change', sync));
     cb.addEventListener('change', syncTransparent);
+    // GIF animé choisi : il l'emporte sur le fond transparent (ImageOptions::normalize).
+    out.addEventListener('change', () => {
+        if (out.value === 'gif' && cb.checked) {
+            cb.checked = false;
+            cb.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    });
     sync();
 })();
 </script>

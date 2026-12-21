@@ -111,7 +111,9 @@ final class WebPageReader
     ];
 
     /**
-     * @param \Closure(array, string, string): array|null $transport (cible validée, IP épinglée, en-tête Accept) → {status, headers, body, truncated}
+     * @param \Closure(array, string, string, int, ?float): array|null $transport (cible validée, IP épinglée, en-tête Accept,
+     *        plafond d'octets, secondes restantes ou null) → {status, headers, body, truncated} ; le corps rendu est
+     *        de toute façon ramené au plafond
      * @param \Closure(string): list<string>|null $resolver  nom d'hôte → adresses IP
      */
     public function __construct(
@@ -182,15 +184,17 @@ final class WebPageReader
      * Télécharge une ressource PUBLIQUE telle quelle, sans l'interpréter (photo
      * de profil collée par son adresse) — à travers les MÊMES verrous que
      * `read()` : une adresse collée par un utilisateur est aussi dangereuse
-     * qu'une adresse choisie par un modèle. Au plus `MAX_BYTES` lus
-     * (`truncated` le signale au-delà).
+     * qu'une adresse choisie par un modèle. Au plus `$maxBytes` lus
+     * (`MAX_BYTES` par défaut et au plus ; `truncated` le signale au-delà) et, si
+     * `$timeout` est donné, au plus `$timeout` secondes EN TOUT, redirections
+     * comprises (`null` = les délais d'avant, par requête).
      *
      * @return array{url:string, mime:string, body:string, truncated:bool}
      * @throws \RuntimeException message FR
      */
-    public function download(string $url, string $accept = '*/*'): array
+    public function download(string $url, string $accept = '*/*', ?int $maxBytes = null, ?int $timeout = null): array
     {
-        [$target, $resp] = $this->fetch($url, $accept);
+        [$target, $resp] = $this->fetch($url, $accept, $maxBytes, $timeout);
         [$mime] = self::contentType((string)($resp['headers']['content-type'] ?? ''));
 
         return [
@@ -205,17 +209,32 @@ final class WebPageReader
      * Requête vérifiée, redirections revalidées une à une, statut contrôlé :
      * le chemin COMMUN de `read()` et `download()`.
      *
+     * Le plafond d'octets vaut pour le transport réel ET pour un transport
+     * injecté (corps coupé, `truncated` vrai) : un essai lit ce que lirait la
+     * production. Un délai donné est un délai GLOBAL : chaque saut ne dispose
+     * que de ce qui reste.
+     *
      * @return array{0: array{url:string, scheme:string, host:string, port:int, ip:?string}, 1: array}
      * @throws \RuntimeException message FR
      */
-    private function fetch(string $url, string $accept): array
+    private function fetch(string $url, string $accept, ?int $maxBytes = null, ?int $timeout = null): array
     {
-        $target = self::validateUrl($url);
+        $cap      = $maxBytes !== null ? min(self::MAX_BYTES, max(1, $maxBytes)) : self::MAX_BYTES;
+        $deadline = $timeout !== null ? microtime(true) + max(1, $timeout) : null;
+        $target   = self::validateUrl($url);
         for ($hop = 0; ; $hop++) {
             $ip   = $this->pinnedIp($target['host'], $target['ip']);
+            $left = null;
+            if ($deadline !== null) {
+                $left = $deadline - microtime(true);
+                if ($left <= 0) {
+                    throw new \RuntimeException('Le site met trop de temps à répondre.');
+                }
+            }
             $resp = $this->transport !== null
-                ? ($this->transport)($target, $ip, $accept)
-                : $this->curlFetch($target, $ip, $accept);
+                ? ($this->transport)($target, $ip, $accept, $cap, $left)
+                : $this->curlFetch($target, $ip, $accept, $cap, $left);
+            $resp = self::capBody($resp, $cap);
             $status = (int)($resp['status'] ?? 0);
             if (in_array($status, [301, 302, 303, 307, 308], true)) {
                 if ($hop >= self::MAX_REDIRECTS) {
@@ -402,7 +421,7 @@ final class WebPageReader
      */
     public static function htmlToReadable(string $html, string $charset = ''): array
     {
-        $html  = self::toUtf8($html, $charset !== '' ? $charset : self::metaCharset($html));
+        $html  = self::htmlToUtf8($html, $charset);
         $titre = '';
         if (preg_match('#<meta[^>]+property=["\']og:title["\'][^>]*content=["\']([^"\']{1,300})#i', $html, $m) === 1) {
             $titre = $m[1];
@@ -425,6 +444,16 @@ final class WebPageReader
         $body = preg_match('#<body\b[^>]*>(.*)</body>#is', $clean, $m) === 1 ? $m[1] : $clean;
         $body = preg_replace('#<(nav|footer|aside|form)\b[^>]*>.*?</\1>#is', ' ', $body) ?? $body;
         return ['titre' => $titre, 'texte' => self::blocksToText($body)];
+    }
+
+    /**
+     * HTML en UTF-8 valide : jeu de caractères donné (en-tête HTTP), sinon
+     * celui que déclare la page (`<meta charset>`), sinon détection — un texte
+     * qui n'est pas de l'UTF-8 est lu en Windows-1252.
+     */
+    public static function htmlToUtf8(string $html, string $charset = ''): string
+    {
+        return self::toUtf8($html, $charset !== '' ? $charset : self::metaCharset($html));
     }
 
     // ===================== Interne =====================
@@ -476,17 +505,29 @@ final class WebPageReader
 
     /**
      * Requête réelle : connexion épinglée, aucun proxy, aucune redirection
-     * suivie, corps borné.
+     * suivie, corps borné à `$maxBytes`. `$timeout` (secondes restantes) :
+     * null = les délais d'avant (`CONNECT_TIMEOUT`, `TIMEOUT`).
      *
      * @return array{status:int, headers:array<string,string>, body:string, truncated:bool}
      */
-    private function curlFetch(array $target, string $ip, string $accept = self::ACCEPT_TEXT): array
-    {
+    private function curlFetch(
+        array $target,
+        string $ip,
+        string $accept = self::ACCEPT_TEXT,
+        int $maxBytes = self::MAX_BYTES,
+        ?float $timeout = null,
+    ): array {
         $headers   = [];
         $body      = '';
         $truncated = false;
+        $delays    = $timeout === null
+            ? [CURLOPT_CONNECTTIMEOUT => self::CONNECT_TIMEOUT, CURLOPT_TIMEOUT => self::TIMEOUT]
+            : [
+                CURLOPT_CONNECTTIMEOUT_MS => (int)min(self::CONNECT_TIMEOUT * 1000, max(1, ceil($timeout * 1000))),
+                CURLOPT_TIMEOUT_MS        => (int)max(1, ceil($timeout * 1000)),
+            ];
         $ch = curl_init($target['url']);
-        curl_setopt_array($ch, [
+        curl_setopt_array($ch, $delays + [
             // Épinglage : le nom se connecte à l'adresse VÉRIFIÉE, jamais à une
             // seconde résolution. Une adresse IP littérale n'a rien à épingler.
             CURLOPT_RESOLVE        => $target['ip'] === null
@@ -497,8 +538,6 @@ final class WebPageReader
             CURLOPT_PROXY          => '',
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-            CURLOPT_CONNECTTIMEOUT => self::CONNECT_TIMEOUT,
-            CURLOPT_TIMEOUT        => self::TIMEOUT,
             CURLOPT_USERAGENT      => self::USER_AGENT,
             CURLOPT_ENCODING       => '',
             CURLOPT_HTTPHEADER     => [
@@ -513,8 +552,8 @@ final class WebPageReader
                 }
                 return strlen($line);
             },
-            CURLOPT_WRITEFUNCTION  => static function ($ch, string $chunk) use (&$body, &$truncated): int {
-                $room = self::MAX_BYTES - strlen($body);
+            CURLOPT_WRITEFUNCTION  => static function ($ch, string $chunk) use (&$body, &$truncated, $maxBytes): int {
+                $room = $maxBytes - strlen($body);
                 if (strlen($chunk) > $room) {
                     $body     .= substr($chunk, 0, max(0, $room));
                     $truncated = true;
@@ -537,6 +576,19 @@ final class WebPageReader
             });
         }
         return ['status' => $status, 'headers' => $headers, 'body' => $body, 'truncated' => $truncated];
+    }
+
+    /** Corps ramené au plafond d'octets (`truncated` vrai s'il a fallu couper). */
+    private static function capBody(array $resp, int $cap): array
+    {
+        $body = (string)($resp['body'] ?? '');
+        $resp['truncated'] = !empty($resp['truncated']);
+        if (strlen($body) > $cap) {
+            $body = substr($body, 0, $cap);
+            $resp['truncated'] = true;
+        }
+        $resp['body'] = $body;
+        return $resp;
     }
 
     private static function statusMessage(int $status): string

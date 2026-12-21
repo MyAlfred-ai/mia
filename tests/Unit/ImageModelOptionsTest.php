@@ -76,8 +76,31 @@ final class ImageModelOptionsTest extends TestCase
         // Natif image de GPT-5 Mini : même coupure que le modèle de chat.
         ToolCatalog::setToday('2026-12-11');
         $this->assertTrue(ToolCatalog::isRetired('image', 'openai', 'gpt-5-mini'));
-        $this->assertSame('gemini-nano-banana-2.1', ToolCatalog::defaultModel('image', 'gemini'));
         $this->assertSame(0.0336, ToolCatalog::model('image', 'gemini', 'gemini-nano-banana-2.1')['pricing']['per_image_usd']);
+    }
+
+    public function testNanoBanana3(): void
+    {
+        // GA le 08/12/2026 (changelog, grille, dépréciations et référence
+        // generateContent relus le 2026-12-09) : proposé à la création d'un
+        // outil Gemini, même prix à l'image 1K que Nano Banana 2.1.
+        $this->assertSame('gemini-nano-banana-3', ToolCatalog::defaultModel('image', 'gemini'));
+        $info = ToolCatalog::model('image', 'gemini', 'gemini-nano-banana-3');
+        $this->assertSame('generate_content', $info['routing']);
+        $this->assertSame(0.0336, $info['pricing']['per_image_usd']);
+        $this->assertArrayHasKey('gemini-nano-banana-3', ToolCatalog::offerableModels('image', 'gemini'));
+        $this->assertNull(ToolCatalog::retirement('image', 'gemini', 'gemini-nano-banana-3'));
+        $this->assertTrue(ImageGenerator::supportsImageEdit(['provider' => 'gemini', 'model' => 'gemini-nano-banana-3']), 'Il retouche et prend des images de référence.');
+
+        // Un seul modèle par défaut chez Gemini ; Nano Banana 2.1 reste proposé.
+        $defaults = array_keys(array_filter(ToolCatalog::models('image', 'gemini'), static fn(array $m): bool => !empty($m['default'])));
+        $this->assertSame(['gemini-nano-banana-3'], $defaults);
+        $this->assertArrayHasKey('gemini-nano-banana-2.1', ToolCatalog::offerableModels('image', 'gemini'));
+
+        // Fond transparent natif : lui seul chez Gemini.
+        $this->assertTrue(ImageOptions::capabilities('gemini', 'gemini-nano-banana-3')['transparent']);
+        $this->assertFalse(ImageOptions::capabilities('gemini', 'gemini-nano-banana-2.1')['transparent']);
+        $this->assertSame([], ImageOptions::capabilities('gemini', 'gemini-nano-banana-3')['output_formats'], 'Aucun format de fichier envoyé à Gemini.');
     }
 
     public function testChaqueModeleDeclareLesQualitesQueSonApiAccepte(): void

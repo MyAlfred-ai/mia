@@ -193,13 +193,13 @@ final class ConnectorAgentLoopTest extends TestCase
     {
         $src = AgentSource::chat();
 
-        // Les 10 sources de connecteurs se déclarent (drive, gmail, outlook,
-        // agenda Google, calendrier Outlook, Slack, Teams, tâches Google,
-        // Microsoft To Do, n8n) par
+        // Les 11 sources de connecteurs se déclarent (drive, gmail, outlook,
+        // agenda Google, calendrier Outlook, Slack, Teams, SharePoint, tâches
+        // Google, Microsoft To Do, n8n) par
         // connector() : le registre en déduit la LISTE des connecteurs engagés,
         // à laquelle est filtré le rappel des objets déjà consultés.
         $this->assertSame(
-            10,
+            11,
             preg_match_all("/public function connector\\(\\): \\?string\\s*\\{\\s*return '[a-z0-9]+';/", AgentSource::agent()),
             'Chaque fournisseur de connecteur doit se déclarer — un oubli priverait son connecteur de la méthode agent.'
         );
@@ -297,7 +297,7 @@ final class ConnectorAgentLoopTest extends TestCase
         $this->assertStringContainsString('self::fallbackWithoutToolsNote($registry)', $retry);
 
         // Le chemin des outils de runSend passe bien son registre.
-        $this->assertMatchesRegularExpression('/retryStreamWithFallback\(\s*\$llm, \$retryable, .*?\$registry, \$toolGuidance, \$loopOptions\s*\)/s', $src);
+        $this->assertMatchesRegularExpression('/retryStreamWithFallback\(\s*\$llm, \$retryable, .*?\$registry, \$toolGuidance, \$loopOptions(?:, \$unattended(?:, \$voiceMode)?)?\s*\)/s', $src);
     }
 
     // ---------------------------------------------------------------------

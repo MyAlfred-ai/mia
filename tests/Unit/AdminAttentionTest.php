@@ -337,6 +337,50 @@ final class AdminAttentionTest extends TestCase
         $this->assertSame([], AdminAttention::connectorSignals([$rows[0], $rows[3]]));
     }
 
+    /**
+     * Cas de la recette (2026-12-10 → 15) : Google Agenda resté sur le serveur
+     * MCP de Google alors que son essai avait été refusé — rien ne le disait.
+     */
+    public function testUnServiceLuParLeServeurMcpMalgreUnEssaiRefuseEstSignale(): void
+    {
+        $refuse = ['at' => '2026-12-10T10:52:14Z', 'ok' => false, 'message' => 'refus'];
+        $reussi = ['at' => '2026-12-10T10:51:25Z', 'ok' => true, 'message' => 'ok'];
+        $rows = [
+            ['key' => 'drive', 'label' => 'Google Drive', 'enabled' => true, 'probe' => $reussi],
+            ['key' => 'gmail', 'label' => 'Gmail', 'enabled' => false, 'probe' => $refuse],
+            ['key' => 'calendar', 'label' => 'Google Agenda', 'enabled' => true, 'probe' => $refuse],
+        ];
+        $s = self::parId(AdminAttention::googleMcpSignals($rows));
+        $this->assertSame(['mcp_google_essai_refuse'], array_keys($s));
+        $c = $s['mcp_google_essai_refuse'];
+        $this->assertSame('connectors', $c['entry']);
+        $this->assertSame(AdminAttention::WARN, $c['level'], 'MIA relit par l\'API ou dit le refus : rien ne casse en silence');
+        $this->assertSame('1 service Google sur son serveur MCP malgré un essai refusé', $c['short']);
+        $this->assertStringContainsString('Google Agenda', $c['text']);
+        $this->assertStringNotContainsString('Gmail', $c['text'], 'éteint : lu par l\'API, rien à signaler');
+        $this->assertStringNotContainsString('Google Drive', $c['text'], 'essai réussi');
+        $this->assertStringContainsString('Revenir à l\'API', $c['text']);
+        // La pastille se pose sur la carte du service (page des serveurs MCP)
+        // et sur celle du connecteur ; « Régler → » mène à la première.
+        $this->assertSame(['gmcp:calendar', 'connector:calendar'], array_keys($c['targets']));
+        $this->assertSame('/admin/connectors/google-mcp#att-gmcp-calendar', AdminAttention::linkFor($c));
+
+        $rows[1]['enabled'] = true;
+        $deux = self::parId(AdminAttention::googleMcpSignals($rows))['mcp_google_essai_refuse'];
+        $this->assertSame('2 services Google sur leur serveur MCP malgré un essai refusé', $deux['short']);
+        $this->assertStringContainsString('Gmail, Google Agenda', $deux['text']);
+
+        // Jamais essayé (réglage posé hors écran) : rien à dire de l'essai.
+        $this->assertSame([], AdminAttention::googleMcpSignals([['key' => 'drive', 'label' => 'Google Drive', 'enabled' => true, 'probe' => null]]));
+        $this->assertSame([], AdminAttention::googleMcpSignals([$rows[0]]));
+
+        // Câblage : lu dans l'état de l'instance, pastille sur la carte.
+        $src = (string)file_get_contents(ROOT . '/src/Helpers/AdminAttention.php');
+        $this->assertStringContainsString('self::googleMcpSignals(', $src);
+        $this->assertStringContainsString('GoogleMcp::lastProbes()', $src);
+        $this->assertStringContainsString("AdminAttention::itemDot('gmcp:' . \$key)", (string)file_get_contents(ROOT . '/templates/admin/partials/google-mcp-card.php'));
+    }
+
     public function testLesBasesEnPanneSontSignaleesLaOuElleSeCorrigent(): void
     {
         $bases = [

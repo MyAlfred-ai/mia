@@ -30,7 +30,7 @@ final class MarkdownHtml
     public const LINE_PORTRAIT  = 88;
     public const LINE_LANDSCAPE = 125;
     /** Caractères de plus par ligne en corps réduit (9,5 pt → 8,5 pt). */
-    private const SMALL_GAIN    = 9.5 / 8.5;
+    public const SMALL_GAIN     = 9.5 / 8.5;
     private const SHORT_CELL    = 12;
     private const LONG_CELL     = 40;
     private const LONG_WORD     = 18;

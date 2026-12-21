@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" width="320" height="180" role="img" aria-label="">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f5f0ff"/>
+      <stop offset=".5" stop-color="#f9f7fd"/>
+      <stop offset="1" stop-color="#fdf0f7"/>
+    </linearGradient>
+    <pattern id="damier" width="12" height="12" patternUnits="userSpaceOnUse">
+      <rect width="12" height="12" fill="#ffffff"/>
+      <rect width="6" height="6" fill="#ececf3"/>
+      <rect x="6" y="6" width="6" height="6" fill="#ececf3"/>
+    </pattern>
+  </defs>
+  <rect width="320" height="180" fill="url(#bg)"/>
+  <!-- demande : deux fichiers joints -->
+  <rect x="20" y="40" width="116" height="84" rx="8" fill="#ffffff" stroke="#e4e2ee"/>
+  <rect x="30" y="52" width="70" height="14" rx="4" fill="#f1f0f6"/>
+  <rect x="34" y="55" width="8" height="8" rx="2" fill="#38bdf8"/>
+  <rect x="30" y="72" width="80" height="14" rx="4" fill="#f1f0f6"/>
+  <rect x="34" y="75" width="8" height="8" rx="2" fill="#ef4444"/>
+  <rect x="30" y="94" width="96" height="6" rx="3" fill="#d9d7e6"/>
+  <rect x="30" y="106" width="70" height="6" rx="3" fill="#d9d7e6"/>
+  <!-- flèche -->
+  <path d="M146 82h20M160 76l6 6-6 6" fill="none" stroke="#8b5cf6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- image : damier (fond transparent) et mascotte qui salue -->
+  <rect x="178" y="30" width="122" height="104" rx="8" fill="url(#damier)" stroke="#e4e2ee"/>
+  <rect x="186" y="38" width="34" height="13" rx="6.5" fill="#ec4899"/>
+  <text x="203" y="47.5" font-family="sans-serif" font-size="8" font-weight="700" fill="#ffffff" text-anchor="middle">GIF</text>
+  <rect x="219" y="58" width="40" height="34" rx="11" fill="#8b5cf6"/>
+  <circle cx="231" cy="73" r="4" fill="#ffffff"/>
+  <circle cx="247" cy="73" r="4" fill="#ffffff"/>
+  <rect x="224" y="94" width="30" height="32" rx="9" fill="#b89cfa"/>
+  <rect x="254" y="74" width="8" height="24" rx="4" fill="#b89cfa" transform="rotate(40 258 96)"/>
+  <!-- pastilles -->
+  <rect x="70" y="146" width="180" height="18" rx="9" fill="#ece5fe"/>
+</svg>

@@ -221,7 +221,9 @@ $sectionIcon = static fn(string $paths): string =>
                         <label for="schedInstruction"><?= te('Consigne') ?></label>
                         <span class="sched-instruction-kicker"><?= te('Le cœur de la tâche — envoyée telle quelle à chaque exécution') ?></span>
                     </div>
-                    <textarea id="schedInstruction" name="instruction" class="form-textarea" rows="5" required
+                    <?php /* data-autogrow : la consigne prend la hauteur de son texte
+                             (textarea-autogrow.js) — elle se relit en entier. */ ?>
+                    <textarea id="schedInstruction" name="instruction" class="form-textarea" rows="5" required data-autogrow
                               maxlength="<?= ScheduledTask::INSTRUCTION_MAX ?>"
                               placeholder="<?= htmlspecialchars((string)($examples[0]['instruction'] ?? '')) ?>"><?= htmlspecialchars((string)$form['instruction']) ?></textarea>
                     <p class="sched-field-error" id="schedInstructionError" hidden></p>
@@ -367,6 +369,7 @@ $sectionIcon = static fn(string $paths): string =>
                             </label>
                         <?php endforeach; ?>
                     </div>
+                    <p class="sched-hint is-warn" id="schedWebGeminiNote" hidden><?= te('Avec Gemini, la tâche ne cherche pas sur Internet : choisissez un autre modèle pour qu’elle le fasse.') ?></p>
                     <p class="sched-hint"><?= te('Les mêmes que le menu « + » du chat.') ?></p>
                 </fieldset>
                 <?php endif; ?>
@@ -629,6 +632,7 @@ window.SCHED_FORM = <?= json_encode([
 </script>
 <script src="/assets/js/diagram.js?v=<?= (int)$engineJsVersion ?>" defer></script>
 <script src="/assets/js/schedule-diagram.js?v=<?= (int)$diagramJsVersion ?>" defer></script>
+<script src="/assets/js/textarea-autogrow.js?v=<?= (int)(@filemtime(ROOT . '/public/assets/js/textarea-autogrow.js') ?: 1) ?>" defer></script>
 <script src="/assets/js/schedules.js?v=<?= (int)$schedulesJsVersion ?>" defer></script>
 </body>
 </html>

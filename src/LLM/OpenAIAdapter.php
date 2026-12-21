@@ -22,6 +22,13 @@ class OpenAIAdapter implements LLMInterface
      */
     private static bool $promptCacheKeyRejected = false;
 
+    /**
+     * `include: ['web_search_call.action.sources']` refusé par l'API (compte,
+     * point d'accès compatible…) : appris pour le process, la demande repart
+     * sans, une seule fois, et plus jamais envoyé ensuite.
+     */
+    private static bool $includeRejected = false;
+
     public function __construct(?string $modelOverride = null)
     {
         $this->apiKey = ApiKey::getDecrypted('openai') ?? '';
@@ -160,6 +167,7 @@ class OpenAIAdapter implements LLMInterface
         $hasText   = false; // du texte est-il parti vers l'appelant ?
         $errorSent = false; // une erreur a-t-elle déjà été émise ?
         $finish    = null;  // finish_reason du dernier évènement
+        $sources   = [];    // pages citées (`delta.annotations`)
 
         while (!feof($stream)) {
             $line = fgets($stream);
@@ -202,6 +210,10 @@ class OpenAIAdapter implements LLMInterface
                 $hasText = true;
             }
 
+            if (is_array($json['choices'][0]['delta'] ?? null)) {
+                self::mergeSources($sources, self::annotationSources($json['choices'][0]['delta']));
+            }
+
             // `length` (plafond de sortie), `content_filter`… : lu à la clôture.
             $finish = LlmAdapterHelpers::chatFinishReason($json) ?? $finish;
 
@@ -222,6 +234,9 @@ class OpenAIAdapter implements LLMInterface
         }
 
         fclose($stream);
+
+        // Sources en fin de réponse, comme chez Claude et DeepSeek.
+        $cited = self::emitSources($sources, $hasText, $errorSent, $onChunk, []);
 
         // Clôture commune : corps d'erreur resté en tampon (réponse non-SSE),
         // arrêt anormal du modèle — plafond de sortie atteint, filtre de
@@ -248,7 +263,109 @@ class OpenAIAdapter implements LLMInterface
             // ne détaille pas les recherches) : une recherche par réponse.
             'web_searches' => ($isSearchModel && $tokensOut > 0) ? 1 : 0,
             'model' => $model,
-        ] + ($stop !== null ? ['stop' => $stop] : []);
+        ] + $cited + ($stop !== null ? ['stop' => $stop] : []);
+    }
+
+    /**
+     * Pages citées par une annotation `url_citation`. Accepte un élément de
+     * sortie `message` de la Responses API (`content[].annotations[]`, annotation
+     * à plat : `url`, `title`), une partie de contenu, ou un `delta` de Chat
+     * Completions portant `annotations[]` (`{type, url_citation: {url, title}}`).
+     * Seules les adresses que la liste commune de sources garde sont retenues
+     * (même règle, même plafond), sans doublon, dans l'ordre d'apparition ; un
+     * titre qui n'est que l'adresse devient vide. Les liens que le modèle écrit
+     * lui-même dans son texte ne sont jamais touchés. Pure.
+     *
+     * @return list<array{url:string,title:string}>
+     */
+    public static function annotationSources(array $node): array
+    {
+        $lists = [];
+        if (is_array($node['annotations'] ?? null)) {
+            $lists[] = $node['annotations'];
+        }
+        if (is_array($node['content'] ?? null)) {
+            foreach ($node['content'] as $part) {
+                if (is_array($part) && is_array($part['annotations'] ?? null)) {
+                    $lists[] = $part['annotations'];
+                }
+            }
+        }
+        $sources = [];
+        $seen = [];
+        foreach ($lists as $annotations) {
+            foreach ($annotations as $a) {
+                if (!is_array($a) || ($a['type'] ?? '') !== 'url_citation') {
+                    continue;
+                }
+                $c = $a['url_citation'] ?? $a;
+                if (!is_array($c)) {
+                    continue;
+                }
+                $url = trim((string)($c['url'] ?? ''));
+                if (!SourceList::isUsableUrl($url) || isset($seen[$url])) {
+                    continue;
+                }
+                $title = trim((string)($c['title'] ?? ''));
+                $sources[] = ['url' => $url, 'title' => $title === $url ? '' : $title];
+                $seen[$url] = true;
+                if (count($sources) >= SourceList::MAX) {
+                    break 2;
+                }
+            }
+        }
+        return $sources;
+    }
+
+    /**
+     * Ajoute à $acc les pages de $new qu'il n'a pas encore (même adresse =
+     * déjà là), dans la limite commune. Pure sur ses arguments.
+     *
+     * @param list<array{url:string,title:string}> $acc
+     * @param list<array{url:string,title:string}> $new
+     */
+    private static function mergeSources(array &$acc, array $new): void
+    {
+        foreach ($new as $src) {
+            if (count($acc) >= SourceList::MAX) {
+                return;
+            }
+            if (!in_array($src['url'], array_column($acc, 'url'), true)) {
+                $acc[] = $src;
+            }
+        }
+    }
+
+    /**
+     * Sources d'une réponse Responses API terminée : tous ses éléments `message`.
+     *
+     * @return list<array{url:string,title:string}>
+     */
+    private static function responseSources(array $response): array
+    {
+        $acc = [];
+        foreach (is_array($response['output'] ?? null) ? $response['output'] : [] as $item) {
+            if (is_array($item) && ($item['type'] ?? '') === 'message') {
+                self::mergeSources($acc, self::annotationSources($item));
+            }
+        }
+        return $acc;
+    }
+
+    /**
+     * Bloc « Sources » émis une fois, sous un texte écrit : jamais après une
+     * erreur ni un arrêt demandé, jamais sans texte. Rend les jetons, avec
+     * `sources` seulement si le bloc est parti.
+     *
+     * @param list<array{url:string,title:string}> $sources
+     */
+    private static function emitSources(array $sources, bool $hasText, bool $error, callable $onChunk, array $tokens): array
+    {
+        if ($hasText && !$error && $sources !== [] && !LlmAdapterHelpers::clientAborted()) {
+            $onChunk(LlmAdapterHelpers::sourcesMarkdown($sources));
+            $tokens['sources'] = $sources;
+        }
+        return $tokens;
     }
 
     private static function emptyTokens(): array
@@ -329,6 +446,7 @@ class OpenAIAdapter implements LLMInterface
         if (!empty($tools)) {
             $payload['tools'] = $tools;
         }
+        $payload = self::withSearchInclude($payload);
 
         $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
         if ($body === false) {
@@ -361,6 +479,11 @@ class OpenAIAdapter implements LLMInterface
             fclose($stream);
             $errMsg = LlmAdapterHelpers::errorDetail(json_decode($errBody, true), $errBody, $httpStatus);
             error_log('[OpenAIAdapter/Responses] HTTP ' . $httpStatus . ' : ' . $errMsg . ' | model=' . $this->model);
+            if (isset($payload['include']) && self::isIncludeRejection($httpStatus, $errMsg)) {
+                // Rejoué sans `include`, une fois (le drapeau l'écarte ensuite).
+                self::$includeRejected = true;
+                return $this->streamViaResponsesApi($messages, $systemPrompt, $onChunk, $temperature, $webSearch, $modelOverride);
+            }
             $onChunk('[Erreur OpenAI (' . $httpStatus . ') : ' . $errMsg . ']');
             return self::emptyTokens();
         }
@@ -376,6 +499,8 @@ class OpenAIAdapter implements LLMInterface
         $hasEmittedText = false;
         $errorSent = false; // une erreur a-t-elle déjà été émise ?
         $finish    = null;  // raison d'une réponse incomplète (`incomplete_details.reason`)
+        $sources   = [];    // pages citées (annotations `url_citation`)
+        $found     = [];    // pages consultées (`web_search_call.action.sources`)
 
         while (!feof($stream)) {
             $line = fgets($stream);
@@ -413,6 +538,18 @@ class OpenAIAdapter implements LLMInterface
                         break;
                     }
                 }
+            }
+
+            // Pages citées : l'élément `message` terminé (ou sa partie) les porte.
+            if ($type === 'response.output_item.done' && is_array($json['item'] ?? null)
+                && ($json['item']['type'] ?? '') === 'message') {
+                self::mergeSources($sources, self::annotationSources($json['item']));
+            }
+            if ($type === 'response.output_item.done' && is_array($json['item'] ?? null)) {
+                self::mergeSources($found, self::searchCallSources($json['item']));
+            }
+            if ($type === 'response.content_part.done' && is_array($json['part'] ?? null)) {
+                self::mergeSources($sources, self::annotationSources($json['part']));
             }
 
             // Certains flux n'envoient pas de delta mais du texte finalisé par item/part.
@@ -454,6 +591,8 @@ class OpenAIAdapter implements LLMInterface
                 $tokensInCacheWrite = self::cacheWriteTokens($usage);
                 $tokensOutReasoning = (int)($usage['output_tokens_details']['reasoning_tokens'] ?? 0);
                 $webSearches = self::countWebSearchCalls($response);
+                self::mergeSources($sources, self::responseSources(is_array($response) ? $response : []));
+                self::mergeSources($found, self::responseSearchResults(is_array($response) ? $response : []));
 
                 if ($type === 'response.failed') {
                     $errMsg = LlmAdapterHelpers::errorDetail(['error' => $response['error'] ?? null]);
@@ -489,6 +628,8 @@ class OpenAIAdapter implements LLMInterface
 
         fclose($stream);
 
+        $cited = self::emitSources($sources, $hasEmittedText, $errorSent, $onChunk, []);
+
         // Même clôture que la voie Chat Completions : erreur restée en tampon,
         // réponse incomplète, ou flux vide.
         $stop = LlmAdapterHelpers::concludeChatStream(
@@ -511,7 +652,8 @@ class OpenAIAdapter implements LLMInterface
             // recherche du catalogue, c'est lui que le compteur doit tarifer.
             'web_searches' => $webSearches,
             'model' => $model,
-        ] + ($stop !== null ? ['stop' => $stop] : []);
+        ] + $cited + ($found !== [] ? ['search_results' => $found] : [])
+          + ($stop !== null ? ['stop' => $stop] : []);
     }
 
     /**
@@ -717,6 +859,94 @@ class OpenAIAdapter implements LLMInterface
         return $status === 400 && stripos($message, 'prompt_cache_key') !== false;
     }
 
+    /**
+     * 400 qui vise le PARAMÈTRE `include` (liste des sources de recherche
+     * refusée) : son nom cité (« 'include' »), nommé comme paramètre refusé
+     * (« Unknown parameter: include », « include is not supported »), ou la
+     * valeur demandée (`web_search_call…`). Le mot ordinaire n'en est pas un
+     * (« must include », « included ») : le rejouer sans `include` ne
+     * changerait rien et ferait oublier le paramètre pour tout le process. Pure.
+     */
+    public static function isIncludeRejection(int $status, string $detail): bool
+    {
+        if ($status !== 400) {
+            return false;
+        }
+        if (stripos($detail, 'web_search_call') !== false
+            || preg_match('/[\'"`‘’“”]include[\'"`‘’“”]/iu', $detail) === 1) {
+            return true;
+        }
+        // « parameter: include », « argument supplied: include » — le nom
+        // juste après le mot qui le présente ; « include is not supported ».
+        return preg_match('/\b(?:parameter|param|argument|field)s?(?:[ \t]+(?:supplied|provided|name|named))?[ \t]*[:=]?[ \t]*include\b(?![\w-])'
+            . '|(?<!must )(?<!should )(?<!to )(?<!that )\binclude\b[ \t]*:?[ \t]*(?:is[ \t]+)?(?:not[ \t]+supported|unsupported|unknown|unrecognized|not[ \t]+allowed|invalid)\b/i', $detail) === 1;
+    }
+
+    /**
+     * Ajoute `include: ['web_search_call.action.sources']` à une requête
+     * Responses qui DÉCLARE l'outil de recherche (sans lui, OpenAI ne rend pas
+     * les pages consultées). Jamais sans outil de recherche, jamais une fois
+     * le paramètre refusé par l'API. Pure (hors drapeau appris).
+     */
+    public static function withSearchInclude(array $payload): array
+    {
+        if (self::$includeRejected) {
+            return $payload;
+        }
+        foreach (is_array($payload['tools'] ?? null) ? $payload['tools'] : [] as $tool) {
+            if (is_array($tool) && in_array($tool['type'] ?? '', ['web_search', 'web_search_preview'], true)) {
+                $payload['include'] = ['web_search_call.action.sources'];
+                break;
+            }
+        }
+        return $payload;
+    }
+
+    /**
+     * Pages consultées par la recherche : `action.sources[]` (`type: url`,
+     * `url`) d'un élément `web_search_call`. Même règle d'adresse et même
+     * plafond que les sources citées ; pas de titre (vide). Pure.
+     *
+     * @return list<array{url:string,title:string}>
+     */
+    public static function searchCallSources(array $item): array
+    {
+        if (($item['type'] ?? '') !== 'web_search_call') {
+            return [];
+        }
+        $found = [];
+        $list = $item['action']['sources'] ?? [];
+        foreach (is_array($list) ? $list : [] as $src) {
+            // Une adresse qui n'est pas une chaîne (forme inattendue) est écartée.
+            $url = is_array($src) && is_string($src['url'] ?? null) ? trim($src['url']) : '';
+            if (!SourceList::isUsableUrl($url) || in_array($url, array_column($found, 'url'), true)) {
+                continue;
+            }
+            $found[] = ['url' => $url, 'title' => ''];
+            if (count($found) >= SourceList::MAX) {
+                break;
+            }
+        }
+        return $found;
+    }
+
+    /**
+     * Pages consultées d'une réponse Responses terminée : tous ses éléments
+     * `web_search_call`.
+     *
+     * @return list<array{url:string,title:string}>
+     */
+    private static function responseSearchResults(array $response): array
+    {
+        $acc = [];
+        foreach (is_array($response['output'] ?? null) ? $response['output'] : [] as $item) {
+            if (is_array($item)) {
+                self::mergeSources($acc, self::searchCallSources($item));
+            }
+        }
+        return $acc;
+    }
+
     public function streamWithTools(
         array $messages,
         string $systemPrompt,
@@ -764,6 +994,8 @@ class OpenAIAdapter implements LLMInterface
         $rounds = []; // usage de chaque aller : le palier « contexte long » vaut par requête
         $textSent = false; // du texte est-il parti, tous rounds confondus ?
         $stop = null;      // arrêt anormal du dernier round (longueur, filtre…)
+        $sources = [];     // pages citées, tous rounds confondus
+        $errored = false;  // un round a-t-il fini en erreur ?
 
         $forcedSynthesis = false;
         for ($round = 0; $round < LlmAdapterHelpers::roundsBudget($options); $round++) {
@@ -804,6 +1036,8 @@ class OpenAIAdapter implements LLMInterface
             $totReasoning += $res['output_reasoning'];
             $rounds[] = self::roundUsage($res);
             $textSent = $textSent || $res['text'] !== '';
+            self::mergeSources($sources, $res['sources'] ?? []);
+            $errored = $errored || $res['error'];
 
             if ($res['error'] || empty($res['tool_calls'])) {
                 // Réponse finale : un arrêt anormal se dit (chunk d'erreur si
@@ -851,12 +1085,15 @@ class OpenAIAdapter implements LLMInterface
             }
         }
 
+        // Sources une seule fois, après le dernier texte.
+        $cited = self::emitSources($sources, $textSent, $errored, $onChunk, []);
+
         return [
             'input' => $totIn, 'output' => $totOut,
             'input_cached' => $totCached, 'input_cache_write' => $totCacheWrite,
             'output_reasoning' => $totReasoning,
             'rounds' => $rounds,
-        ] + ($stop !== null ? ['stop' => $stop] : [])
+        ] + $cited + ($stop !== null ? ['stop' => $stop] : [])
           + ($forcedSynthesis ? ['rounds_exhausted' => true] : []);
     }
 
@@ -905,6 +1142,9 @@ class OpenAIAdapter implements LLMInterface
         $rounds = []; // usage de chaque aller : le palier « contexte long » vaut par requête
         $textSent = false; // du texte est-il parti, tous rounds confondus ?
         $stop = null;      // arrêt anormal du dernier round (réponse incomplète)
+        $sources = [];     // pages citées, tous rounds confondus
+        $found = [];       // pages consultées, tous rounds confondus
+        $errored = false;  // un round a-t-il fini en erreur ?
 
         $forcedSynthesis = false;
         for ($round = 0; $round < LlmAdapterHelpers::roundsBudget($options); $round++) {
@@ -939,9 +1179,18 @@ class OpenAIAdapter implements LLMInterface
                 $payload['prompt_cache_key'] = $cacheKey;
             }
 
+            $payload = self::withSearchInclude($payload);
+
             $res = $this->streamResponsesToolRound($payload, $onChunk);
-            if (!empty($res['retry_cache_key'])) {
-                unset($payload['prompt_cache_key']);
+            // Paramètre refusé : rejoué sans lui (au plus deux fois : clé de
+            // cache, puis `include`), appris pour le process.
+            for ($retry = 0; $retry < 2 && (!empty($res['retry_cache_key']) || !empty($res['retry_include'])); $retry++) {
+                if (!empty($res['retry_cache_key'])) {
+                    unset($payload['prompt_cache_key']);
+                }
+                if (!empty($res['retry_include'])) {
+                    unset($payload['include']);
+                }
                 $res = $this->streamResponsesToolRound($payload, $onChunk);
             }
             $totIn        += $res['input'];
@@ -952,6 +1201,9 @@ class OpenAIAdapter implements LLMInterface
             $totSearches  += $res['web_searches'];
             $rounds[] = self::roundUsage($res);
             $textSent = $textSent || $res['text'] !== '';
+            self::mergeSources($sources, $res['sources'] ?? []);
+            self::mergeSources($found, $res['search_results'] ?? []);
+            $errored = $errored || $res['error'];
 
             if ($res['response_id'] !== null) {
                 $previousResponseId = $res['response_id'];
@@ -990,6 +1242,9 @@ class OpenAIAdapter implements LLMInterface
             }
         }
 
+        // Sources une seule fois, après le dernier texte.
+        $cited = self::emitSources($sources, $textSent, $errored, $onChunk, []);
+
         return [
             'input' => $totIn, 'output' => $totOut,
             'input_cached' => $totCached, 'input_cache_write' => $totCacheWrite,
@@ -997,7 +1252,8 @@ class OpenAIAdapter implements LLMInterface
             'web_searches' => $totSearches,
             'model' => $model,
             'rounds' => $rounds,
-        ] + ($stop !== null ? ['stop' => $stop] : [])
+        ] + $cited + ($found !== [] ? ['search_results' => $found] : [])
+          + ($stop !== null ? ['stop' => $stop] : [])
           + ($forcedSynthesis ? ['rounds_exhausted' => true] : []);
     }
 
@@ -1020,7 +1276,7 @@ class OpenAIAdapter implements LLMInterface
             'text' => '', 'function_calls' => [],
             'input' => 0, 'output' => 0, 'input_cached' => 0, 'input_cache_write' => 0,
             'output_reasoning' => 0, 'web_searches' => 0, 'response_id' => null, 'error' => true,
-            'finish' => null,
+            'finish' => null, 'sources' => [], 'search_results' => [],
         ];
 
         $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
@@ -1058,6 +1314,10 @@ class OpenAIAdapter implements LLMInterface
                 self::$promptCacheKeyRejected = true;
                 return ['retry_cache_key' => true] + $fail();
             }
+            if (isset($payload['include']) && self::isIncludeRejection($httpStatus, $errMsg)) {
+                self::$includeRejected = true;
+                return ['retry_include' => true] + $fail();
+            }
             $onChunk('[Erreur OpenAI (' . $httpStatus . ') : ' . $errMsg . ']');
             return $fail();
         }
@@ -1071,6 +1331,8 @@ class OpenAIAdapter implements LLMInterface
         $responseId = null;
         $finish = null;  // raison d'une réponse incomplète
         $failed = false; // `response.failed` : erreur émise, usage conservé
+        $sources = [];   // pages citées (annotations `url_citation`)
+        $found = [];     // pages consultées (`web_search_call.action.sources`)
 
         while (!feof($stream)) {
             $line = fgets($stream);
@@ -1134,6 +1396,12 @@ class OpenAIAdapter implements LLMInterface
             // Item function_call finalisé : on prend la version définitive.
             if ($type === 'response.output_item.done') {
                 $item = $json['item'] ?? [];
+                if (is_array($item) && ($item['type'] ?? '') === 'message') {
+                    self::mergeSources($sources, self::annotationSources($item));
+                }
+                if (is_array($item)) {
+                    self::mergeSources($found, self::searchCallSources($item));
+                }
                 if (is_array($item) && ($item['type'] ?? '') === 'function_call') {
                     $itemId = (string)($item['id'] ?? '');
                     if ($itemId !== '') {
@@ -1159,6 +1427,8 @@ class OpenAIAdapter implements LLMInterface
                 $tokensOutReasoning = (int)($usage['output_tokens_details']['reasoning_tokens'] ?? 0);
                 $webSearches = self::countWebSearchCalls($response);
                 $responseId = $response['id'] ?? $responseId;
+                self::mergeSources($sources, self::responseSources(is_array($response) ? $response : []));
+                self::mergeSources($found, self::responseSearchResults(is_array($response) ? $response : []));
 
                 if ($type === 'response.failed') {
                     $errMsg = LlmAdapterHelpers::errorDetail(['error' => $response['error'] ?? null]);
@@ -1222,6 +1492,8 @@ class OpenAIAdapter implements LLMInterface
             'response_id'      => $responseId,
             'error'            => $failed,
             'finish'           => $finish,
+            'sources'          => $sources,
+            'search_results'   => $found,
         ];
     }
 
@@ -1234,12 +1506,20 @@ class OpenAIAdapter implements LLMInterface
         $out = [];
         foreach ($tools as $t) {
             $params = $t['parameters'] ?? ['type' => 'object', 'properties' => new \stdClass()];
-            $out[] = [
+            $def = [
                 'type'        => 'function',
                 'name'        => (string)($t['name'] ?? ''),
                 'description' => (string)($t['description'] ?? ''),
                 'parameters'  => $params,
             ];
+            // `strict` omis : la Responses API met le schéma en mode strict quand
+            // elle peut (guide « Function calling », relu le 2026-12-16), donc
+            // tout champ devient obligatoire. Un outil qui le déclare (schéma
+            // d'un tiers, connecteur MCP) garde ses champs facultatifs.
+            if (array_key_exists('strict', $t)) {
+                $def['strict'] = (bool)$t['strict'];
+            }
+            $out[] = $def;
         }
         return $out;
     }
@@ -1272,7 +1552,7 @@ class OpenAIAdapter implements LLMInterface
         $fail = static function (): array {
             return ['text' => '', 'tool_calls' => [], 'input' => 0, 'output' => 0,
                     'input_cached' => 0, 'input_cache_write' => 0, 'output_reasoning' => 0, 'error' => true,
-                    'finish' => null];
+                    'finish' => null, 'sources' => []];
         };
 
         $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
@@ -1320,6 +1600,7 @@ class OpenAIAdapter implements LLMInterface
         $in = 0; $out = 0; $cached = 0; $cacheWrite = 0; $reasoning = 0;
         $rawBuffer = '';
         $finish = null; // finish_reason du dernier évènement
+        $sources = [];  // pages citées (`delta.annotations`)
 
         while (!feof($stream)) {
             $line = fgets($stream);
@@ -1355,6 +1636,9 @@ class OpenAIAdapter implements LLMInterface
 
             $delta = $json['choices'][0]['delta'] ?? [];
             $finish = LlmAdapterHelpers::chatFinishReason($json) ?? $finish;
+            if (is_array($delta)) {
+                self::mergeSources($sources, self::annotationSources($delta));
+            }
 
             $content = $delta['content'] ?? '';
             if ($content !== '') {
@@ -1414,6 +1698,7 @@ class OpenAIAdapter implements LLMInterface
 
         return ['text' => $text, 'tool_calls' => $final, 'input' => $in, 'output' => $out,
                 'input_cached' => $cached, 'input_cache_write' => $cacheWrite,
-                'output_reasoning' => $reasoning, 'error' => false, 'finish' => $finish];
+                'output_reasoning' => $reasoning, 'error' => false, 'finish' => $finish,
+                'sources' => $sources];
     }
 }

@@ -266,7 +266,7 @@ final class Permissions
             'actions' => [
                 self::USE  => 'Relier ses comptes (Réglages → Comptes connectés) et laisser MIA s’en servir dans la conversation : chercher, lire, préparer des actions à approuver.',
                 self::VIEW => 'La page Connecteurs apparaît dans son menu d’administration : les connecteurs proposés et leurs réglages, en lecture seule. Inutile pour s’en servir.',
-                self::EDIT => 'Proposer ou masquer un connecteur, ses expressions déclencheuses, l’application Slack.',
+                self::EDIT => 'Proposer ou masquer un connecteur, ses expressions déclencheuses, l’application Slack, les connecteurs MCP personnalisés.',
             ],
             'requires' => [
                 self::EDIT => [self::VIEW],

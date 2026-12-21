@@ -23,9 +23,9 @@ use PHPUnit\Framework\TestCase;
  *  2. `UserDriveService` accepte un NOM de fichier là où il n'acceptait qu'un id
  *     ou une URL — symétrie enfin acquise avec `folderRef()` ;
  *  3. `ConnectorRegistry::dormantConnectorsNote` dit à l'assistant qu'un
- *     connecteur est connecté mais ÉTEINT, avec le geste exact pour l'allumer,
- *     et `ConnectorContext::regenerationNote` annonce la dégradation d'une
- *     régénération au lieu de la subir en silence.
+ *     connecteur est connecté mais ÉTEINT, avec le geste exact pour l'allumer ;
+ *     une régénération rejoue le tour complet (connecteurs compris) : plus
+ *     aucune note de dégradation n'est nécessaire.
  *
  * Aucun réseau, aucune base : statiques pures et lecture du code source.
  */
@@ -426,26 +426,15 @@ final class ConnectorContextTest extends TestCase
         $pos = strpos($src, 'ConnectorRegistry::dormantConnectorsNote(');
         $this->assertNotFalse($pos);
         // Modèle à outils ET rôle qui ouvre les connecteurs (Personnes → Rôles).
-        $this->assertStringContainsString('if ($supportsTools && $connectorsAllowed) {', substr($src, $pos - 1200, 1200));
+        $this->assertStringContainsString('if ($supportsTools && $connectorsAllowed) {', substr($src, $pos - 2600, 2600));
     }
 
-    public function testUneRegenerationAnnonceSaDegradation(): void
+    public function testUneRegenerationRejoueLeTourAvecSesConnecteurs(): void
     {
-        $note = ConnectorContext::regenerationNote($this->rows());
-        $this->assertStringContainsString('Budget 2026', $note);
-        $this->assertStringContainsString('RÉGÉNÉRATION', $note);
-        $this->assertStringContainsString('renvoyer sa demande', $note, 'Il faut donner l\'issue, pas juste le constat.');
-        // Les identifiants n'ont rien à faire là : sans outil, ils invitent à
-        // faire semblant.
-        $this->assertStringNotContainsString('1a2B3c', $note);
-        $this->assertSame('', ConnectorContext::regenerationNote([]));
-    }
-
-    public function testLaNoteDeRegenerationEstBranchee(): void
-    {
-        $this->assertStringContainsString(
-            'ConnectorContext::regenerationNote(ConnectorContext::forConversation($convId))',
-            $this->chatSource()
-        );
+        // Plus de régénération « sans connecteurs » à annoncer : elle passe par
+        // le même tour que l'envoi (job `chat` → runSend).
+        $src = $this->chatSource();
+        $this->assertStringNotContainsString('regenerationNote', $src);
+        $this->assertFalse(method_exists(ConnectorContext::class, 'regenerationNote'));
     }
 }

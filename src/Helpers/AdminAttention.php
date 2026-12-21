@@ -345,6 +345,8 @@ final class AdminAttention
             'sso'      => $href . '#sso-' . preg_replace('/[^a-z]/', '', $cle),
             'provider' => '/admin/llms?fournisseur=' . rawurlencode($cle) . '#' . self::anchorId($cible),
             'model'    => '/admin/llms?fournisseur=' . rawurlencode(explode('::', $cle, 2)[0]) . '#' . self::anchorId($cible),
+            'gmcp'     => '/admin/connectors/google-mcp#' . self::anchorId($cible),
+            'mcp'      => '/admin/connectors/mcp/' . (int)$cle . '#' . self::anchorId($cible),
             default    => $href . '#' . self::anchorId($cible),
         };
     }
@@ -450,6 +452,20 @@ final class AdminAttention
             }
             return self::connectorSignals($rows);
         });
+        $ajouter('serveurs MCP de Google', static function (): array {
+            $probes = GoogleMcp::lastProbes();
+            $rows   = [];
+            foreach (GoogleMcp::SERVICES as $key => $def) {
+                $rows[] = [
+                    'key'     => (string)$key,
+                    'label'   => (string)$def['label'],
+                    'enabled' => GoogleMcp::isEnabled((string)$key),
+                    'probe'   => $probes[$key] ?? null,
+                ];
+            }
+            return self::googleMcpSignals($rows);
+        });
+        $ajouter('connecteurs MCP personnalisés', static fn(): array => self::mcpSignals(McpConnector::all(), time()));
         $ajouter('authentification', static fn(): array => self::ssoSignals([
             'Google'    => [SsoRegistry::isEnabled(SsoRegistry::GOOGLE), SsoRegistry::isConfigured(SsoRegistry::GOOGLE)],
             'Microsoft' => [SsoRegistry::isEnabled(SsoRegistry::MICROSOFT), SsoRegistry::isConfigured(SsoRegistry::MICROSOFT)],
@@ -1084,6 +1100,101 @@ final class AdminAttention
                 : t('Connecteurs activés mais indisponibles — {details}. Ils n\'apparaissent pas chez les utilisateurs : renseignez les identifiants, ou masquez ces connecteurs.', ['details' => $details]),
             false, $cibles)];
     }
+
+    /**
+     * Service Google (Drive, Gmail, Agenda) lu par le serveur MCP de Google
+     * alors que son DERNIER essai a été refusé : chaque lecture y échoue ou
+     * repasse par l'API, sans que rien ne le dise à l'administration. Cas
+     * payé sur la recette du 10 au 15/12/2026 (Google Agenda, activé avant
+     * que l'activation n'exige un essai réussi). Un service éteint, jamais
+     * essayé ou dont l'essai a réussi ne dit rien. Pure.
+     *
+     * @param list<array{key:string, label:string, enabled:bool, probe:?array}> $rows
+     */
+    public static function googleMcpSignals(array $rows): array
+    {
+        $labels = [];
+        $cibles = [];
+        foreach ($rows as $r) {
+            $probe = $r['probe'] ?? null;
+            if (empty($r['enabled']) || !is_array($probe) || !empty($probe['ok'])) {
+                continue;
+            }
+            $key      = (string)($r['key'] ?? '');
+            $labels[] = (string)($r['label'] ?? $key);
+            $cibles['gmcp:' . $key]      = t('Dernier essai refusé : chaque lecture échoue ou repasse par l\'API. Relancez l\'essai, ou choisissez « Revenir à l\'API ».');
+            $cibles['connector:' . $key] = t('Lu par le serveur MCP de Google malgré un essai refusé : relancez l\'essai ou revenez à l\'API (lien « Serveur MCP de Google »).');
+        }
+        if ($labels === []) {
+            return [];
+        }
+        $n = count($labels);
+        // Les cartes des serveurs MCP d'abord : « Régler → » y mène.
+        uksort($cibles, static fn(string $a, string $b): int => str_starts_with($b, 'gmcp:') <=> str_starts_with($a, 'gmcp:'));
+        return [self::signal('mcp_google_essai_refuse', 'connectors', self::WARN,
+            I18n::plural($n, '{n} service Google sur son serveur MCP malgré un essai refusé', '{n} services Google sur leur serveur MCP malgré un essai refusé'),
+            $n === 1
+                ? t('{services} est lu par le serveur MCP de Google alors que son dernier essai a été refusé : chaque lecture y échoue ou repasse par l\'API. Relancez l\'essai, ou choisissez « Revenir à l\'API » (Connecteurs › Serveur MCP de Google).', ['services' => $labels[0]])
+                : t('{services} sont lus par le serveur MCP de Google alors que leur dernier essai a été refusé : chaque lecture y échoue ou repasse par l\'API. Relancez l\'essai, ou choisissez « Revenir à l\'API » (Connecteurs › Serveur MCP de Google).', ['services' => implode(', ', $labels)]),
+            false, $cibles)];
+    }
+
+    /**
+     * Connecteurs MCP personnalisés ACTIFS (un connecteur coupé ne fait rien) :
+     * outils apparus ou devenus moins sûrs depuis la dernière revue (passés
+     * « Avec validation » en attendant), serveur dont le dernier essai a
+     * échoué, liste d'un connecteur OAuth relue il y a plus de 7 jours (elle
+     * ne se relit qu'avec la connexion d'une personne). Pure.
+     *
+     * @param list<array<string,mixed>> $rows lignes de mcp_connectors
+     */
+    public static function mcpSignals(array $rows, int $now): array
+    {
+        $review = $down = $stale = [];
+        foreach ($rows as $r) {
+            if ((int)($r['is_active'] ?? 0) !== 1) {
+                continue;
+            }
+            $id   = (int)($r['id'] ?? 0);
+            $name = (string)($r['name'] ?? '');
+            $n    = count(McpConnector::review($r));
+            if ($n > 0) {
+                $review['mcp:' . $id] = [$name, I18n::plural($n, '{n} outil à revoir : il attend une validation à chaque appel en attendant votre choix.', '{n} outils à revoir : ils attendent une validation à chaque appel en attendant votre choix.')];
+            }
+            if (isset($r['probe_ok']) && (int)$r['probe_ok'] === 0) {
+                $down['mcp:' . $id] = [$name, t('Dernier essai en échec : {erreur}', ['erreur' => (string)($r['probe_error'] ?? '')])];
+            }
+            $listedAt = McpToolsRefresh::utc($r['tools_at'] ?? null);
+            if ((string)($r['auth_mode'] ?? '') === McpConnector::AUTH_OAUTH && $listedAt > 0 && $now - $listedAt > self::MCP_LIST_STALE_SEC) {
+                $stale['mcp:' . $id] = [$name, t('Liste des outils relue il y a plus de 7 jours : elle se relit dès qu\'une personne connectée s\'en sert.')];
+            }
+        }
+        $out = [];
+        $names = static fn(array $g): string => implode(', ', array_column($g, 0));
+        $targets = static fn(array $g): array => array_map(static fn(array $v): array => [$v[1]], $g);
+        if ($review !== []) {
+            $out[] = self::signal('mcp_outils_a_revoir', 'connectors', self::WARN,
+                I18n::plural(count($review), 'Un connecteur MCP a des outils à revoir', '{n} connecteurs MCP ont des outils à revoir'),
+                t('Des outils ont changé ou sont apparus sur {connecteurs} : choisissez pour chacun « Lecture directe », « Avec validation » ou « Désactivé » (Connecteurs › Connecteurs personnalisés).', ['connecteurs' => $names($review)]),
+                false, $targets($review));
+        }
+        if ($down !== []) {
+            $out[] = self::signal('mcp_injoignable', 'connectors', self::ALERT,
+                I18n::plural(count($down), 'Un connecteur MCP injoignable', '{n} connecteurs MCP injoignables'),
+                t('{connecteurs} ne répond plus : ses outils échouent dans le chat. Vérifiez l\'adresse et la clé, puis « Tester » (Connecteurs › Connecteurs personnalisés).', ['connecteurs' => $names($down)]),
+                false, $targets($down));
+        }
+        if ($stale !== []) {
+            $out[] = self::signal('mcp_liste_ancienne', 'connectors', self::WARN,
+                I18n::plural(count($stale), 'Un connecteur MCP à la liste d\'outils ancienne', '{n} connecteurs MCP à la liste d\'outils ancienne'),
+                t('La liste des outils de {connecteurs} n\'a pas été relue depuis plus de 7 jours : connectez-vous pour tester, puis enregistrez la fiche, pour la relire avec votre compte.', ['connecteurs' => $names($stale)]),
+                false, $targets($stale));
+        }
+        return $out;
+    }
+
+    /** Liste OAuth relue il y a plus de 7 jours : signalée. */
+    private const MCP_LIST_STALE_SEC = 7 * 86400;
 
     /**
      * Bases de connaissances : cerveau MyBrain refusé (la base est grisée dans

@@ -589,7 +589,838 @@
     98%, 100% { opacity: 0; transform: translate(-50%, 0); }
 }
 
+/* ===================== Les images ===================== */
+/* Une demande avec deux fichiers joints, puis l'image : sur un damier (fond
+   transparent), la mascotte fait coucou image par image (steps : un GIF, pas
+   un mouvement continu) ; « D'après … » nomme ce qui a servi. Cycle de 9 s. */
+.fns-im {
+    --im-tone: #8b5cf6;
+    --im-gif: #ec4899;
+    --fns-bg: linear-gradient(135deg, #f5f0ff 0%, #f9f7fd 50%, #fdf0f7 100%);
+}
+:root:not([data-theme="light"]) .fns-im,
+[data-theme="dark"] .fns-im {
+    --fns-bg: linear-gradient(135deg,
+        color-mix(in srgb, #8b5cf6 14%, var(--bg-sidebar)) 0%,
+        var(--bg-sidebar) 50%,
+        color-mix(in srgb, #ec4899 12%, var(--bg-sidebar)) 100%);
+}
+[data-theme="light"] .fns-im { --fns-bg: linear-gradient(135deg, #f5f0ff 0%, #f9f7fd 50%, #fdf0f7 100%); }
+
+.fns-im-ask {
+    position: absolute;
+    top: 15cqw;
+    left: 6cqw;
+    width: 36cqw;
+    padding: 2cqw;
+    border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+    border-radius: 2cqw;
+    background: var(--fns-node);
+    box-shadow: 0 1.6cqw 3.6cqw -2cqw var(--fns-shadow);
+    animation: fnsi-ask 9s ease-out infinite;
+}
+.fns-im-ask p {
+    margin: 1.4cqw 0 0;
+    font-size: 2.45cqw;
+    line-height: 1.35;
+}
+.fns-im-files { display: flex; flex-direction: column; gap: .9cqw; }
+.fns-im-file {
+    display: inline-flex;
+    align-items: center;
+    gap: 1cqw;
+    align-self: flex-start;
+    max-width: 100%;
+    padding: .7cqw 1.4cqw .7cqw .8cqw;
+    border-radius: 1.2cqw;
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+    color: var(--text-muted);
+    font-size: 2.05cqw;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.fns-im-file svg { width: 2.6cqw; height: 2.6cqw; flex: none; color: #ef4444; }
+.fns-im-file.is-photo i {
+    flex: none;
+    width: 2.8cqw;
+    height: 2.8cqw;
+    border-radius: .6cqw;
+    background:
+        radial-gradient(circle at 50% 42%, #fbbf24 0 28%, transparent 30%),
+        linear-gradient(160deg, #7dd3fc, #38bdf8 60%, #22c55e 61%);
+}
+.fns-im-arrow {
+    position: absolute;
+    top: 24cqw;
+    left: 45cqw;
+    color: var(--im-tone);
+    animation: fnsi-arrow 9s ease-out infinite;
+}
+.fns-im-arrow svg { width: 5cqw; height: 5cqw; }
+
+.fns-im-out {
+    position: absolute;
+    top: 13cqw;
+    left: 53cqw;
+    width: 41cqw;
+    display: flex;
+    flex-direction: column;
+    gap: 1.2cqw;
+    animation: fnsi-out 9s ease-out infinite;
+}
+.fns-im-canvas {
+    position: relative;
+    height: 26cqw;
+    border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+    border-radius: 2cqw;
+    overflow: hidden;
+    box-shadow: 0 1.6cqw 3.6cqw -2cqw var(--fns-shadow);
+    /* Damier : le fond transparent. */
+    background:
+        conic-gradient(color-mix(in srgb, var(--text) 9%, var(--fns-node)) 25%, var(--fns-node) 0 50%,
+                       color-mix(in srgb, var(--text) 9%, var(--fns-node)) 0 75%, var(--fns-node) 0) 0 0 / 3cqw 3cqw;
+}
+.fns-im-badge {
+    position: absolute;
+    top: 1.4cqw;
+    left: 1.4cqw;
+    z-index: 1;
+    padding: .45cqw 1.3cqw;
+    border-radius: 10cqw;
+    background: var(--im-gif);
+    color: #ffffff;
+    font-size: 1.9cqw;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.fns-im-bot {
+    position: absolute;
+    left: 50%;
+    bottom: 2.4cqw;
+    width: 16cqw;
+    height: 21cqw;
+    transform: translateX(-50%);
+}
+.fns-im-bot i { position: absolute; display: block; }
+.fns-im-head {
+    left: 2cqw;
+    top: 0;
+    width: 12cqw;
+    height: 10cqw;
+    border-radius: 3.4cqw;
+    background: var(--im-tone);
+}
+.fns-im-head b {
+    position: absolute;
+    top: 3.6cqw;
+    width: 2.2cqw;
+    height: 2.2cqw;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: inset .5cqw .5cqw 0 .3cqw #1e1b4b;
+}
+.fns-im-head b:first-child { left: 2.4cqw; }
+.fns-im-head b:last-child { right: 2.4cqw; }
+.fns-im-body {
+    left: 3.5cqw;
+    top: 10.8cqw;
+    width: 9cqw;
+    height: 9.6cqw;
+    border-radius: 3cqw 3cqw 1.6cqw 1.6cqw;
+    background: color-mix(in srgb, var(--im-tone) 70%, #ffffff);
+}
+/* Le bras qui salue : quatre positions, enchaînées sans transition (steps). */
+.fns-im-arm {
+    left: 12.4cqw;
+    top: 7cqw;
+    width: 2.4cqw;
+    height: 7cqw;
+    border-radius: 2cqw;
+    background: color-mix(in srgb, var(--im-tone) 70%, #ffffff);
+    transform-origin: 50% 90%;
+    transform: rotate(20deg);
+    animation: fnsi-wave 1.2s steps(1, end) infinite;
+}
+.fns-im-from {
+    color: var(--text-muted);
+    font-size: 2.05cqw;
+    line-height: 1.3;
+    animation: fnsi-from 9s ease-out infinite;
+}
+.fns-im-foot {
+    position: absolute;
+    bottom: 3.4cqw;
+    left: 50%;
+    display: inline-flex;
+    gap: 1.2cqw;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    animation: fnsi-foot 9s ease-out infinite;
+}
+.fns-im-foot span {
+    padding: .7cqw 1.8cqw;
+    border-radius: 10cqw;
+    background: color-mix(in srgb, var(--im-tone) 14%, var(--fns-node));
+    color: color-mix(in srgb, var(--im-tone) 70%, var(--text));
+    font-size: 2.15cqw;
+    font-weight: 600;
+}
+
+@keyframes fnsi-ask {
+    0%, 3% { opacity: 0; transform: translateY(1.4cqw); }
+    10%, 94% { opacity: 1; transform: translateY(0); }
+    99%, 100% { opacity: 0; transform: translateY(0); }
+}
+@keyframes fnsi-arrow {
+    0%, 14% { opacity: 0; transform: translateX(-1.4cqw); }
+    20%, 94% { opacity: 1; transform: translateX(0); }
+    99%, 100% { opacity: 0; transform: translateX(0); }
+}
+@keyframes fnsi-out {
+    0%, 22% { opacity: 0; transform: scale(.94); }
+    30%, 94% { opacity: 1; transform: scale(1); }
+    99%, 100% { opacity: 0; transform: scale(1); }
+}
+@keyframes fnsi-wave {
+    0%   { transform: rotate(20deg); }
+    25%  { transform: rotate(45deg); }
+    50%  { transform: rotate(70deg); }
+    75%  { transform: rotate(45deg); }
+    100% { transform: rotate(20deg); }
+}
+@keyframes fnsi-from {
+    0%, 38% { opacity: 0; }
+    44%, 94% { opacity: 1; }
+    99%, 100% { opacity: 0; }
+}
+@keyframes fnsi-foot {
+    0%, 52% { opacity: 0; transform: translate(-50%, 1.4cqw); }
+    58%, 94% { opacity: 1; transform: translate(-50%, 0); }
+    99%, 100% { opacity: 0; transform: translate(-50%, 0); }
+}
+
 /* ---- Mouvement réduit : l'état final, immobile --------------------------- */
+/* ===================== Les connecteurs MCP ===================== */
+/* Dix logiciels se branchent à MIA l'un après l'autre (le fil se dessine),
+   puis une demande, la carte à valider, et c'est fait. Le temps est UN nombre
+   animé sur la racine (--fnsc-t, de 0 à 100 sur 11 s) ; chaque élément en
+   tire son état (--on, de 0 à 1) d'après son instant d'entrée --s, et tout
+   s'efface ensemble à la fin du cycle. */
+@property --fnsc-t {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 80;
+}
+.fns-mc {
+    --fns-bg: linear-gradient(135deg, #eef2ff 0%, #f8f7fc 50%, #fff3ec 100%);
+    animation: fnsc-time 11s linear infinite;
+}
+:root:not([data-theme="light"]) .fns-mc,
+[data-theme="dark"] .fns-mc {
+    --fns-bg: linear-gradient(135deg,
+        color-mix(in srgb, #6366f1 14%, var(--bg-sidebar)) 0%,
+        var(--bg-sidebar) 50%,
+        color-mix(in srgb, #ff7a59 11%, var(--bg-sidebar)) 100%);
+}
+[data-theme="light"] .fns-mc { --fns-bg: linear-gradient(135deg, #eef2ff 0%, #f8f7fc 50%, #fff3ec 100%); }
+@keyframes fnsc-time {
+    from { --fnsc-t: 0; }
+    to { --fnsc-t: 100; }
+}
+
+/* État d'un logiciel et de son fil : branché à partir de --s, effacé en fin de cycle. */
+.fns-mc-tool,
+.fns-mc-wire {
+    --on: min(clamp(0, calc((var(--fnsc-t) - var(--s)) / 3), 1), clamp(0, calc((98 - var(--fnsc-t)) / 3), 1));
+}
+/* HubSpot, à qui s'adresse la demande : mis en avant pendant l'exemple. */
+.fns-mc-tool.is-focus,
+.fns-mc-wire.is-focus {
+    --f: min(clamp(0, calc((var(--fnsc-t) - 46) / 3), 1), clamp(0, calc((94 - var(--fnsc-t)) / 3), 1));
+}
+
+.fns-mc-wires {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+.fns-mc-wire {
+    fill: none;
+    stroke: var(--tone);
+    stroke-linecap: round;
+    stroke-dasharray: 1;
+    stroke-dashoffset: calc(1 - var(--on));
+    opacity: calc(.12 + .78 * var(--on));
+}
+.fns-mc-wire.is-focus { stroke-width: calc(.32 + .34 * var(--f)); }
+
+.fns-mc-tool {
+    position: absolute;
+    top: calc(var(--y) * 1cqw - 3cqw);
+    display: flex;
+    align-items: center;
+    gap: 1.2cqw;
+    box-sizing: border-box;
+    width: 23cqw;
+    height: 6cqw;
+    padding: 0 1.2cqw;
+    border: 1px solid color-mix(in srgb, var(--tone) calc(var(--on) * 55%), var(--fns-line));
+    border-radius: 1.6cqw;
+    background: var(--fns-node);
+    box-shadow: 0 .8cqw 2cqw -1.2cqw var(--fns-shadow);
+    opacity: calc(.35 + .65 * var(--on));
+    transform: translateX(calc((1 - var(--on)) * var(--dx)));
+}
+.fns-mc-tool.is-l { left: 3.5cqw; --dx: -1.4cqw; }
+.fns-mc-tool.is-r { right: 3.5cqw; --dx: 1.4cqw; }
+.fns-mc-tool.is-focus {
+    box-shadow:
+        0 0 0 calc(var(--f) * .55cqw) color-mix(in srgb, var(--tone) 32%, transparent),
+        0 .8cqw 2cqw -1.2cqw var(--fns-shadow);
+    transform: translateX(calc((1 - var(--on)) * var(--dx))) scale(calc(1 + .04 * var(--f)));
+}
+.fns-mc-initial {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 4cqw;
+    height: 4cqw;
+    border-radius: 1.1cqw;
+    background: color-mix(in srgb, var(--tone) calc(30% + var(--on) * 70%), var(--fns-line));
+    color: #ffffff;
+    font-size: 2.15cqw;
+    font-weight: 700;
+}
+/* Vrai logo du logiciel : à sa couleur, sur une tuile blanche (comme une icône
+   d'application), grisé tant qu'il n'est pas branché. */
+.fns-mc-initial.has-logo {
+    box-sizing: border-box;
+    border: 1px solid rgba(20, 20, 40, .1);
+    background: #ffffff;
+    color: color-mix(in srgb, var(--ink) calc(28% + var(--on) * 72%), #b9b9c6);
+}
+.fns-mc-logo { width: 2.9cqw; height: 2.9cqw; }
+.fns-mc-initial.is-small .fns-mc-logo { width: 2cqw; height: 2cqw; }
+.fns-mc-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fns-mc-text b {
+    font-size: 2.2cqw;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.fns-mc-text small {
+    margin-top: .15cqw;
+    font-size: 1.65cqw;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* MIA au centre : son halo grandit à mesure que les outils se branchent. */
+.fns-mc-hub {
+    --hub: min(clamp(0, calc((var(--fnsc-t) - 4) / 34), 1), clamp(0, calc((98 - var(--fnsc-t)) / 3), 1));
+    position: absolute;
+    top: 15cqw;
+    left: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .25cqw;
+    box-sizing: border-box;
+    width: 14cqw;
+    height: 14cqw;
+    margin-left: -7cqw;
+    padding: 0 1cqw;
+    border-radius: 3.4cqw;
+    background: linear-gradient(150deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #1e1b4b));
+    color: #ffffff;
+    text-align: center;
+    box-shadow:
+        0 0 0 calc(var(--hub) * 1.3cqw) color-mix(in srgb, var(--accent) 16%, transparent),
+        0 0 0 calc(var(--hub) * 2.6cqw) color-mix(in srgb, var(--accent) 7%, transparent),
+        0 1.6cqw 3.6cqw -1.4cqw var(--fns-shadow);
+}
+/* Logo de MIA (celui de l'organisation) sur une pastille blanche, au-dessus du nom. */
+.fns-mc-mia {
+    flex: none;
+    width: 5.2cqw;
+    height: 5.2cqw;
+    margin-bottom: .2cqw;
+    border-radius: 50%;
+    background-color: #ffffff;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: 78%;
+    box-shadow: 0 .4cqw 1cqw -.4cqw rgba(0, 0, 0, .35);
+}
+.fns-mc-hub b { font-size: 3cqw; font-weight: 700; letter-spacing: .1cqw; }
+.fns-mc-hub small { font-size: 1.4cqw; line-height: 1.2; opacity: .88; }
+
+/* La demande, la carte à valider, puis « c'est fait ». */
+.fns-mc-ask {
+    --on: min(clamp(0, calc((var(--fnsc-t) - 42) / 3), 1), clamp(0, calc((98 - var(--fnsc-t)) / 3), 1));
+    position: absolute;
+    top: 31.5cqw;
+    left: 31cqw;
+    right: 31cqw;
+    padding: 1.1cqw 1.6cqw;
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+    border-radius: 1.8cqw 1.8cqw .5cqw 1.8cqw;
+    background: color-mix(in srgb, var(--accent) 13%, var(--fns-node));
+    font-size: 2cqw;
+    line-height: 1.3;
+    opacity: var(--on);
+    transform: translateY(calc((1 - var(--on)) * 1.2cqw));
+}
+.fns-mc-who {
+    display: block;
+    margin-bottom: .2cqw;
+    color: var(--text-muted);
+    font-size: 1.5cqw;
+    font-weight: 600;
+}
+.fns-mc-card {
+    --on: min(clamp(0, calc((var(--fnsc-t) - 52) / 3), 1), clamp(0, calc((70 - var(--fnsc-t)) / 2), 1));
+    --tone: #ff7a59;
+    position: absolute;
+    top: 44.5cqw;
+    left: 50%;
+    display: inline-flex;
+    align-items: center;
+    gap: 1.2cqw;
+    padding: .9cqw 1cqw .9cqw 1.1cqw;
+    border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+    border-radius: 1.6cqw;
+    background: var(--fns-node);
+    box-shadow: 0 1cqw 2.4cqw -1.2cqw var(--fns-shadow);
+    font-size: 1.85cqw;
+    white-space: nowrap;
+    opacity: var(--on);
+    transform: translate(-50%, calc((1 - var(--on)) * 1.2cqw));
+}
+.fns-mc-initial.is-small {
+    --on: 1;
+    width: 3.2cqw;
+    height: 3.2cqw;
+    border-radius: .9cqw;
+    font-size: 1.7cqw;
+}
+.fns-mc-approve {
+    --p: min(clamp(0, calc((var(--fnsc-t) - 62) / 1.5), 1), clamp(0, calc((66 - var(--fnsc-t)) / 1.5), 1));
+    padding: .55cqw 1.4cqw;
+    border-radius: 10cqw;
+    background: var(--accent);
+    color: #ffffff;
+    font-weight: 600;
+    transform: scale(calc(1 - .1 * var(--p)));
+}
+.fns-mc-done {
+    --on: min(clamp(0, calc((var(--fnsc-t) - 68) / 3), 1), clamp(0, calc((98 - var(--fnsc-t)) / 3), 1));
+    position: absolute;
+    top: 45cqw;
+    left: 50%;
+    display: inline-flex;
+    align-items: center;
+    gap: 1cqw;
+    padding: 1cqw 2.2cqw;
+    border-radius: 10cqw;
+    background: color-mix(in srgb, #22c55e 17%, var(--fns-node));
+    color: color-mix(in srgb, #16a34a 78%, var(--text));
+    font-size: 2.05cqw;
+    font-weight: 600;
+    white-space: nowrap;
+    box-shadow: 0 .8cqw 2cqw -1cqw var(--fns-shadow);
+    opacity: var(--on);
+    transform: translate(-50%, 0) scale(calc(.9 + .1 * var(--on)));
+}
+.fns-mc-done svg { width: 2.6cqw; height: 2.6cqw; }
+
+/* ===================== Les réunions MyBrief ===================== */
+/* MyBrief (sa mascotte) et vos dernières réunions à gauche, la question à
+   droite ; MIA, au centre, va chercher la réunion (un point file sur son fil),
+   puis la réponse se construit : la réunion retrouvée, ses décisions, la phrase
+   de la transcription minutée. Le temps est UN nombre animé sur la racine
+   (--fnsb-t, de 0 à 100 sur 14 s) ; chaque élément en tire son état (--on, de
+   0 à 1) d'après son instant d'entrée --s, et tout s'efface ensemble à la fin. */
+@property --fnsb-t {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 90;
+}
+.fns-mb {
+    --fns-bg: linear-gradient(135deg, #fff4e6 0%, #f8f7fc 50%, #eef2ff 100%);
+    --mb-orange: #f38400;
+    animation: fnsb-time 14s linear infinite;
+}
+:root:not([data-theme="light"]) .fns-mb,
+[data-theme="dark"] .fns-mb {
+    --fns-bg: linear-gradient(135deg,
+        color-mix(in srgb, #f38400 13%, var(--bg-sidebar)) 0%,
+        var(--bg-sidebar) 50%,
+        color-mix(in srgb, #6366f1 13%, var(--bg-sidebar)) 100%);
+}
+[data-theme="light"] .fns-mb { --fns-bg: linear-gradient(135deg, #fff4e6 0%, #f8f7fc 50%, #eef2ff 100%); }
+@keyframes fnsb-time {
+    from { --fnsb-t: 0; }
+    to { --fnsb-t: 100; }
+}
+
+/* État d'un élément : visible à partir de --s, effacé en fin de cycle. */
+.fns-mb-meet,
+.fns-mb-wire,
+.fns-mb-answer > * {
+    --on: min(clamp(0, calc((var(--fnsb-t) - var(--s)) / 3), 1), clamp(0, calc((97 - var(--fnsb-t)) / 3), 1));
+}
+
+/* ---- MyBrief : le panneau, sa mascotte, les réunions ---- */
+.fns-mb-src {
+    position: absolute;
+    top: 11cqw;
+    left: 3.5cqw;
+    width: 29.5cqw;
+    height: 35.4cqw;
+    box-sizing: border-box;
+    border: 1px solid color-mix(in srgb, var(--mb-orange) 26%, var(--fns-line));
+    border-radius: 2.2cqw;
+    background: color-mix(in srgb, var(--mb-orange) 5%, var(--fns-node));
+    box-shadow: 0 1cqw 2.6cqw -1.4cqw var(--fns-shadow);
+}
+.fns-mb-head {
+    position: absolute;
+    top: 12.2cqw;
+    left: 5cqw;
+    display: flex;
+    align-items: center;
+    gap: 1.3cqw;
+}
+/* Logo de MyBrief (sa mascotte) sur une pastille blanche, comme celui de MIA. */
+.fns-mb-mybrief,
+.fns-mb-mia {
+    flex: none;
+    border-radius: 50%;
+    background-color: #ffffff;
+    background-position: center;
+    background-repeat: no-repeat;
+    box-shadow: 0 .4cqw 1cqw -.4cqw rgba(0, 0, 0, .35);
+}
+.fns-mb-mybrief {
+    width: 5.2cqw;
+    height: 5.2cqw;
+    background-size: 92%;
+    box-shadow: 0 0 0 .3cqw color-mix(in srgb, var(--mb-orange) 30%, transparent), 0 .4cqw 1cqw -.4cqw rgba(0, 0, 0, .35);
+}
+.fns-mb-head-text { display: flex; flex-direction: column; }
+.fns-mb-head-text b { font-size: 2.5cqw; font-weight: 700; letter-spacing: .05cqw; }
+.fns-mb-head-text small { font-size: 1.55cqw; color: var(--text-muted); }
+
+.fns-mb-meet {
+    position: absolute;
+    top: calc(var(--y) * 1cqw - 3.8cqw);
+    left: 5cqw;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: .55cqw;
+    box-sizing: border-box;
+    width: 26.5cqw;
+    height: 7.6cqw;
+    padding: 0 1.2cqw 0 1.5cqw;
+    border: 1px solid var(--fns-line);
+    border-left: .45cqw solid var(--tag);
+    border-radius: 1.5cqw;
+    background: var(--fns-node);
+    box-shadow: 0 .8cqw 2cqw -1.2cqw var(--fns-shadow);
+    opacity: var(--on);
+    transform: translateY(calc((1 - var(--on)) * 1.4cqw));
+}
+/* La réunion de l'exemple : mise en avant pendant que MIA la lit. */
+.fns-mb-meet.is-focus,
+.fns-mb-wire.is-focus {
+    --f: min(clamp(0, calc((var(--fnsb-t) - 21) / 2), 1), clamp(0, calc((95 - var(--fnsb-t)) / 3), 1));
+}
+.fns-mb-meet.is-focus {
+    border-color: color-mix(in srgb, var(--mb-orange) calc(var(--f) * 70%), var(--fns-line));
+    border-left-color: var(--tag);
+    box-shadow:
+        0 0 0 calc(var(--f) * .5cqw) color-mix(in srgb, var(--mb-orange) 26%, transparent),
+        0 .8cqw 2cqw -1.2cqw var(--fns-shadow);
+    transform: translateY(calc((1 - var(--on)) * 1.4cqw)) scale(calc(1 + .03 * var(--f)));
+}
+.fns-mb-hit-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fns-mb-meet > b,
+.fns-mb-hit-text b {
+    font-size: 1.95cqw;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.fns-mb-meet-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1cqw;
+}
+.fns-mb-meet-meta small,
+.fns-mb-hit-text small {
+    margin-top: .2cqw;
+    font-size: 1.5cqw;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+.fns-mb-chip {
+    flex: none;
+    padding: .35cqw 1cqw;
+    border-radius: 10cqw;
+    background: color-mix(in srgb, var(--tag) 16%, var(--fns-node));
+    color: color-mix(in srgb, var(--tag) 70%, var(--text));
+    font-size: 1.35cqw;
+    font-weight: 600;
+    white-space: nowrap;
+}
+/* Minutage de la citation : sur la réponse, et sur la réunion d'où il vient. */
+.fns-mb-tc {
+    display: inline-flex;
+    align-items: center;
+    gap: .35cqw;
+    padding: .3cqw .9cqw .3cqw .6cqw;
+    border-radius: 10cqw;
+    background: var(--mb-orange);
+    color: #ffffff;
+    font-size: 1.35cqw;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.fns-mb-tc svg { width: 1.4cqw; height: 1.4cqw; }
+.fns-mb-meet .fns-mb-tc {
+    --p: min(clamp(0, calc((var(--fnsb-t) - 57) / 2), 1), clamp(0, calc((97 - var(--fnsb-t)) / 3), 1));
+    position: absolute;
+    top: -1.3cqw;
+    right: 1cqw;
+    box-shadow: 0 .5cqw 1.2cqw -.5cqw rgba(0, 0, 0, .4);
+    opacity: var(--p);
+    transform: scale(calc(.6 + .4 * var(--p)));
+}
+
+/* ---- Les fils : une réunion par fil, un point qui file vers MIA ---- */
+.fns-mb-wires {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+.fns-mb-wire {
+    fill: none;
+    stroke: color-mix(in srgb, var(--mb-orange) 70%, var(--fns-line));
+    stroke-linecap: round;
+    stroke-dasharray: 1;
+    stroke-dashoffset: calc(1 - var(--on));
+    opacity: calc(.15 + .45 * var(--on));
+}
+.fns-mb-wire.is-focus {
+    stroke: var(--mb-orange);
+    stroke-width: calc(.3 + .3 * var(--f));
+    opacity: calc(.15 + .45 * var(--on) + .4 * var(--f));
+}
+.fns-mb-packet {
+    --p: clamp(0, calc((var(--fnsb-t) - 23) / 8), 1);
+    fill: none;
+    stroke: var(--mb-orange);
+    stroke-width: 1.1;
+    stroke-linecap: round;
+    stroke-dasharray: .1 1;
+    stroke-dashoffset: calc(-.9 * var(--p));
+    opacity: min(clamp(0, calc((var(--fnsb-t) - 23) * 2), 1), clamp(0, calc((31.5 - var(--fnsb-t)) * 2), 1));
+}
+.fns-mb-out {
+    --o: min(clamp(0, calc((var(--fnsb-t) - 32) / 4), 1), clamp(0, calc((97 - var(--fnsb-t)) / 3), 1));
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: .45;
+    stroke-linecap: round;
+    stroke-dasharray: 1;
+    stroke-dashoffset: calc(1 - var(--o));
+    opacity: calc(.2 + .7 * var(--o));
+}
+
+/* ---- MIA au centre : son halo bat pendant qu'elle cherche ---- */
+.fns-mb-hub {
+    --hub: min(clamp(0, calc((var(--fnsb-t) - 21) / 2), 1), clamp(0, calc((36 - var(--fnsb-t)) / 3), 1));
+    position: absolute;
+    top: 25cqw;
+    left: 37cqw;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .4cqw;
+    width: 10cqw;
+    height: 10cqw;
+    border-radius: 2.8cqw;
+    background: linear-gradient(150deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #1e1b4b));
+    color: #ffffff;
+    box-shadow:
+        0 0 0 calc(var(--hub) * 1.2cqw) color-mix(in srgb, var(--accent) 18%, transparent),
+        0 1.4cqw 3.2cqw -1.4cqw var(--fns-shadow);
+}
+.fns-mb-hub::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    border: .3cqw solid var(--accent);
+    opacity: var(--hub);
+    animation: fnsb-ping 1.1s ease-out infinite;
+}
+@keyframes fnsb-ping {
+    from { transform: scale(1); opacity: var(--hub); }
+    to { transform: scale(1.45); opacity: 0; }
+}
+.fns-mb-mia {
+    width: 4.6cqw;
+    height: 4.6cqw;
+    background-size: 78%;
+}
+.fns-mb-hub b { font-size: 2.3cqw; font-weight: 700; letter-spacing: .1cqw; }
+
+/* ---- La question, puis la réponse ligne à ligne ---- */
+.fns-mb-ask {
+    --on: min(clamp(0, calc((var(--fnsb-t) - 15) / 3), 1), clamp(0, calc((97 - var(--fnsb-t)) / 3), 1));
+    position: absolute;
+    top: 11cqw;
+    right: 3.5cqw;
+    max-width: 38cqw;
+    padding: 1cqw 1.6cqw;
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+    border-radius: 1.8cqw 1.8cqw .5cqw 1.8cqw;
+    background: color-mix(in srgb, var(--accent) 13%, var(--fns-node));
+    font-size: 1.9cqw;
+    line-height: 1.3;
+    opacity: var(--on);
+    transform: translateY(calc((1 - var(--on)) * 1.2cqw));
+}
+.fns-mb-who {
+    display: block;
+    margin-bottom: .15cqw;
+    color: var(--text-muted);
+    font-size: 1.45cqw;
+    font-weight: 600;
+}
+.fns-mb-answer {
+    --box: min(clamp(0, calc((var(--fnsb-t) - 21) / 3), 1), clamp(0, calc((97 - var(--fnsb-t)) / 3), 1));
+    position: absolute;
+    top: 20.6cqw;
+    left: 51cqw;
+    right: 3.5cqw;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    padding: 1.3cqw 1.6cqw;
+    border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+    border-radius: .5cqw 1.8cqw 1.8cqw 1.8cqw;
+    background: var(--fns-node);
+    box-shadow: 0 1.2cqw 2.8cqw -1.4cqw var(--fns-shadow);
+    font-size: 1.75cqw;
+    line-height: 1.3;
+    opacity: var(--box);
+    transform: translateY(calc((1 - var(--box)) * 1.2cqw));
+}
+/* La réponse grandit à mesure que ses lignes arrivent. */
+.fns-mb-answer > * {
+    flex: none;
+    max-height: calc(var(--on) * 9cqw);
+    margin-top: calc(var(--on) * .85cqw);
+    overflow: hidden;
+    opacity: var(--on);
+}
+.fns-mb-answer > :first-child { margin-top: 0; }
+.fns-mb-trace {
+    --done: clamp(0, calc((var(--fnsb-t) - 33) / 1.5), 1);
+    display: flex;
+    align-items: center;
+    gap: .9cqw;
+    color: var(--text-muted);
+    font-size: 1.5cqw;
+}
+.fns-mb-trace-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fns-mb-trace-text small { font-size: inherit; }
+.fns-mb-spin,
+.fns-mb-check {
+    flex: none;
+    width: 1.8cqw;
+    height: 1.8cqw;
+}
+.fns-mb-spin {
+    box-sizing: border-box;
+    border: .3cqw solid color-mix(in srgb, var(--mb-orange) 25%, transparent);
+    border-top-color: var(--mb-orange);
+    border-radius: 50%;
+    opacity: calc(1 - var(--done));
+    animation: fnsb-spin .8s linear infinite;
+}
+.fns-mb-check {
+    margin-left: -2.7cqw;
+    color: #16a34a;
+    opacity: var(--done);
+    transform: scale(calc(.5 + .5 * var(--done)));
+}
+@keyframes fnsb-spin { to { transform: rotate(360deg); } }
+.fns-mb-hit {
+    display: flex;
+    align-items: center;
+    gap: 1cqw;
+    padding: .9cqw 1.2cqw;
+    border-left: .45cqw solid var(--tag);
+    border-radius: 1cqw;
+    background: color-mix(in srgb, var(--mb-orange) 7%, var(--fns-node));
+}
+.fns-mb-dec {
+    color: var(--text-muted);
+    font-size: 1.4cqw;
+    font-weight: 700;
+    letter-spacing: .08cqw;
+    text-transform: uppercase;
+}
+.fns-mb-li {
+    position: relative;
+    padding-left: 2cqw;
+}
+.fns-mb-li::before {
+    content: '';
+    position: absolute;
+    top: .7cqw;
+    left: .4cqw;
+    width: .8cqw;
+    height: .8cqw;
+    border-radius: 50%;
+    background: var(--accent);
+}
+.fns-mb-quote {
+    --g: min(clamp(0, calc((var(--fnsb-t) - 58) / 3), 1), clamp(0, calc((97 - var(--fnsb-t)) / 3), 1));
+    display: flex;
+    align-items: flex-start;
+    gap: 1cqw;
+    padding: 1cqw 1.2cqw;
+    border-radius: 1.1cqw;
+    background: color-mix(in srgb, var(--mb-orange) 10%, var(--fns-node));
+    box-shadow: 0 0 0 calc(var(--g) * .3cqw) color-mix(in srgb, var(--mb-orange) 35%, transparent);
+    font-style: italic;
+}
+.fns-mb-quote .fns-mb-tc { font-style: normal; margin-top: .1cqw; }
+.fns-mb-foot {
+    --on: min(clamp(0, calc((var(--fnsb-t) - 64) / 3), 1), clamp(0, calc((97 - var(--fnsb-t)) / 3), 1));
+    bottom: 2.6cqw;
+    opacity: var(--on);
+}
+
 @media (prefers-reduced-motion: reduce) {
     .fns *, .fns *::before, .fns *::after { animation: none !important; }
     .fns-wf-token, .fns-xl-typing { display: none; }
@@ -598,5 +1429,9 @@
     .fns-xl-sheet tr.is-best td { background: color-mix(in srgb, var(--xl-claude) 18%, transparent); }
     .fns-md-row { --fnsm-on: 1; }
     .fns-md-foot { opacity: 1; transform: translate(-50%, 0); }
+    .fns-im-arm { transform: rotate(45deg); }
+    .fns-mc { animation: none; --fnsc-t: 80; }
+    .fns-mb { animation: none; --fnsb-t: 90; }
+    .fns-mb-spin { display: none; }
 }
 

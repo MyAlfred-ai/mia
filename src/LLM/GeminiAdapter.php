@@ -94,6 +94,7 @@ class GeminiAdapter implements LLMInterface
 
         $usage = [];
         $searchQueries = [];
+        $live = ['sources' => [], 'google' => ''];
         $rawBuffer = '';
         $emittedText = '';
         $errorSent = false; // une erreur a-t-elle déjà été émise ?
@@ -185,10 +186,11 @@ class GeminiAdapter implements LLMInterface
                         $searchQueries[trim($query)] = true;
                     }
                 }
+                $live = self::mergeGrounding($live, self::groundingFrom($event['candidates'][0] ?? []));
             }
         }
 
-        $tokens = self::tokensFromUsage($usage);
+        $tokens = self::tokensFromUsage($usage) + self::liveTokens($live);
 
         fclose($stream);
 
@@ -266,6 +268,7 @@ class GeminiAdapter implements LLMInterface
         }
 
         $tokens = ['input' => 0, 'output' => 0, 'input_cached' => 0, 'input_cache_write' => 0, 'output_reasoning' => 0];
+        $live = ['sources' => [], 'google' => ''];
         $rounds = [];         // usage de chaque aller (palier de contexte)
         $billedSearches = 0;  // recherches facturées, aller par aller
         $textSent = false;
@@ -302,6 +305,7 @@ class GeminiAdapter implements LLMInterface
                 $rounds[] = $res['tokens'];
             }
             $billedSearches += self::billedWebSearches($this->model, count(array_unique($res['queries'])));
+            $live = self::mergeGrounding($live, $res['grounding'] ?? ['sources' => [], 'google' => '']);
             $textSent = $textSent || $res['text'] !== '';
 
             // Appel mal formé par le modèle (`MALFORMED_FUNCTION_CALL`, sans
@@ -346,6 +350,7 @@ class GeminiAdapter implements LLMInterface
         }
 
         return $tokens
+            + self::liveTokens($live)
             + ['web_searches' => $billedSearches, 'rounds' => $rounds]
             + ($stop !== null ? ['stop' => $stop] : [])
             + ($forcedSynthesis ? ['rounds_exhausted' => true] : []);
@@ -453,6 +458,7 @@ class GeminiAdapter implements LLMInterface
         $calls = [];
         $usage = [];
         $queries = [];
+        $grounding = ['sources' => [], 'google' => ''];
         $rawBuffer = '';
         $finish = null;
 
@@ -539,6 +545,7 @@ class GeminiAdapter implements LLMInterface
                         $queries[trim($query)] = trim($query);
                     }
                 }
+                $grounding = self::mergeGrounding($grounding, self::groundingFrom($event['candidates'][0] ?? []));
             }
         }
         fclose($stream);
@@ -562,6 +569,7 @@ class GeminiAdapter implements LLMInterface
             'calls'   => array_values(array_filter($calls, static fn(array $c): bool => $c['name'] !== '')),
             'tokens'  => self::tokensFromUsage($usage),
             'queries' => array_values($queries),
+            'grounding' => $grounding,
             'finish'  => $finish,
             'error'   => false,
         ];
@@ -799,6 +807,73 @@ class GeminiAdapter implements LLMInterface
             'input_cache_write' => 0,
             'output_reasoning'  => $thoughts,
         ];
+    }
+
+    /**
+     * Sources et bloc « Suggestions de recherche » d'un candidat — pure.
+     * Conditions du grounding Google : résultats non modifiés (adresses de
+     * redirection gardées telles quelles), ni stockés ni mis en cache. Le
+     * HTML de Google est gardé octet pour octet ('' au-delà de 20 000
+     * caractères) ; il est rendu isolé par l'écran, jamais nettoyé ici.
+     *
+     * @return array{sources:list<array{url:string,title:string}>, google:string}
+     */
+    public static function groundingFrom(array $candidate): array
+    {
+        $meta = is_array($candidate['groundingMetadata'] ?? null) ? $candidate['groundingMetadata'] : [];
+        $sources = [];
+        foreach ((array)($meta['groundingChunks'] ?? []) as $chunk) {
+            $web = is_array($chunk) && is_array($chunk['web'] ?? null) ? $chunk['web'] : [];
+            $url = trim((string)($web['uri'] ?? ''));
+            if (!SourceList::isUsableUrl($url)) {
+                continue;
+            }
+            foreach ($sources as $known) {
+                if ($known['url'] === $url) {
+                    continue 2;
+                }
+            }
+            $sources[] = ['url' => $url, 'title' => trim((string)($web['title'] ?? ''))];
+            if (count($sources) >= SourceList::MAX) {
+                break;
+            }
+        }
+        $html = $meta['searchEntryPoint']['renderedContent'] ?? '';
+        $html = is_string($html) && mb_strlen($html) <= 20000 ? $html : '';
+        return ['sources' => $sources, 'google' => $html];
+    }
+
+    /**
+     * Fusionne deux relevés : sources dédoublonnées par adresse (plafond
+     * commun), dernier bloc Google non vide — pure.
+     *
+     * @param array{sources:list<array{url:string,title:string}>, google:string} $acc
+     * @param array{sources:list<array{url:string,title:string}>, google:string} $more
+     * @return array{sources:list<array{url:string,title:string}>, google:string}
+     */
+    public static function mergeGrounding(array $acc, array $more): array
+    {
+        foreach ($more['sources'] as $src) {
+            if (count($acc['sources']) >= SourceList::MAX) {
+                break;
+            }
+            foreach ($acc['sources'] as $known) {
+                if ($known['url'] === $src['url']) {
+                    continue 2;
+                }
+            }
+            $acc['sources'][] = $src;
+        }
+        if ($more['google'] !== '') {
+            $acc['google'] = $more['google'];
+        }
+        return $acc;
+    }
+
+    /** Jeton `web_live` (absent s'il n'y a rien) — pure. */
+    private static function liveTokens(array $live): array
+    {
+        return $live['sources'] === [] && $live['google'] === '' ? [] : ['web_live' => $live];
     }
 
     /**

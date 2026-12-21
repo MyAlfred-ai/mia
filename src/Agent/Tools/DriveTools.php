@@ -20,6 +20,17 @@ final class DriveTools extends AbstractToolProvider
         parent::__construct($turn);
     }
 
+    /** Moteur MCP de Google, s'il est allumé par l'administrateur (un par tour : une session MCP). */
+    private ?DriveMcp $mcp = null;
+
+    private function mcp(): ?DriveMcp
+    {
+        if (!DriveMcp::isEnabled()) {
+            return null;
+        }
+        return $this->mcp ??= DriveMcp::forDrive($this->drive);
+    }
+
     public function key(): string
     {
         return 'drive';
@@ -44,6 +55,7 @@ final class DriveTools extends AbstractToolProvider
     {
         return [
             'rechercher_google_drive',
+            'fichiers_recents_google_drive',
             'lire_google_drive',
             'lister_dossier_google_drive',
         ];
@@ -62,22 +74,30 @@ final class DriveTools extends AbstractToolProvider
         $scope = $this->turn->scope();
         $toolHandlers['rechercher_google_drive'] = function (array $args) use ($driveService, $scope) {
             $this->sseEmit(['phase' => 'drive_search']);
-            // Filtres d'une brique de workflow : le dossier imposé remplace
-            // celui du modèle ; nature, nom et période trient les résultats.
+            // Aiguillage serveur MCP de Google / API Drive, filtres compris
+            // (DriveSearch). Filtres d'une brique de workflow : le dossier
+            // imposé remplace celui du modèle ; nature, nom et période trient
+            // les résultats.
             $dossier = $scope->driveFolder() !== '' ? $scope->driveFolder() : trim((string)($args['dossier'] ?? ''));
-            try {
-                return self::hintIfEmpty(['resultats' => $scope->filterDrive($driveService->search(
-                    $scope->driveQuery((string)($args['requete'] ?? '')),
-                    (int)($args['max_resultats'] ?? 10),
-                    $dossier,
-                    (string)($args['type'] ?? '')
-                ))], 'resultats', $dossier !== ''
-                    ? "Rien de ce nom sous « {$dossier} ». Liste ce dossier avec `lister_dossier_google_drive` "
-                        . "pour voir ce qu'il contient réellement, plutôt que d'élargir à tout le Drive."
-                    : "Aucun fichier trouvé. Élargis : moins de mots-clés, ou un seul mot distinctif du nom du fichier.");
-            } catch (\RuntimeException $e) {
-                return ['error' => $e->getMessage()];
+            $result  = DriveSearch::run($driveService, $args, $scope, $this->turn->timeZone, $this->mcp());
+            $avant   = (string)($result['note'] ?? '');
+            $result  = self::hintIfEmpty($result, 'resultats', $dossier !== ''
+                ? "Rien de tel sous « {$dossier} ». Liste ce dossier avec `lister_dossier_google_drive` "
+                    . "pour voir ce qu'il contient réellement, plutôt que d'élargir à tout le Drive."
+                : "Aucun fichier trouvé. Élargis : moins de mots-clés, un seul mot distinctif du nom, "
+                    . "ou desserre un filtre (période, type, propriétaire).");
+            if ($avant !== '' && ($result['note'] ?? '') !== $avant) {
+                $result['note'] = $avant . ' ' . $result['note'];
             }
+            return $result;
+        };
+        $toolHandlers['fichiers_recents_google_drive'] = function (array $args) use ($driveService) {
+            $this->sseEmit(['phase' => 'drive_recent']);
+            return self::hintIfEmpty(
+                DriveSearch::recent($driveService, $args, $this->mcp()),
+                'fichiers',
+                "Aucun fichier récent. Cherche plutôt avec `rechercher_google_drive`."
+            );
         };
         $toolHandlers['lire_google_drive'] = function (array $args) use ($driveService, $driveTextBudget) {
             $this->sseEmit(['phase' => 'drive_read']);
@@ -280,19 +300,22 @@ final class DriveTools extends AbstractToolProvider
                 'name'        => 'rechercher_google_drive',
                 'description' => "Recherche fichiers ET DOSSIERS dans le Google Drive de l'utilisateur "
                     . "(par nom ou contenu) : Mon Drive, fichiers partagés avec lui et Drives partagés. "
-                    . "La casse et les accents sont ignorés. Renvoie id, nom, type, date de modification, "
-                    . "`dossier` (vrai pour un dossier) et `lisible`. Un DOSSIER a toujours "
-                    . "`lisible: false` — ce n'est pas une erreur, on n'en lit pas le contenu : "
-                    . "utilise `lister_dossier_google_drive` pour voir ce qu'il contient. "
-                    . "À utiliser quand l'utilisateur mentionne un document de son Drive sans lien.",
+                    . "La casse et les accents sont ignorés. Renvoie pour chaque fichier id, nom, type, "
+                    . "date de modification, `dossier`, `lisible` et, quand Google les donne, `extrait` "
+                    . "(passage du contenu), `proprietaire`, `modifie_par`, `consulte` et `lien`. "
+                    . "Combine des mots-clés ET des filtres (type, période, propriétaire, partagé par…) : "
+                    . "une description précise de l'utilisateur se traduit en filtres, pas en mots. "
+                    . "Un DOSSIER a toujours `lisible: false` — ce n'est pas une erreur, on n'en lit pas "
+                    . "le contenu : utilise `lister_dossier_google_drive` pour voir ce qu'il contient.",
                 'parameters'  => [
                     'type'       => 'object',
                     'properties' => [
                         'requete' => [
                             'type'        => 'string',
-                            'description' => "Mots-clés (nom de fichier ou contenu). Donne les mots "
-                                . "distinctifs, pas la phrase de l'utilisateur : les mots sont cherchés "
-                                . "séparément, accents et casse ignorés.",
+                            'description' => "Mots-clés du nom ou du contenu : les mots DISTINCTIFS (nom de "
+                                . "client, de projet, sujet), pas la phrase de l'utilisateur ni le type de "
+                                . "document (« devis », « présentation » vont dans `type_fichier` quand c'est "
+                                . "le format qui compte). Peut rester vide si des filtres ou un dossier suffisent.",
                         ],
                         'dossier' => [
                             'type'        => 'string',
@@ -311,12 +334,74 @@ final class DriveTools extends AbstractToolProvider
                                 . "et le dossier peut n'apparaître nulle part. « fichier » pour "
                                 . "l'inverse. Vide = les deux.",
                         ],
+                        'type_fichier' => [
+                            'type'        => 'string',
+                            'enum'        => array_keys(DriveSearchFilters::KINDS),
+                            'description' => "FACULTATIF. Format du fichier : document (Docs, Word), tableur "
+                                . "(Sheets, Excel, CSV), presentation (Slides, PowerPoint), pdf, image, video.",
+                        ],
+                        'modifie_apres' => [
+                            'type'        => 'string',
+                            'description' => "FACULTATIF. Modifié à partir de cette date (AAAA-MM-JJ, incluse). "
+                                . "Calcule-la depuis la date du jour : « ce mois-ci », « depuis lundi ».",
+                        ],
+                        'modifie_avant' => [
+                            'type'        => 'string',
+                            'description' => "FACULTATIF. Modifié jusqu'à cette date (AAAA-MM-JJ, incluse).",
+                        ],
+                        'proprietaire' => [
+                            'type'        => 'string',
+                            'description' => "FACULTATIF. « moi » pour les fichiers de l'utilisateur, ou "
+                                . "l'adresse email du propriétaire.",
+                        ],
+                        'partage_par' => [
+                            'type'        => 'string',
+                            'description' => "FACULTATIF. Adresse email de la personne qui a partagé le "
+                                . "fichier avec l'utilisateur (« le doc que Paul m'a envoyé »).",
+                        ],
+                        'partages_avec_moi' => [
+                            'type'        => 'boolean',
+                            'description' => "FACULTATIF. Vrai = seulement les fichiers partagés avec "
+                                . "l'utilisateur par d'autres.",
+                        ],
+                        'suivis' => [
+                            'type'        => 'boolean',
+                            'description' => "FACULTATIF. Vrai = seulement les fichiers suivis (étoile).",
+                        ],
+                        'tri' => [
+                            'type'        => 'string',
+                            'enum'        => DriveSearchFilters::ORDERS,
+                            'description' => "FACULTATIF. pertinence (défaut), modification (plus récents "
+                                . "d'abord) ou consultation (derniers ouverts par l'utilisateur).",
+                        ],
                         'max_resultats' => [
                             'type'        => 'integer',
                             'description' => "Nombre maximum de résultats (1 à 20). Défaut : 10.",
                         ],
                     ],
-                    'required'   => ['requete'],
+                    'required'   => [],
+                ],
+            ],
+            [
+                'name'        => 'fichiers_recents_google_drive',
+                'description' => "Fichiers récents du Google Drive de l'utilisateur, sans mot-clé : « le "
+                    . "document d'hier », « ce sur quoi je travaillais », « le dernier fichier que j'ai "
+                    . "ouvert ». Renvoie `fichiers` (mêmes champs que la recherche).",
+                'parameters'  => [
+                    'type'       => 'object',
+                    'properties' => [
+                        'ordre' => [
+                            'type'        => 'string',
+                            'enum'        => array_keys(UserDriveService::RECENT_ORDER_BY),
+                            'description' => "consultes (défaut : ouverts ou modifiés le plus récemment), "
+                                . "modifies_par_moi, ou modifies (par quiconque).",
+                        ],
+                        'max_resultats' => [
+                            'type'        => 'integer',
+                            'description' => "Nombre de fichiers (1 à 20). Défaut : 10.",
+                        ],
+                    ],
+                    'required'   => [],
                 ],
             ],
             [
@@ -576,7 +661,8 @@ final class DriveTools extends AbstractToolProvider
     /** Consigne ajoutée au system prompt quand les outils Drive sont disponibles. */
     private function driveToolGuidance(UserDriveService $drive): string
     {
-        $txt = "\n\nTu disposes des outils `rechercher_google_drive`, `lister_dossier_google_drive` et "
+        $txt = "\n\nTu disposes des outils `rechercher_google_drive`, `fichiers_recents_google_drive`, "
+            . "`lister_dossier_google_drive` et "
             . "`lire_google_drive` pour consulter le Google Drive personnel de l'utilisateur. Quand il "
             . "mentionne un document de son Drive sans lien, commence par `rechercher_google_drive` puis "
             . "lis le bon fichier. "
@@ -599,9 +685,18 @@ final class DriveTools extends AbstractToolProvider
             . "chercher dans ce seul sous-arbre.\n"
             . "Ne pars en recherche globale (`rechercher_google_drive` sans `dossier`) que si aucun "
             . "point d'entrée n'est connu. "
-            . "La recherche ignore la casse et les accents et cherche les mots séparément : donne 1 à "
-            . "3 mots distinctifs plutôt que la phrase entière. Si elle ne rend rien, réessaie avec UN "
-            . "seul mot du nom avant de conclure. "
+            . "CHERCHER UN FICHIER DÉCRIT — traduis la description de l'utilisateur en mots-clés ET en "
+            . "filtres : « le devis que Paul m'a envoyé en mars » = `requete` « devis » + `partage_par` "
+            . "(son adresse si tu la connais) + `modifie_apres`/`modifie_avant` ; « la présentation du "
+            . "salon » = `requete` « salon » + `type_fichier` presentation ; « mes fichiers d'hier » = "
+            . "`fichiers_recents_google_drive`. Les mots sont cherchés séparément (casse et accents "
+            . "ignorés) : 1 à 3 mots DISTINCTIFS, jamais la phrase entière ni le format du fichier. "
+            . "Si plusieurs formulations sont plausibles (synonyme, sigle, autre langue), lance-les dans "
+            . "le MÊME tour plutôt qu'une à la fois. Choisis le bon fichier d'après `extrait`, "
+            . "`proprietaire`, `modifie_par` et la date AVANT de l'ouvrir ; s'il reste plusieurs "
+            . "candidats sérieux, cite-les (avec leur `lien`) et demande lequel. Si rien ne sort, desserre "
+            . "un filtre ou garde UN seul mot du nom avant de conclure. Ne conclus jamais qu'un fichier "
+            . "n'existe pas après une seule recherche. "
             . "Quand l'utilisateur cherche un DOSSIER (« le dossier INITECH », « le répertoire client »), "
             . "passe `type: dossier` : un dossier n'a pas de contenu indexé, il ne remonte que par son "
             . "nom, et sans ce filtre les documents qui mentionnent le mot prennent toute la place. "

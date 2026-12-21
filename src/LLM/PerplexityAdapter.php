@@ -103,6 +103,7 @@ class PerplexityAdapter implements LLMInterface
         $finish    = null;  // finish_reason du dernier évènement
         $citationUrls = [];
         $searchResultUrls = [];
+        $searchResults = [];   // titres et extraits des `search_results`
 
         while (!feof($stream)) {
             $line = fgets($stream);
@@ -139,6 +140,10 @@ class PerplexityAdapter implements LLMInterface
             $citationUrls = $this->mergeCitationUrls($citationUrls, $this->extractTopLevelCitations($json));
             $searchResultUrls = $this->mergeCitationUrls($searchResultUrls, $this->extractTopLevelSearchResultUrls($json));
 
+            foreach (self::searchResultSources($json) as $found) {
+                $searchResults[$found['url']] = $found + ($searchResults[$found['url']] ?? []);
+            }
+
             $content = $json['choices'][0]['delta']['content'] ?? '';
             if ($content !== '') {
                 $onChunk($content);
@@ -163,8 +168,13 @@ class PerplexityAdapter implements LLMInterface
         // Jamais de sources sans réponse : émises seules, elles passeraient
         // pour le début du texte et l'erreur qui suit ne serait plus présentée
         // comme telle.
-        if ($referencesBlock !== '' && $hasText) {
+        $sources = [];
+        if ($referencesBlock !== '' && $hasText && !$errorSent && !LlmAdapterHelpers::clientAborted()) {
             $onChunk($referencesBlock);
+            $sources = self::sourcesFor($referenceUrls, $searchResults);
+            if ($sources !== []) {
+                $onChunk(LlmAdapterHelpers::sourcesMarkdown($sources));
+            }
         }
 
         fclose($stream);
@@ -191,7 +201,63 @@ class PerplexityAdapter implements LLMInterface
             // modèle (`web_search_pricing_usd_per_1k` du catalogue). Jamais
             // pour une réponse vide ou refusée d'emblée — rien n'a été servi.
             'web_searches' => self::billedRequests($hasText, $errorSent),
-        ] + ($stop !== null ? ['stop' => $stop] : []);
+        ] + ($stop !== null ? ['stop' => $stop] : [])
+          + ($sources !== [] ? ['sources' => $sources] : []);
+    }
+
+    /**
+     * Pages trouvées (`search_results[]`) avec leur titre et leur extrait, dans
+     * l'ordre, sans doublon — pure. Seules les adresses que la liste commune
+     * des sources garde passent.
+     *
+     * @return list<array{url:string,title:string,snippet:string}>
+     */
+    public static function searchResultSources(array $json): array
+    {
+        $out = [];
+        $seen = [];
+        foreach (is_array($json['search_results'] ?? null) ? $json['search_results'] : [] as $item) {
+            if (!is_array($item) || !is_string($item['url'] ?? null)) {
+                continue;
+            }
+            $url = rtrim(trim($item['url']), '.,);]');
+            if (!SourceList::isUsableUrl($url) || isset($seen[$url])) {
+                continue;
+            }
+            $seen[$url] = true;
+            $title = is_string($item['title'] ?? null) ? trim($item['title']) : '';
+            $snippet = is_string($item['snippet'] ?? null) ? trim($item['snippet']) : '';
+            $out[] = ['url' => $url, 'title' => $title === $url ? '' : $title, 'snippet' => $snippet];
+        }
+        return $out;
+    }
+
+    /**
+     * Sources dans l'ordre des références `[n]`, enrichies du titre et de
+     * l'extrait de `search_results` — pure.
+     *
+     * @param array<int,string> $urls
+     * @param array<string,array{url:string,title:string,snippet:string}> $found
+     * @return list<array{url:string,title:string,snippet?:string}>
+     */
+    public static function sourcesFor(array $urls, array $found): array
+    {
+        $out = [];
+        foreach ($urls as $url) {
+            if (!SourceList::isUsableUrl($url)) {
+                continue;
+            }
+            $f = $found[$url] ?? null;
+            $entry = ['url' => $url, 'title' => (string)($f['title'] ?? '')];
+            if (($f['snippet'] ?? '') !== '') {
+                $entry['snippet'] = $f['snippet'];
+            }
+            $out[] = $entry;
+            if (count($out) >= SourceList::MAX) {
+                break;
+            }
+        }
+        return $out;
     }
 
     /**

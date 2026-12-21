@@ -313,9 +313,9 @@ final class AnthropicRelayTest extends TestCase
     public function testLeMessageEtSonBadgePortentLeModeleQuiARepondu(): void
     {
         $src = (string)file_get_contents(ROOT . '/src/Controllers/ChatController.php');
-        // runSend ET regenerate : trace + modèle du message.
-        $this->assertSame(2, substr_count($src, 'self::modelRelayEntry(is_array($tokens) ? $tokens : [], LLMFactory::provider($llm))'));
-        $this->assertSame(2, substr_count($src, "\$llmModelForLog = \$relayEntry['to'];"));
+        // runSend (la régénération y passe aussi) : trace + modèle du message.
+        $this->assertSame(1, substr_count($src, 'self::modelRelayEntry(is_array($tokens) ? $tokens : [], LLMFactory::provider($llm))'));
+        $this->assertSame(1, substr_count($src, "\$llmModelForLog = \$relayEntry['to'];"));
     }
 
     // ---------- Erreur « conservation » quand aucun relais ne reprend ----------

@@ -80,17 +80,7 @@ final class DeepSeekWebSearchTest extends TestCase
         $this->assertSame([], DeepSeekAdapter::sourcesFrom(null));
     }
 
-    public function testSeulesLesRecherchesFactureesSontComptees(): void
-    {
-        $this->assertSame(4, DeepSeekAdapter::billedSearches(['server_tool_use' => [
-            'web_search_requests' => 9, 'web_fetch_requests' => 9,
-            'tool_search' => 2, 'tool_fetch' => 1, 'tool_image_search' => 1,
-        ]]));
-        $this->assertSame(0, DeepSeekAdapter::billedSearches(['prompt_tokens' => 10]));
-        $this->assertSame(0, DeepSeekAdapter::billedSearches(null));
-    }
-
-    public function testLeFluxRejoueRendLaReponseSesSourcesEtSesRecherches(): void
+    public function testLeFluxRejoueRendLaReponseEtSesSourcesSansRechercheFacturee(): void
     {
         $fichier = $this->ecrire([
             ['choices' => [['index' => 0, 'delta' => ['role' => 'assistant', 'content' => ''], 'server_tool_event' => ['type' => 'call_started', 'step' => 0, 'call' => ['type' => 'deepseek_web_search', 'kind' => 'search']]]]],
@@ -109,7 +99,7 @@ final class DeepSeekWebSearchTest extends TestCase
 
         $this->assertStringStartsWith('Il fait beau à Lyon aujourd\'hui.', $texte);
         $this->assertStringContainsString("Sources:\n1. [Météo Lyon (officiel)](https://meteo.exemple.fr/lyon)", $texte);
-        $this->assertSame(2, $jetons['web_searches']);
+        $this->assertSame(0, $jetons['web_searches'], 'Plus facturées depuis le 18/11/2026 (page Pricing de DeepSeek).');
         $this->assertSame([1900, 70], [$jetons['input'], $jetons['output']]);
         $this->assertArrayNotHasKey('stop', $jetons);
     }
@@ -125,27 +115,16 @@ final class DeepSeekWebSearchTest extends TestCase
         [$texte, $jetons] = $this->lancer($fichier, true);
 
         $this->assertStringNotContainsString('Sources:', $texte);
-        $this->assertSame(1, $jetons['web_searches'], 'Ce qui a tourné avant l\'échec est facturé par DeepSeek.');
+        $this->assertSame(0, $jetons['web_searches']);
         $this->assertSame(800, $jetons['input']);
     }
 
-    public function testLeTarifDuCatalogueFactureLaRecherche(): void
+    public function testLaRechercheNEstPlusFacturee(): void
     {
-        $this->assertSame(0.75, LlmCatalog::webSearchPricingUsdPer1k('deepseek', 'deepseek-flash'));
-        $this->assertSame('request', LlmCatalog::webSearchBilling('deepseek', 'deepseek-flash'));
-        // Réglages vides (tarifs du catalogue) sans lire la table.
-        $cache  = new ReflectionProperty(Settings::class, 'cache');
-        $loaded = new ReflectionProperty(Settings::class, 'loaded');
-        $avant  = [$cache->getValue(), $loaded->getValue()];
-        try {
-            $cache->setValue(null, []);
-            $loaded->setValue(null, true);
-            $this->assertEqualsWithDelta(CreditService::usdToEur(0.75 / 1000) * 3,
-                CreditService::computeWebSearchCredits('deepseek::deepseek-flash', 3)['cost_eur'], 1e-6);
-        } finally {
-            $cache->setValue(null, $avant[0]);
-            $loaded->setValue(null, $avant[1]);
-        }
+        // « server-side search and web fetch tool calls … are no longer
+        // billed » depuis le 18/11/2026 (page Pricing relue le 2026-12-09).
+        $this->assertNull(LlmCatalog::webSearchPricingUsdPer1k('deepseek', 'deepseek-flash'));
+        $this->assertTrue(LlmCatalog::supportsWebSearch('deepseek', 'deepseek-flash'), 'La recherche reste proposée.');
     }
 
     /** La boucle d'outils ne déclare JAMAIS l'outil : DeepSeek le refuse à côté des outils de MIA. */

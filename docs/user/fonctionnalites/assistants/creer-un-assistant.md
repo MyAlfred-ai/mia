@@ -56,7 +56,8 @@ le décrire dans le chat et laisser MIA le composer — voir
    — voir [Faire dessiner un assistant d'après vos images](faire-dessiner-un-assistant-d-apres-vos-images.md).
    Sous les outils image cochés, **Options des images de cet assistant** précise celles de l'outil :
    **Fond transparent** (un logo, un pictogramme, un produit détouré — le fichier passe en PNG),
-   **Format du fichier** (PNG, JPEG, WebP) et **Format** (carré, paysage, portrait). Laissés vides,
+   **Format du fichier** (PNG, JPEG, WebP, ou **GIF animé** avec un outil sur GPT Image 2.6) et
+   **Format** (carré, paysage, portrait). Laissés vides,
    ces réglages suivent l'outil ; seuls ceux que l'outil accepte s'affichent.
 8. **Connaissances** — cochez ses **Bases de connaissances**, et déposez ses **Documents de
    référence** sur la zone prévue (ou cliquez-la pour les choisir) : la liste des fichiers choisis

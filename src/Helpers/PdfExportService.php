@@ -8,7 +8,10 @@ class PdfExportService
      * @param array{footer?: string, logo?: ?string} $chrome Habillage de
      *        l'entreprise (CompanyProfile::pdfChrome) : logo en en-tête, mention
      *        et numéro de page en pied. Vide = aucun (rapports d'administration).
-     * @param string $orientation `portrait` ou `landscape` (document à tableau large).
+     * @param string $orientation `portrait`, `landscape`, ou `auto` : paysage dès
+     *                            qu'un tableau a plus de colonnes qu'une page en
+     *                            portrait n'en loge (MarkdownHtml::PORTRAIT_MAX_COLUMNS),
+     *                            la règle des documents livrés.
      */
     public function buildFromHtml(string $html, string $title = 'Export message', array $chrome = [], string $orientation = 'portrait'): string
     {
@@ -17,7 +20,7 @@ class PdfExportService
         }
 
         $document = $this->ensureResponsiveHtmlDocument($html);
-        [$css, $body] = $this->extractCssAndBody($document);
+        [$css, $body, $landscape] = $this->extractCssAndBody($document, $orientation);
 
         $tempDir = ROOT . '/storage/cache/dompdf';
         if (!is_dir($tempDir) && !mkdir($tempDir, 0775, true) && !is_dir($tempDir)) {
@@ -35,7 +38,7 @@ class PdfExportService
         $options->set('tempDir', $tempDir);
 
         $dompdf = new \Dompdf\Dompdf($options);
-        $dompdf->setPaper('A4', $orientation === 'landscape' ? 'landscape' : 'portrait');
+        $dompdf->setPaper('A4', $landscape ? 'landscape' : 'portrait');
         $dompdf->loadHtml(
             '<!doctype html><html lang="fr"><head><meta charset="UTF-8"><style>'
             . $this->basePrintCss()
@@ -134,15 +137,27 @@ body {
 img, svg, canvas, video, iframe { max-width: 100%; height: auto; }
 pre, code { white-space: pre-wrap; word-break: break-word; }
 table { width: 100%; border-collapse: collapse; }
+th, td { word-wrap: break-word; padding: 2pt 4pt; }
+/* Tableaux mis en page par HtmlTables : largeur fixe, colonnes mesurées,
+   mots longs coupés dans leur cellule, corps réduit s'ils sont denses —
+   comme dans les documents livrés (MarkdownHtml). */
+table.mia-fit { table-layout: fixed; width: 100%; font-size: 9.5pt; }
+table.mia-fit-dense, table.mia-fit-dense th, table.mia-fit-dense td { font-size: 8.5pt; }
 hr { border: 0; border-top: 1px solid #cfcfcf; margin: 8px 0; }
 a { color: #0f4c81; text-decoration: underline; }
 CSS;
     }
 
-    private function extractCssAndBody(string $html): array
+    /**
+     * Feuilles de style et corps du document, nettoyés pour Dompdf ; ses
+     * tableaux mis en page pour tenir dans la largeur de la feuille.
+     *
+     * @return array{0: string, 1: string, 2: bool} CSS, corps, paysage.
+     */
+    private function extractCssAndBody(string $html, string $orientation = 'portrait'): array
     {
         if (!class_exists('DOMDocument')) {
-            return ['', $html];
+            return ['', $html, $orientation === 'landscape'];
         }
 
         $doc = new DOMDocument('1.0', 'UTF-8');
@@ -152,7 +167,7 @@ CSS;
         libxml_use_internal_errors($previous);
 
         if (!$loaded) {
-            return ['', $html];
+            return ['', $html, $orientation === 'landscape'];
         }
 
         foreach (['script', 'noscript'] as $tag) {
@@ -191,13 +206,20 @@ CSS;
             }
         }
 
+        $landscape = $orientation === 'landscape'
+            || ($orientation === 'auto' && class_exists('HtmlTables')
+                && HtmlTables::maxColumns($doc) > MarkdownHtml::PORTRAIT_MAX_COLUMNS);
+
         $body = $doc->getElementsByTagName('body')->item(0);
         if ($body) {
+            if (class_exists('HtmlTables')) {
+                HtmlTables::fitForPrint($body, $landscape);
+            }
             $bodyHtml = $this->innerHtml($body);
-            return [implode("\n", array_reverse($cssParts)), $bodyHtml];
+            return [implode("\n", array_reverse($cssParts)), $bodyHtml, $landscape];
         }
 
-        return [implode("\n", $cssParts), $html];
+        return [implode("\n", $cssParts), $html, $landscape];
     }
 
     private function sanitizeCss(string $css): string

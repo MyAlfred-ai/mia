@@ -95,7 +95,7 @@ final class CreditEstimateTest extends TestCase
         // Une recherche Internet : le tarif de la facturation, une seule recherche.
         $this->assertSame((int)CreditService::computeWebSearchCredits('anthropic::claude-opus-5', 1)['total_credits'], CreditEstimate::webSearch('anthropic::claude-opus-5'));
         $this->assertNull(CreditEstimate::webSearch('zai::glm-5.2'), 'Pas de recherche native : rien à annoncer.');
-        $this->assertSame((int)CreditService::computeWebSearchCredits('deepseek::deepseek-flash', 1)['total_credits'], CreditEstimate::webSearch('deepseek::deepseek-flash'), 'Recherche intégrée de DeepSeek (13/11/2026).');
+        $this->assertNull(CreditEstimate::webSearch('deepseek::deepseek-flash'), 'Recherche intégrée de DeepSeek : plus facturée depuis le 18/11/2026.');
     }
 
     public function testLesModelesSontRangesParCeQuIlsCoutentVraiment(): void
@@ -245,24 +245,28 @@ final class CreditEstimateTest extends TestCase
         $this->assertNotContains(UsageSource::MAIL_ASSIST, UsageSource::TURN_HELPERS);
 
         $chat = self::lire('src/Controllers/ChatController.php');
-        // Envoi : repère au début du tour, rattachement et lecture APRÈS le titre.
+        // Envoi : repère au début du tour, rattachement et lecture APRÈS les
+        // appels auxiliaires. Le titre est rédigé après `done` (afterTurn), qui
+        // relit le badge AVEC lui : le coût affiché en direct le compte toujours.
         $send = substr($chat, (int)strpos($chat, '    public function runSend('));
+        $send = substr($send, 0, (int)strpos($send, '    public function afterTurn('));
         $this->assertLessThan(800, strpos($send, '$turnLedgerStart = UsageLog::lastId();'));
-        $titre  = strpos($send, '$this->generateConversationTitle($adapter');
+        $this->assertStringNotContainsString('$this->generateConversationTitle(', $send);
         $lien   = strpos($send, "UsageLog::attachTurn(\$convId, (int)\$user['id'], (int)\$msg['id'], \$turnLedgerStart);\n        \$turnCredits = max(\$turnCredits, UsageLog::creditsForMessage((int)\$msg['id']));");
-        $total  = strrpos(substr($send, 0, (int)strpos($send, "'done' => true")), 'UsageLog::conversationCreditsTotal(');
-        $this->assertIsInt($titre);
+        // Charge finale du tour (une reprise abandonnée rend plus tôt son propre `done`).
+        $total  = strrpos(substr($send, 0, (int)strpos($send, "return [\n            'done' => true")), 'UsageLog::conversationCreditsTotal(');
         $this->assertIsInt($lien);
-        $this->assertGreaterThan($titre, $lien, 'Le titre fait partie du coût affiché en direct.');
         $this->assertGreaterThan($lien, $total);
-        // Régénération et image : même règle.
-        $this->assertStringContainsString("\$regenCredits = max((int)\$creditResult['total_credits'], UsageLog::creditsForMessage((int)\$msg['id']));", $chat);
+        $after  = substr($chat, (int)strpos($chat, '    public function afterTurn('), 2500);
+        $this->assertGreaterThan(strpos($after, '$this->generateConversationTitle('), strpos($after, 'UsageLog::creditsForMessage($msgId)'), 'Le titre fait partie du coût affiché en direct.');
+        // Image : même règle (la régénération passe par runSend).
         $this->assertStringContainsString("UsageLog::attachTurn(\$convId, \$userId, (int)\$msg['id'], \$turnLedgerStart);\n        \$imageCredits = max(\$imageCredits, UsageLog::creditsForMessage((int)\$msg['id']));", $chat);
         // Ce qui coûte hors d'un tour remet le total et le solde à jour aussitôt.
         $this->assertStringContainsString("'conversation_credits_total' => UsageLog::conversationCreditsTotal(\$convId, (int)\$user['id']),\n                'quota_status'               => \$this->currentCreditQuotaStatus(\$user),", $chat);
         $this->assertStringContainsString("\$reply['conversation_credits_total'] = UsageLog::conversationCreditsTotal(\$convId, (int)\$user['id']);", $chat);
         $js = self::lire('public/assets/js/chat.js');
-        $this->assertSame(2, substr_count($js, "applyConversationCreditsTotal(data.conversation_credits_total);\n"));
+        // Réécriture d'un email, d'un message Slack, et la suggestion de suite.
+        $this->assertSame(3, substr_count($js, "applyConversationCreditsTotal(data.conversation_credits_total);\n"));
     }
 
     public function testLeCoutDUnWorkflowLitLaMoyenneDeSonModele(): void

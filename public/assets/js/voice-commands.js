@@ -524,6 +524,7 @@
         tasks:    S('tache taches task tasks todo todos'),
         drive:    S('drive fichier fichiers file files document documents docs dossiers'),
         teams:    S('teams'),
+        sharepoint: S('sharepoint'),
         slack:    S('slack'),
         web:      S('internet web'),
     };
@@ -533,6 +534,7 @@
         tasks:    { google: ['tasks'], microsoft: ['mstodo'], any: ['tasks', 'mstodo'] },
         drive:    { google: ['drive'], microsoft: ['drive'], any: ['drive'] },
         teams:    { google: ['teams'], microsoft: ['teams'], any: ['teams'] },
+        sharepoint: { google: ['sharepoint'], microsoft: ['sharepoint'], any: ['sharepoint'] },
         slack:    { google: ['slack'], microsoft: ['slack'], any: ['slack'] },
         web:      { google: ['web'], microsoft: ['web'], any: ['web'] },
     };
@@ -552,6 +554,8 @@
         const names = [];
         tokenize(text).list.forEach((w) => {
             if (w.n === 'do' && names[names.length - 1] === 'to') names[names.length - 1] = 'todo';
+            // « Share Point » dit en deux mots : un seul service.
+            else if (w.n === 'point' && names[names.length - 1] === 'share') names[names.length - 1] = 'sharepoint';
             else names.push(w.n);
         });
         let on = null;
@@ -583,6 +587,11 @@
         // « Outlook » seul désigne la messagerie ; « messages Teams » ne dit
         // rien de plus que « Teams ».
         if (!kinds.length && brand === 'microsoft' && names.includes('outlook')) kinds.push('mail');
+        // « Fichiers SharePoint » : les fichiers sont ceux de SharePoint, pas
+        // un second service (Drive) — sauf si « drive » est dit lui-même.
+        if (kinds.includes('sharepoint') && kinds.includes('drive') && !names.includes('drive')) {
+            kinds.splice(kinds.indexOf('drive'), 1);
+        }
         if (!kinds.length) return generic ? { on, all: true, targets: [] } : null;
         const targets = kinds.map((kind) => CONNECT_KEYS[kind][brand || 'any']);
         return { on, all: false, targets };

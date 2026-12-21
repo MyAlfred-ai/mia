@@ -135,7 +135,9 @@ Oui. Ajouter une consigne reste préférable pour préciser le résultat attendu
 Cliquez le **numéro de version**, sous la conversation ou sur la page **À propos** : la fenêtre **Nouveautés** s'ouvre sur
 les vingt plus récentes, rangées par mois. Le bouton **Voir les nouveautés plus anciennes**, en bas de la liste, déroule
 tout l'historique. Les filtres **Nouveautés**, **Améliorations** et **Correctifs** trient la liste, et la recherche
-parcourt aussi l'historique. Ce qui est arrivé depuis votre dernière visite porte **Nouveau pour vous**.
+parcourt aussi l'historique. Ce qui est arrivé depuis votre dernière visite porte **Nouveau pour vous**. Les grandes
+nouveautés portent la mention **Nouveauté majeure** et rejouent en tête de leur carte l'animation de la fenêtre
+**Quoi de neuf** : c'est là qu'on la revoit.
 
 ## Qu'est-ce que la fenêtre « Quoi de neuf » et la pastille verte ?
 
@@ -143,7 +145,8 @@ Quand une fonctionnalité importante arrive, une fenêtre **Quoi de neuf** vous 
 un titre, deux phrases, un schéma animé qui la montre sur un exemple concret et un bouton **Aller voir**. Elle ne s'ouvre qu'une seule fois — sur l'ordinateur
 comme sur le téléphone — et ne montre que ce dont vous pouvez vous servir. Fermez-la par **J'ai compris** : une
 **pastille verte** reste sur l'endroit où trouver la nouveauté (une tuile des **Espaces**, le bouton **Réglages** ou **Admin**…) et
-s'éteint dès que vous l'ouvrez. Les améliorations et les correctifs, eux, ne passent que par la fenêtre **Nouveautés**.
+s'éteint dès que vous l'ouvrez. Pour revoir son animation plus tard, ouvrez la fenêtre **Nouveautés** (le numéro de
+version). Les améliorations et les correctifs, eux, ne passent que par la fenêtre **Nouveautés**.
 
 ## Une question qui n'est pas ici
 

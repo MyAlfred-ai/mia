@@ -574,7 +574,10 @@ final class WorkflowCreations
                 if (!is_string($bytes) || $bytes === '') {
                     throw new \RuntimeException(t('Image introuvable : elle a été retirée avec la conversation de l’exécution.'));
                 }
-                if ($format === 'jpg' || ($email && strlen($bytes) > self::EMAIL_IMAGE_BYTES)) {
+                // Un GIF animé reste un GIF (un JPEG n'en garderait que la
+                // première image), sauf JPEG demandé en toutes lettres.
+                $animated = ImageBytes::mime($bytes) === 'image/gif';
+                if ($format === 'jpg' || ($email && !$animated && strlen($bytes) > self::EMAIL_IMAGE_BYTES)) {
                     $bytes = ImageBytes::jpeg($bytes, $email ? 1600 : 4096, $email ? 82 : 90) ?? $bytes;
                 }
                 $mime = ImageBytes::mime($bytes);

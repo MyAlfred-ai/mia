@@ -26,12 +26,12 @@ final class WorkflowAi
     /**
      * @return array{text: string, error: ?array, llm: ?string}
      */
-    public static function complete(string $system, string $userPrompt, string $source, array $billing, float $temperature = 0.2, int $maxChars = 60000): array
+    public static function complete(string $system, string $userPrompt, string $source, array $billing, float $temperature = 0.2, int $maxChars = 60000, ?string $llm = null): array
     {
         if (self::$completion !== null) {
             return ['text' => (string)(self::$completion)($system, $userPrompt, $source), 'error' => null, 'llm' => 'test'];
         }
-        $llm = SemanticChunker::resolveChunkingLlm();
+        $llm = $llm !== null && $llm !== '' ? $llm : SemanticChunker::resolveChunkingLlm();
         if ($llm === null) {
             return ['text' => '', 'error' => ['title' => t('Aucun modèle disponible'), 'message' => t('Aucun modèle de langage n’est configuré sur cette instance.')], 'llm' => null];
         }
@@ -66,7 +66,13 @@ final class WorkflowAi
             error_log('[Workflows] appel au modèle échoué : ' . $e->getMessage());
             $error = LlmErrorPresenter::present(['kind' => 'network', 'provider' => $provider, 'status' => null]);
         }
-        UsageMeter::llm($llm, is_array($tokens) ? $tokens : [], $source, $billing);
+        $tokens = is_array($tokens) ? $tokens : [];
+        // Arrêt demandé : l'adaptateur s'arrête avant l'évènement qui porte
+        // l'usage ; le fournisseur a pourtant facturé ce qu'il a lu et écrit.
+        if (LlmAdapterHelpers::clientAborted()) {
+            $tokens = LlmAdapterHelpers::fillAbortedUsage($tokens, TextChunker::estimateTokens($system . "\n" . $userPrompt), $raw);
+        }
+        UsageMeter::llm($llm, $tokens, $source, $billing);
         if ($error === null && trim($raw) === '') {
             $error = LlmErrorPresenter::emptyError($provider);
         }

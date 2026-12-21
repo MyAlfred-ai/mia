@@ -24,6 +24,27 @@ class ZaiAdapter implements LLMInterface
 
     public function getProviderName(): string { return 'zai'; }
 
+    /**
+     * Champs ajoutés à toute requête (flux simple ET boucle d'outils) :
+     * `thinking: {type: enabled, clear_thinking: true}` pour un modèle qui
+     * garde par défaut le raisonnement des tours précédents (GLM 5.4, clé
+     * `clear_thinking` du catalogue) — MIA ne le conserve pas d'un message à
+     * l'autre. Sans rien pour les autres (leur réflexion par défaut). Pure.
+     *
+     * @return array<string, mixed>
+     */
+    public static function requestExtras(string $model): array
+    {
+        return LlmCatalog::clearsThinking('zai', $model)
+            ? ['thinking' => ['type' => 'enabled', 'clear_thinking' => true]]
+            : [];
+    }
+
+    protected function toolLoopPayloadExtras(): array
+    {
+        return self::requestExtras($this->model);
+    }
+
     // Boucle d'outils (ChatCompletionsToolLoopTrait) : GLM n'accepte que
     // `tool_choice: auto`, déclaré au catalogue.
     protected function toolLoopUrl(): string
@@ -73,6 +94,7 @@ class ZaiAdapter implements LLMInterface
         if ($sendTemperature !== null) {
             $payload['temperature'] = $sendTemperature;
         }
+        $payload += self::requestExtras($this->model);
 
         $body = LlmAdapterHelpers::encodeBody($payload);
         if ($body === false) {

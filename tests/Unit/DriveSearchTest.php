@@ -161,7 +161,10 @@ final class DriveSearchTest extends TestCase
         // `dossier` distingue un dossier d'un fichier illisible : sans ce champ,
         // `lisible: false` seul faisait conclure à un accès refusé.
         $this->assertStringContainsString("'dossier' => \$isFolder,", $src);
-        $this->assertStringContainsString("!\$isFolder && (isset(self::EXPORT_MAP[\$mime])", $src);
+        $this->assertStringContainsString("!\$isFolder && self::isReadableFile(\$mime", $src);
+        // Une seule règle de lisibilité, partagée avec la recherche par le
+        // serveur MCP de Google (DriveMcp::mapFile).
+        $this->assertStringContainsString("isset(self::EXPORT_MAP[\$mime]) || self::readMime(\$mime, \$name) !== null", $src);
     }
 
     public function testUnNomDeDossierNeFinitPasEnFichierIntrouvable(): void
@@ -200,7 +203,7 @@ final class DriveSearchTest extends TestCase
         // dossier parent (01-CLIENTS) était connu — le bruit passe devant.
         $src = (string)file_get_contents(ROOT . '/src/Drive/UserDriveService.php');
         $this->assertStringContainsString(
-            'public function search(string $query, int $limit = 10, string $dansDossier = \'\', string $type = \'\')',
+            'public function search(string $query, int $limit = 10, string $dansDossier = \'\', string $type = \'\', string $filterClause = \'\')',
             $src
         );
         $this->assertStringContainsString('private function searchInFolder(', $src);
@@ -291,7 +294,7 @@ final class DriveSearchTest extends TestCase
         // qui se contentent de mentionner INITECH — et aucun tri local ne peut
         // rattraper ce que la page n'a pas ramené.
         $src   = (string)file_get_contents(ROOT . '/src/Drive/UserDriveService.php');
-        $chunk = substr($src, strpos($src, 'public function search(string $query'), 2800);
+        $chunk = substr($src, strpos($src, 'public function search(string $query'), 4600);
 
         $posNom     = strpos($chunk, 'buildTokenQuery($tokens, true, $extra, true)');
         $posContenu = strpos($chunk, 'buildTokenQuery($tokens, true, $extra)');
@@ -317,7 +320,10 @@ final class DriveSearchTest extends TestCase
 
         $chat = AgentSource::chat();
         $this->assertStringContainsString("'enum'        => ['dossier', 'fichier']", $chat);
-        $this->assertStringContainsString("(string)(\$args['type'] ?? '')", $chat);
+        // Le type posé par le modèle arrive aux DEUX moteurs (serveur MCP de
+        // Google, API Drive) par l'aiguillage commun.
+        $aiguillage = (string)file_get_contents(ROOT . '/src/Drive/DriveSearch.php');
+        $this->assertStringContainsString("(string)(\$args['type'] ?? '')", $aiguillage);
         $this->assertStringContainsString('passe `type: dossier`', $chat);
     }
 

@@ -350,11 +350,14 @@ final class SpeechSynthesizer
      * lit perd sa mise en forme : titres, emphases, listes, citations,
      * tableaux (cellules jointes par des virgules). Les marqueurs de citation
      * ChatGPT (zone privée Unicode) sont retirés au cas où un message
-     * antérieur à leur nettoyage en porte encore.
+     * antérieur à leur nettoyage en porte encore. Le bloc « Sources: » d'une
+     * réponse qui a cherché sur Internet et les numéros [n](adresse) de Claude
+     * ne se lisent pas (SourceList::stripBlock) : des minutes facturées pour
+     * « un, deux, Sources, Tour Eiffel tiret Wikipédia ».
      */
     public static function speakableText(string $markdown): string
     {
-        $text = str_replace(["\r\n", "\r"], "\n", $markdown);
+        $text = SourceList::stripBlock(str_replace(["\r\n", "\r"], "\n", $markdown), true);
 
         // Blocs de code (``` ou ~~~), fermés ou laissés ouverts en fin de texte.
         $text = (string)preg_replace('/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1[ \t]*$|\z)/mu', "\n", $text);
@@ -440,9 +443,22 @@ final class SpeechSynthesizer
     public static function cardText(array $preview): string
     {
         $mail  = is_array($preview['mail'] ?? null) ? $preview['mail'] : null;
+        $slack = is_array($preview['slack'] ?? null) ? $preview['slack'] : null;
         $parts = [];
         $cut   = false;
-        if ($mail !== null) {
+        if ($mail === null && $slack !== null) {
+            // Message Slack : où il part, puis le texte ENTIER de la carte
+            // (et non l'extrait de 280 caractères des cartes ordinaires).
+            $ou = self::speakableText((string)($slack['destination'] ?? ''));
+            if ($ou !== '') {
+                $parts[] = !empty($slack['direct'])
+                    ? t('Message direct pour {personne}.', ['personne' => rtrim($ou, '. ')])
+                    : t('Message Slack pour {canal}.', ['canal' => rtrim($ou, '. ')]);
+            }
+            $md   = (string)($slack['texte_md'] ?? '');
+            $body = self::speakableText($md !== '' ? $md : SlackMrkdwn::toText((string)($slack['texte'] ?? '')));
+            $cut  = !empty($slack['tronque']);
+        } elseif ($mail !== null) {
             $to = self::spokenRecipients((string)($mail['destinataire'] ?? ''));
             $cc = self::spokenRecipients((string)($mail['cc'] ?? ''));
             if (!empty($mail['reponse'])) {
@@ -613,8 +629,24 @@ final class SpeechSynthesizer
      */
     public static function liveSegment(string $raw, int $from, bool $final, bool $first = false, int $max = self::PART_CHARS): ?array
     {
+        // Bloc « Sources: » (il arrive d'un coup, à la fin du flux) : jamais
+        // lu. Tant que la réponse s'écrit, la lecture s'arrête AVANT lui — un
+        // bloc qui ne serait finalement pas le bloc final se lira à la fin ;
+        // la réponse finie, il est sauté (la note qui le suit se lit).
+        $skip = null;
+        if ($final) {
+            $skip = SourceList::blockRange($raw);
+        } else {
+            $pending = SourceList::pendingBlockStart($raw);
+            if ($pending !== null) {
+                $raw = substr($raw, 0, $pending);
+            }
+        }
         $len  = strlen($raw);
         $from = max(0, min($from, $len));
+        if ($skip !== null && $from > $skip['start'] && $from < $skip['end']) {
+            $from = $skip['end'];
+        }
         while ($from < $len && (ord($raw[$from]) & 0xC0) === 0x80) {
             $from++; // jamais au milieu d'un caractère
         }
@@ -635,6 +667,11 @@ final class SpeechSynthesizer
         $fence = null; // ouverture du bloc de code en cours (``` ou ~~~), null hors bloc
         $pos   = $from;
         while ($pos < $len) {
+            if ($skip !== null && $pos === $skip['start']) {
+                $pos    = $skip['end'];
+                $cuts[] = [$pos, $count];
+                continue;
+            }
             $nl       = strpos($raw, "\n", $pos);
             $complete = $nl !== false;
             $end      = $complete ? $nl : $len;
@@ -707,7 +744,21 @@ final class SpeechSynthesizer
             return null;
         }
 
-        return ['to' => $to, 'text' => self::speakableText(substr($raw, $from, $to - $from))];
+        return ['to' => $to, 'text' => self::speakableText(self::withoutRange($raw, $from, $to, $skip))];
+    }
+
+    /**
+     * Passage [$from, $to) du texte, sans la plage $skip (bloc « Sources: »).
+     *
+     * @param array{start:int,end:int}|null $skip
+     */
+    private static function withoutRange(string $raw, int $from, int $to, ?array $skip): string
+    {
+        if ($skip === null || $skip['end'] <= $from || $skip['start'] >= $to) {
+            return substr($raw, $from, $to - $from);
+        }
+        return substr($raw, $from, max(0, $skip['start'] - $from))
+            . ($skip['end'] < $to ? substr($raw, $skip['end'], $to - $skip['end']) : '');
     }
 
     /**

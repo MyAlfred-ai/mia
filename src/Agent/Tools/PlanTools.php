@@ -27,8 +27,21 @@ final class PlanTools extends AbstractToolProvider
     public const TITLE_MAX   = 100;
     public const COMMENT_MAX = 200;
 
-    /** Statuts d'une étape, dans l'ordre d'avancement. */
+    /** Statuts d'une étape que le MODÈLE peut poser, dans l'ordre d'avancement. */
     public const STATUSES = ['a_faire', 'en_cours', 'fait', 'abandonne'];
+
+    /**
+     * Statut posé par MIA en fin de tour, jamais par le modèle : l'étape
+     * attend la décision de l'utilisateur sur une carte d'approbation. Une
+     * étape « en cours » sous une réponse finie se lisait comme un travail
+     * qui tourne encore (icône animée, sans fin) alors que rien ne tourne :
+     * c'est la personne qui a la main. La décision sur la dernière carte de
+     * la réponse la clôt (afterCards).
+     */
+    public const WAITING = 'attente';
+
+    /** Statuts relus d'un plan persisté. */
+    public const KNOWN_STATUSES = ['a_faire', 'en_cours', self::WAITING, 'fait', 'abandonne'];
 
     /**
      * @param \Closure(array): void $onPlan reçoit le plan normalisé (état du tour)
@@ -132,7 +145,7 @@ final class PlanTools extends AbstractToolProvider
                 continue;
             }
             $status = (string)($step['statut'] ?? '');
-            $steps[] = ['titre' => $title, 'statut' => in_array($status, self::STATUSES, true) ? $status : 'a_faire'];
+            $steps[] = ['titre' => $title, 'statut' => in_array($status, self::KNOWN_STATUSES, true) ? $status : 'a_faire'];
             if (count($steps) >= self::MAX_STEPS) {
                 break;
             }
@@ -149,7 +162,8 @@ final class PlanTools extends AbstractToolProvider
     }
 
     /**
-     * Titres des étapes qui restent à mener (à faire ou en cours). Pure.
+     * Titres des étapes qui restent à mener (à faire, en cours, ou qui
+     * attendent une décision). Pure.
      *
      * @return list<string>
      */
@@ -157,7 +171,7 @@ final class PlanTools extends AbstractToolProvider
     {
         $out = [];
         foreach ((array)($plan['etapes'] ?? []) as $step) {
-            if (is_array($step) && in_array($step['statut'] ?? '', ['a_faire', 'en_cours'], true)) {
+            if (is_array($step) && in_array($step['statut'] ?? '', ['a_faire', 'en_cours', self::WAITING], true)) {
                 $out[] = (string)($step['titre'] ?? '');
             }
         }
@@ -172,22 +186,75 @@ final class PlanTools extends AbstractToolProvider
      * persisté restait alors « 3/4 — en cours » sous une réponse terminée, et
      * le bouton « Continuer » proposait de reprendre un travail fini.
      *
-     * Les étapes `en_cours` passent à `fait` quand TOUT confirme qu'elles ont
-     * été menées : le modèle a conclu de lui-même (`$concluded` : ni erreur,
-     * ni coupure, ni budget épuisé, une réponse écrite), au moins un outil a
-     * réussi depuis la dernière mise à jour du plan, aucun n'a échoué, et
-     * aucune carte d'approbation n'attend (une étape qui attend l'utilisateur
-     * reste `en_cours`, c'est la consigne). Les étapes `a_faire` ne bougent
-     * jamais : rien ne dit qu'elles ont été menées. Pure.
+     * Une carte d'approbation attend (`$pending`) : les étapes `en_cours`
+     * passent à `attente` — c'est la personne qui a la main, rien ne tourne
+     * plus (la décision les clôt ensuite, cf. afterCards).
+     *
+     * Sinon, les étapes `en_cours` passent à `fait` quand TOUT confirme
+     * qu'elles ont été menées : le modèle a conclu de lui-même (`$concluded` :
+     * ni erreur, ni coupure, ni budget épuisé, une réponse écrite), au moins
+     * un outil a réussi depuis la dernière mise à jour du plan et aucun n'a
+     * échoué. Les étapes `a_faire` ne bougent jamais : rien ne dit qu'elles
+     * ont été menées. Pure.
      */
     public static function settle(?array $plan, int $succeeded, int $failed, int $pending, bool $concluded): ?array
     {
-        if ($plan === null || !$concluded || $pending > 0 || $failed > 0 || $succeeded === 0) {
+        if ($plan === null) {
+            return null;
+        }
+        if ($pending > 0) {
+            return self::retag($plan, 'en_cours', self::WAITING);
+        }
+        if (!$concluded || $failed > 0 || $succeeded === 0) {
             return $plan;
         }
-        foreach ($plan['etapes'] as $i => $step) {
-            if (($step['statut'] ?? '') === 'en_cours') {
-                $plan['etapes'][$i]['statut'] = 'fait';
+        return self::retag($plan, 'en_cours', 'fait');
+    }
+
+    /**
+     * Plan d'une réponse dont une carte vient d'être tranchée. Tant qu'une
+     * carte de la réponse attend encore, rien ne change. Sinon les étapes en
+     * `attente` se clôturent d'après le sort des cartes : une exécutée →
+     * `fait` ; aucune exécutée mais un échec → `en_cours` (à reprendre, rien
+     * n'est fait) ; toutes refusées → `abandonne` ; plus aucune (expirées) →
+     * `en_cours`. Pure.
+     */
+    public static function afterCards(array $plan, int $pending, int $executed, int $failed, int $cancelled): array
+    {
+        if ($pending > 0) {
+            return $plan;
+        }
+        $to = $executed > 0 ? 'fait' : ($failed === 0 && $cancelled > 0 ? 'abandonne' : 'en_cours');
+        return self::retag($plan, self::WAITING, $to);
+    }
+
+    /**
+     * Plan tel qu'il s'AFFICHE sous une réponse relue (rechargement,
+     * historique) : une étape « en attente » dont aucune carte n'attend plus
+     * (expirée, remplacée par une nouvelle proposition) n'attend plus rien —
+     * elle se montre comme une étape non terminée. Pure.
+     */
+    public static function forDisplay(array $plan, bool $cardPending): array
+    {
+        return $cardPending ? $plan : self::retag($plan, self::WAITING, 'en_cours');
+    }
+
+    /** Le plan a-t-il des étapes qui attendent une décision ? Pure. */
+    public static function isWaiting(?array $plan): bool
+    {
+        foreach ((array)($plan['etapes'] ?? []) as $step) {
+            if (is_array($step) && ($step['statut'] ?? '') === self::WAITING) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static function retag(array $plan, string $from, string $to): array
+    {
+        foreach ((array)($plan['etapes'] ?? []) as $i => $step) {
+            if (is_array($step) && ($step['statut'] ?? '') === $from) {
+                $plan['etapes'][$i]['statut'] = $to;
             }
         }
         return $plan;

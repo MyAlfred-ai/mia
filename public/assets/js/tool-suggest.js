@@ -152,6 +152,9 @@
         // Teams : expressions toutes à la marque (« sur teams », « microsoft
         // teams »), aucune concurrence avec Slack.
         connectorRule('teams',    'plusMenuTeamsRow',    'teamsAccessToggle', t('vos conversations Teams'), t('Activer Teams')),
+        // SharePoint : expressions toutes à la marque (« sur sharepoint ») —
+        // « mes fichiers » seul désigne Drive.
+        connectorRule('sharepoint', 'plusMenuSharePointRow', 'sharepointAccessToggle', t('vos fichiers SharePoint'), t('Activer SharePoint')),
         connectorRule('web',      'plusMenuWebRow',      'webAccessToggle',   'Internet',                  t('Activer Internet')),
     ];
 

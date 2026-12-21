@@ -115,7 +115,7 @@ final class WorkflowRecetteNavigateurTest extends TestCase
         $src = (string)file_get_contents(self::root() . '/src/Controllers/ChatController.php');
         $start = strpos($src, 'public function regenerate(string $id): void');
         $this->assertNotFalse($start);
-        $body = substr($src, $start, 4000);
+        $body = substr($src, $start, 8000);
         $garde = strpos($body, "if (!empty(\$convRow['workflow_run_id']))");
         $this->assertNotFalse($garde, 'regenerate() refuse une conversation de workflow.');
         $this->assertLessThan(strpos($body, 'Message::deleteLastAssistant($convId)'), $garde, 'Refus AVANT toute suppression.');

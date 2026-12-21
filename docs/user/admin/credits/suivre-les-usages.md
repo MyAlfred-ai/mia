@@ -35,8 +35,13 @@ Une ligne dessous dit les dates affichées et la période de comparaison des év
 seule personne : **Utilisateur**, puis **Filtrer**.
 
 **Les indicateurs** : **Crédits consommés** — dont hors quota —, **Opérations IA**, **Personnes actives**
-(sur le nombre de comptes actifs), **Temps de réponse**, **Réponses relancées**, **Réponses en erreur**.
+(sur le nombre de comptes actifs), **Temps de réponse** — avec, dessous, le délai médian avant le
+**premier mot** —, **Réponses relancées**, **Entrée relue en cache**, **Réponses en erreur**.
 Les montants en euros sont sur **Coûts → Budget**.
+
+**Entrée relue en cache** : la part de ce que les réponses relisent (consignes, historique, extraits)
+que le fournisseur sert depuis son cache, facturée bien moins cher ; dessous, les jetons d'entrée
+d'une réponse en moyenne. Une part basse sur un modèle très utilisé désigne une piste d'économie.
 
 **Le bandeau « ⚠ *N* opérations sans tarif »** liste les services à tarifer dans **Tarifs &
 crédits**.
@@ -60,8 +65,11 @@ crédits**.
   combien d'usages, et l'évolution par rapport à la période de comparaison. Celles qui
   n'ont pas servi sont nommées dessous. **Claude dans Office** y compte une demande de l'add-in
   pour un usage.
-- **Modèles** : la part des réponses de chacun, son temps de réponse et la part de ses réponses
-  relancées. Un modèle souvent relancé répond moins bien aux attentes.
+- **Modèles** : la part des réponses de chacun, le délai avant son **premier mot**, son temps de
+  réponse (au survol : 9 réponses sur 10 en moins de…), la part de son entrée relue en **cache** (au
+  survol : les jetons d'entrée d'une réponse) et la part de ses réponses relancées. Un modèle souvent
+  relancé répond moins bien aux attentes. Les tâches de fond d'une conversation (titre, suggestion de
+  suite, mémoire…) passent par le modèle économique de son éditeur : il apparaît sous son nom.
 - **Assistants** : conversations, personnes, réponses relancées, et les assistants que personne
   n'a utilisés sur la période.
 - **Bases de connaissances** : les réponses que chaque base a nourries depuis sa création, et celles
@@ -77,7 +85,8 @@ lecture d'un email…) ou une exécution de tâche programmée ou de workflow.
 ## Exporter
 
 - **Export CSV** et **Export PDF** — le PDF s'intitule « Rapport d'utilisation des crédits » — sur les
-  onglets **Vue mensuelle** et **Par utilisateur**, selon les filtres choisis.
+  onglets **Vue mensuelle** et **Par utilisateur**, selon les filtres choisis. Un tableau de plus de six
+  colonnes (la vue mensuelle, avec une colonne par famille d'usage) met la page en paysage.
 - **Export brut (logs, 500 dernières lignes)** : les dernières lignes de tokens, pour un contrôle
   technique.
 

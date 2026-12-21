@@ -596,12 +596,16 @@ class LlmAdapterHelpers
     {
         $lines = [];
         foreach (array_slice(array_values($sources), 0, 20) as $i => $source) {
-            $url = (string)($source['url'] ?? '');
-            if ($url === '') {
+            $url = is_string($source['url'] ?? null) ? $source['url'] : '';
+            // Même règle d'adresse que toute la chaîne (SourceList) : une
+            // adresse que l'écran ne relirait pas n'a pas de ligne — le numéro
+            // des suivantes ne bouge pas.
+            if (!SourceList::isUsableUrl($url)) {
                 continue;
             }
-            $title = trim((string)($source['title'] ?? '')) !== '' ? (string)$source['title'] : $url;
-            $title = str_replace(['[', ']'], ['(', ')'], $title);
+            // Une ligne par source : un titre sur plusieurs lignes casserait le bloc.
+            $title = trim((string)preg_replace('/\s+/u', ' ', is_string($source['title'] ?? null) ? $source['title'] : ''));
+            $title = str_replace(['[', ']'], ['(', ')'], $title !== '' ? $title : $url);
             $lines[] = ($i + 1) . '. [' . $title . '](' . $url . ')';
         }
         return $lines === [] ? '' : "\n\nSources:\n" . implode("\n", $lines) . "\n";

@@ -303,11 +303,12 @@ final class DocxTemplateTest extends TestCase
 
         $chat = (string)file_get_contents($root . '/src/Controllers/ChatController.php');
         $this->assertStringContainsString("CompanyDocx::dress(\n                (new DocxExportService())->buildFromHtml(\$html, true),", $chat);
-        $this->assertStringContainsString("buildFromHtml(\$html, 'Export message', CompanyProfile::pdfChrome())", $chat);
+        $this->assertStringContainsString("buildFromHtml(\$html, 'Export message', CompanyProfile::pdfChrome(), 'auto')", $chat);
 
         // Le rapport d'usage de l'administration n'est pas un document de l'entreprise.
         $admin = (string)file_get_contents($root . '/src/Controllers/AdminController.php');
-        $this->assertStringContainsString("buildFromHtml(\$html, t('Rapport d\\'utilisation des crédits'));", $admin);
+        // Habillage vide ([]) ; seule l'orientation suit ses tableaux.
+        $this->assertStringContainsString("buildFromHtml(\$html, t('Rapport d\\'utilisation des crédits'), [], 'auto');", $admin);
 
         $docx = (string)file_get_contents($root . '/src/Files/CompanyDocx.php');
         $this->assertStringContainsString("'footer' => CompanyProfile::documentFooter(),", $docx);

@@ -21,6 +21,9 @@ abstract class DatabaseTestCase extends TestCase
 
     /** Tables vidées avant chaque test (ordre indifférent, FK désactivées). */
     protected const TABLES = [
+        'mcp_connector_groups',
+        'mcp_connectors',
+        'user_drive_tokens',
         'workflow_versions',
         'workflow_artifacts',
         'workflow_run_steps',

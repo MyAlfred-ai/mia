@@ -7,7 +7,7 @@ declare(strict_types=1);
  *
  * Un « connecteur » = une source externe que l'utilisateur relie à MIA :
  * Recherche Internet, Google Drive, Gmail, Google Agenda, Google Tasks, Outlook,
- * le calendrier Outlook, Microsoft To Do, Microsoft Teams et Slack (surface
+ * le calendrier Outlook, Microsoft To Do, Microsoft Teams, SharePoint et Slack (surface
  * `chat`, ligne du menu « + » d'une conversation) et OneDrive (surface `kb`, source d'une base de connaissances).
  *
  * TROIS FAMILLES de connecteurs personnels cohabitent, chacune avec son socle :
@@ -75,6 +75,13 @@ final class ConnectorRegistry
      * administrateur de l'annuaire (lecture des canaux).
      */
     public const TEAMS = 'teams';
+    /**
+     * SharePoint (sites, bibliothèques, fichiers, listes) dans le chat. Famille
+     * Microsoft, jeton distinct. À ne pas confondre avec la SOURCE SharePoint
+     * des bases de connaissances (KbSync, application Azure en client
+     * credentials) : ici, chaque personne relie son propre accès, délégué.
+     */
+    public const SHAREPOINT = 'sharepoint';
 
     /**
      * Surface d'usage — où le connecteur se manifeste pour l'utilisateur.
@@ -99,6 +106,17 @@ final class ConnectorRegistry
      */
     public const AUTO         = 'auto';
     public const SETTING_AUTO = 'connectors_auto_enabled';
+
+    /**
+     * « Lire les pages citées » : option de la carte Recherche Internet (pas un
+     * connecteur du catalogue). Active, le serveur lit l'en-tête des pages
+     * citées par une réponse (job `web_meta`, PageMeta) pour afficher leur
+     * icône et un extrait ; coupée, seuls les titres donnés par le modèle
+     * s'affichent et aucun site n'est contacté par le serveur — certaines
+     * organisations le refusent. Réglage global, défaut '1'.
+     */
+    public const WEB_PAGES         = 'web_pages';
+    public const SETTING_WEB_PAGES = 'connector_web_pages_enabled';
 
     /**
      * Expressions déclencheuses de la suggestion automatique (tool-suggest.js) :
@@ -185,8 +203,8 @@ final class ConnectorRegistry
                 'token'        => UserDriveToken::PROVIDER,
                 'note'         => '',
                 'warn'         => self::WARN_GOOGLE,
-                'settings_url' => null,
-                'settings_label' => '',
+                'settings_url' => '/admin/connectors/google-mcp#drive',
+                'settings_label' => 'Serveur MCP de Google',
             ],
             [
                 'key'          => self::GMAIL,
@@ -207,8 +225,8 @@ final class ConnectorRegistry
                 'token'        => UserDriveToken::PROVIDER_GMAIL,
                 'note'         => '',
                 'warn'         => self::WARN_GOOGLE,
-                'settings_url' => null,
-                'settings_label' => '',
+                'settings_url' => '/admin/connectors/google-mcp#gmail',
+                'settings_label' => 'Serveur MCP de Google',
             ],
             [
                 'key'          => self::CALENDAR,
@@ -236,8 +254,8 @@ final class ConnectorRegistry
                                 . "invités : chaque création ou modification passe par une carte d'approbation "
                                 . "qui nomme les invités et dit s'ils seront prévenus.",
                 'warn'         => self::WARN_GOOGLE,
-                'settings_url' => null,
-                'settings_label' => '',
+                'settings_url' => '/admin/connectors/google-mcp#calendar',
+                'settings_label' => 'Serveur MCP de Google',
             ],
             [
                 'key'          => self::TASKS,
@@ -394,6 +412,39 @@ final class ConnectorRegistry
                                 . "message approuvé part aussitôt et tout le monde le voit ; chaque publication "
                                 . "passe par une carte d'approbation qui le dit. MIA ne modifie ni ne supprime "
                                 . "aucun message, et les comptes Microsoft personnels n'ont pas d'API Teams.",
+                'warn'         => self::WARN_MICROSOFT,
+                'settings_url' => '/admin/sso',
+                'settings_label' => 'Configurer l\'application Azure',
+            ],
+            [
+                'key'          => self::SHAREPOINT,
+                'surface'      => self::SURFACE_CHAT,
+                'family'       => 'microsoft',
+                'setting'      => UserSharePointService::SETTING_ENABLED,
+                'label'        => 'SharePoint',
+                'chat_label'   => 'Fichiers SharePoint',
+                'summary'      => "Chaque utilisateur connecte son propre accès SharePoint : l'assistant recherche "
+                                . "et lit les fichiers et les listes des sites qu'il voit déjà, et, après "
+                                . "approbation, crée, modifie, renomme, déplace, copie ou supprime des fichiers, "
+                                . "des dossiers et des éléments de liste.",
+                'capabilities' => ['Recherche', 'Lecture', 'Écriture approuvée', 'Suppression approuvée'],
+                'icon'         => '<img src="/assets/img/sharepoint.svg" width="21" height="21" alt="">',
+                'needs_oauth'  => true,
+                'oauth'        => MicrosoftSharePointOAuth::class,
+                'service'      => UserSharePointService::class,
+                'needs_link'   => true,
+                'token'        => UserDriveToken::PROVIDER_SHAREPOINT,
+                // Ce qu'un administrateur doit savoir AVANT d'ouvrir ce
+                // connecteur : c'est le seul connecteur Microsoft qui SUPPRIME,
+                // et l'étendue du droit délégué.
+                'note'         => "Le consentement porte sur Sites.Read.All et Sites.ReadWrite.All (aucun "
+                                . "consentement administrateur exigé par Microsoft, sauf si votre annuaire interdit "
+                                . "le consentement des utilisateurs) : l'assistant agit avec les droits SharePoint de "
+                                . "la personne, jamais au-delà. Chaque création, modification, déplacement, copie ou "
+                                . "suppression passe par une carte d'approbation ; une suppression n'est jamais "
+                                . "faite sans carte, même par une tâche programmée « sans validation », et un "
+                                . "fichier supprimé va dans la corbeille du site. Ce connecteur est distinct de la "
+                                . "synchronisation SharePoint des bases de connaissances.",
                 'warn'         => self::WARN_MICROSOFT,
                 'settings_url' => '/admin/sso',
                 'settings_label' => 'Configurer l\'application Azure',
@@ -604,9 +655,15 @@ final class ConnectorRegistry
      * que le navigateur reconnaît (voice-commands.js, connectorCommand ; le
      * test VoiceConnectorsTest vérifie que chaque libellé cité ici s'y dit).
      *
-     * @param list<string> $chatLabels
+     * `$about` (libellé → à quoi il sert) : pour un connecteur dont le nom ne
+     * dit pas ce qu'il couvre — connecteur MCP de l'organisation, « MyBrief »
+     * pour des comptes rendus de réunion. Sans lui, le modèle ne reconnaît
+     * pas la demande qui en avait besoin.
+     *
+     * @param list<string>          $chatLabels
+     * @param array<string, string> $about
      */
-    public static function dormantConnectorsNote(array $chatLabels, bool $voice = false): string
+    public static function dormantConnectorsNote(array $chatLabels, bool $voice = false, array $about = []): string
     {
         $chatLabels = array_values(array_filter(array_map('trim', $chatLabels), static fn(string $l): bool => $l !== ''));
         if ($chatLabels === []) {
@@ -616,13 +673,23 @@ final class ConnectorRegistry
         // premier et fermer le dernier depuis la phrase laisserait un
         // séparateur français au milieu d'une phrase anglaise.
         $liste = I18n::listeCitee($chatLabels);
+        $usages = '';
+        foreach ($chatLabels as $label) {
+            $usage = trim((string)($about[$label] ?? ''));
+            if ($usage !== '') {
+                $usages .= ' ' . t('Ce que couvre {connecteur} : {usage}', [
+                    'connecteur' => I18n::listeCitee([$label]),
+                    'usage'      => rtrim($usage, '. ') . '.',
+                ]);
+            }
+        }
 
         return "\n\n" . I18n::plural(
             count($chatLabels),
             "Note : l'utilisateur a connecté {liste}, mais cet interrupteur est ÉTEINT pour ce message — tu n'as donc pas accès à ces données maintenant, et tu ne dois rien en inventer.",
             "Note : l'utilisateur a connecté {liste}, mais ces interrupteurs sont ÉTEINTS pour ce message — tu n'as donc accès à AUCUNE de ces données maintenant, et tu ne dois rien en inventer.",
             ['liste' => $liste]
-        ) . ' ' . ($voice
+        ) . $usages . ' ' . ($voice
             ? t("Si, et SEULEMENT si, sa demande en avait besoin : dis-lui en une phrase que tu n'y as pas accès pour l'instant, et qu'il lui suffit de dire « active » suivi du nom du service — par exemple {premier} — puis de reposer sa question. Ne lui parle d'aucun menu ni d'aucun bouton : il te parle à voix haute. Si sa demande n'a rien à voir, ne mentionne pas cette note.", ['premier' => I18n::listeCitee([$chatLabels[0]])])
             : t("Si, et SEULEMENT si, sa demande en avait besoin : dis-lui que tu ne peux pas y accéder tant que l'interrupteur est éteint, puis indique le geste exact — ouvrir le menu « + » sous le champ de saisie, déplier « Connecteurs », activer {premier} (ou celui qui convient) et renvoyer sa demande. Propose au passage ce que tu PEUX faire sans cet accès (répondre de mémoire, travailler sur un fichier qu'il joint au message). Si sa demande n'a rien à voir, ne mentionne pas cette note.", ['premier' => I18n::listeCitee([$chatLabels[0]])]));
     }
@@ -784,6 +851,17 @@ final class ConnectorRegistry
     public static function setAutoModeEnabled(bool $enabled): void
     {
         Settings::set(self::SETTING_AUTO, $enabled ? '1' : '0');
+    }
+
+    /** L'administrateur laisse-t-il le serveur lire l'en-tête des pages citées ? */
+    public static function webPagesEnabled(): bool
+    {
+        return Settings::get(self::SETTING_WEB_PAGES, '1') === '1';
+    }
+
+    public static function setWebPagesEnabled(bool $on): void
+    {
+        Settings::set(self::SETTING_WEB_PAGES, $on ? '1' : '0');
     }
 
     /**
@@ -1001,7 +1079,22 @@ final class ConnectorRegistry
             error_log('[connecteurs] allumage après connexion non lu : ' . $e->getMessage());
             return [];
         }
-        return $providers === [] ? [] : self::justConnectedKeys($providers, [self::class, 'isProposed']);
+        if ($providers === []) {
+            return [];
+        }
+        // Connecteurs MCP de l'organisation reliés par la personne (OAuth,
+        // fournisseur « mcp:<id> ») : seulement ceux qui lui sont proposés.
+        $mcpIds = [];
+        try {
+            foreach (McpConnector::chatRows($user) as $row) {
+                if (!empty($row['connected'])) {
+                    $mcpIds[] = (int)$row['id'];
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('[connecteurs] allumage d\'un connecteur MCP non lu : ' . $e->getMessage());
+        }
+        return self::justConnectedKeys($providers, [self::class, 'isProposed'], $mcpIds);
     }
 
     /**
@@ -1009,11 +1102,16 @@ final class ConnectorRegistry
      * connecteurs du CHAT à allumer (jamais OneDrive, qui n'a pas de ligne
      * dans le menu « + »), dans l'ordre du catalogue, sans doublon.
      *
+     * Un connecteur MCP de l'organisation (fournisseur et clé « mcp:<id> »)
+     * s'allume aussi, après ceux du catalogue, s'il est dans `$mcpIds`
+     * (proposé à la personne, relié).
+     *
      * @param list<string>          $providers  providers de `user_drive_tokens` à allumer
      * @param callable(string):bool $isProposed le connecteur est-il encore proposé ?
+     * @param list<int>             $mcpIds     connecteurs MCP proposés à la personne
      * @return list<string>
      */
-    public static function justConnectedKeys(array $providers, callable $isProposed): array
+    public static function justConnectedKeys(array $providers, callable $isProposed, array $mcpIds = []): array
     {
         $linked = array_flip(array_map('strval', $providers));
         $out    = [];
@@ -1025,6 +1123,12 @@ final class ConnectorRegistry
             $key = (string)$c['key'];
             if ($isProposed($key) && !in_array($key, $out, true)) {
                 $out[] = $key;
+            }
+        }
+        foreach ($providers as $provider) {
+            if (preg_match('/^mcp:([1-9]\d*)$/', (string)$provider, $m) === 1
+                && in_array((int)$m[1], $mcpIds, true) && !in_array((string)$provider, $out, true)) {
+                $out[] = (string)$provider;
             }
         }
         return $out;
@@ -1299,6 +1403,14 @@ final class ConnectorRegistry
                 'canal teams', 'mes canaux teams', 'équipe teams', 'mes équipes teams', 'fil teams',
                 'poste sur teams', 'publie sur teams', 'envoie sur teams', 'écris sur teams',
                 'réponds sur teams', 'préviens l\'équipe sur teams', 'qu\'est-ce qui s\'est dit sur teams',
+            ],
+            // Marque seulement : « site », « liste », « bibliothèque » seuls
+            // désignent tout autre chose (site web, liste de courses).
+            self::SHAREPOINT => [
+                'sharepoint', 'share point', 'sur sharepoint', 'dans sharepoint', 'sharepoint.com',
+                'site sharepoint', 'mes sites sharepoint', 'bibliothèque sharepoint', 'liste sharepoint',
+                'fichier sharepoint', 'document sharepoint', 'dossier sharepoint',
+                'dépose sur sharepoint', 'enregistre sur sharepoint', 'range dans sharepoint',
             ],
             // Marque en tête, puis les tournures qui ne désignent QUE Slack.
             // « canal » seul est écarté : un canal de distribution, un canal de

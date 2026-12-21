@@ -260,7 +260,7 @@ final class WorkflowCatalog
             'tasks', 'mstodo'         => t('Créer ou modifier une tâche'),
             'slack'                   => t('Publier ou lire des messages'),
             'teams'                   => t('Publier un message'),
-            'drive'                   => t('Créer ou modifier un document'),
+            'drive', 'sharepoint'     => t('Créer ou modifier un document'),
             default                   => '',
         };
     }
@@ -304,6 +304,8 @@ final class WorkflowCatalog
             'stop'      => $svg('<rect x="6" y="6" width="12" height="12" rx="2"/>'),
             'pause'     => $svg('<path d="M9 5.5v13M15 5.5v13"/>'),
             'back'      => $svg('<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-1"/>'),
+            // « Améliorer avec MIA » : une baguette (l'étincelle sert déjà à Lancer, juste à côté).
+            'wand'      => $svg('<path d="M3 21l11-11"/><path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8L19 13M17.8 6.2L19 5M12.2 6.2L11 5"/><path d="M15 9h.01"/>'),
             'spark'     => $svg('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'),
             'eye'       => $svg('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
             'download'  => $svg('<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/>'),
@@ -426,6 +428,7 @@ final class WorkflowCatalog
                 'png'  => 'PNG',
                 'jpeg' => 'JPEG',
                 'webp' => 'WebP',
+                'gif'  => t('GIF animé'),
             ],
             'fallback' => [
                 'ask' => t('Me demander'),

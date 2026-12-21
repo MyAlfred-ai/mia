@@ -166,6 +166,18 @@ class LlmCatalog
     }
 
     /**
+     * Modèle économique déclaré pour les tâches de fond d'un fournisseur
+     * (`helper_model`), null s'il n'en déclare pas. La règle d'emploi
+     * (jamais arrêté, jamais plus cher que le modèle de la conversation)
+     * vit dans HelperModel.
+     */
+    public static function helperModel(string $provider): ?string
+    {
+        $model = trim((string)(self::provider($provider)['helper_model'] ?? ''));
+        return $model !== '' ? $model : null;
+    }
+
+    /**
      * Palier « contexte long » d'un modèle (`pricing.long_context`) : au-delà
      * de `above` jetons d'entrée DANS UNE MÊME REQUÊTE (cache compris), toute
      * la requête est facturée plus cher — entrée (cache lu et écrit compris)
@@ -626,11 +638,27 @@ class LlmCatalog
      */
     public static function acceptsImages(string $provider, string $model): bool
     {
+        // `image_input` de l'éditeur : son adaptateur envoie les images à tous
+        // ses modèles, quels que soient leurs tags (Perplexity).
+        if (!empty(self::provider($provider)['image_input'])) {
+            return true;
+        }
         $info = self::model($provider, $model);
         if (!is_array($info)) {
             $info = self::model($provider, self::defaultModel($provider));
         }
         return is_array($info) && in_array('vision', (array)($info['tags'] ?? []), true);
+    }
+
+    /**
+     * L'éditeur lit un PDF joint tel quel (`pdf_input` au catalogue :
+     * Anthropic, OpenAI, Gemini, Mistral, Perplexity). Les autres (DeepSeek,
+     * GLM, Kimi, LLM local) n'en reçoivent rien : MIA leur envoie son texte
+     * (ContextWindow::adaptFilesForModel).
+     */
+    public static function acceptsPdf(string $provider): bool
+    {
+        return !empty(self::provider($provider)['pdf_input']);
     }
 
     /**
@@ -651,6 +679,17 @@ class LlmCatalog
             return $info['thinking'];
         }
         return null;
+    }
+
+    /**
+     * Le modèle garde-t-il par défaut le raisonnement des tours précédents
+     * (« Preserved Thinking », GLM 5.4) qu'il faut alors désactiver ? Clé
+     * `clear_thinking` du modèle : MIA ne conserve pas le raisonnement d'un
+     * message à l'autre, elle demande au fournisseur de ne pas l'attendre.
+     */
+    public static function clearsThinking(string $provider, string $model): bool
+    {
+        return !empty(self::model($provider, $model)['clear_thinking']);
     }
 
     /**

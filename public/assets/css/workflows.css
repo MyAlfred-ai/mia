@@ -243,7 +243,9 @@ body.admin-page .admin-content .wf-cc-acts form { width: auto; flex: none; }
 .wf-ed-color input { opacity: 0; width: 100%; height: 100%; cursor: pointer; }
 .wf-ed-name input { flex: 1; min-width: 0; font: inherit; font-size: 20px; font-weight: 600; letter-spacing: -.01em; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 9px; padding: 4px 8px; }
 .wf-ed-name input:hover, .wf-ed-name input:focus { border-color: var(--border); background: var(--bg-surface); outline: none; }
-.wf-ed-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wf-ed-state { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* Les gestes ont toujours leur rangée, sous le nom et l'état : même en-tête à toute largeur, volet ouvert ou non. */
+.wf-ed-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1 0 100%; }
 .wf-save-state { font-size: 12px; color: var(--text-muted); display: inline-flex; align-items: center; gap: 6px; }
 .wf-save-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .wf-save-state.is-saving::before { background: #f59e0b; }
@@ -1845,3 +1847,311 @@ body.has-wf-progress { --wfp-w: 330px; }
 }
 .wf-brick-ic .wf-ic-mia .wf-mia-logo { width: 100%; height: 100%; object-fit: contain; }
 .wf-brick-ic .wf-ic-mia svg { width: 13px; height: 13px; color: var(--accent); }
+
+/* ==================================================================
+   « Améliorer avec MIA » (workflow-improve.js, partials/improve-*.php) :
+   le bouton de l'en-tête, le volet (demande, analyse, propositions), le
+   rail « Avant / Après » marqué de lettres, puis — appliqué au brouillon —
+   le bandeau « Tout annuler », les pastilles MIA et l'encadré du volet de
+   chaque brique touchée. Couleur d'un critère = --c (WorkflowImprove::CRITERIA).
+   Jetons de MIA seulement ; rouge et vert des différences mêlés au texte,
+   lisibles dans les deux thèmes.
+   ================================================================== */
+
+/* Le bouton de l'en-tête, pressé tant que le volet est ouvert. */
+.wf-btn.wf-imp-btn-open svg { color: var(--accent); }
+.wf-btn.wf-imp-btn-open[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, var(--bg-surface)); color: color-mix(in srgb, var(--accent) 72%, var(--text)); font-weight: 600; }
+
+/* ---------------- Le volet ---------------- */
+#wfImprove:focus { outline: none; }
+.wf-imp-top-row { display: flex; align-items: center; gap: 10px; }
+.wf-imp-top-ic { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: #fff; background: var(--accent); flex: none; }
+.wf-imp-top-ic svg { width: 17px; height: 17px; }
+.wf-imp-top h2 { flex: 1; min-width: 0; margin: 0; font-size: 16px; font-weight: 600; }
+.wf-imp-top > p { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-muted); }
+.wf-imp-body { flex: 1; display: flex; flex-direction: column; }
+.wf-imp[data-state] { flex: 1; display: flex; flex-direction: column; gap: 18px; padding: 16px 18px 20px; }
+.wf-imp-request { display: flex; flex-direction: column; gap: 18px; }
+.wf-imp-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.wf-imp-head-row { align-self: stretch; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.wf-imp-head h2 { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.35; }
+.wf-imp-head p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-muted); }
+.wf-imp-head .wf-imp-chosen { color: var(--text); font-weight: 500; }
+.wf-imp-count { font-size: 12px; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wf-imp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.wf-imp-note { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
+
+/* Boutons et liens du volet. */
+.wf-imp-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 0 16px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--bg-surface); color: var(--text);
+    font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; transition: background .15s, border-color .15s, color .15s;
+}
+.wf-imp-btn.is-primary { min-height: 44px; padding: 0 18px; border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 600; }
+.wf-imp-btn[disabled] { opacity: .5; cursor: not-allowed; }
+.wf-imp-link { align-self: flex-start; padding: 2px 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; text-align: left; }
+.wf-imp-error { margin: 0; font-size: 12.5px; line-height: 1.45; color: #f87171; }
+[data-theme="light"] .wf-imp-error { color: #b91c1c; }
+@media (hover: hover) {
+    .wf-imp-btn:not([disabled]):hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
+    .wf-imp-btn.is-primary:not([disabled]):hover { background: color-mix(in srgb, var(--accent) 86%, #000); }
+    .wf-imp-link:hover { text-decoration: underline; }
+}
+
+/* Demande : les critères, deux colonnes de cartes à cocher. */
+.wf-imp-criteria { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.wf-imp-crit {
+    --c: var(--accent);
+    position: relative; display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px; border-radius: 12px;
+    border: 1.5px solid var(--border); background: var(--bg-surface); cursor: pointer; transition: border-color .15s, background .15s, opacity .15s;
+}
+.wf-imp-crit input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.wf-imp-mark { position: relative; flex: none; width: 16px; height: 16px; margin-top: 1px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text-muted) 75%, transparent); }
+.wf-imp-crit input:checked + .wf-imp-mark { background: var(--c); box-shadow: none; }
+.wf-imp-crit input:checked + .wf-imp-mark::after { content: ''; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.wf-imp-crit-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.wf-imp-crit-text b { font-size: 13px; font-weight: 600; color: var(--text); }
+.wf-imp-crit-text small { font-size: 11.5px; line-height: 1.4; color: var(--text-muted); }
+.wf-imp-crit:has(input:checked) { border-color: var(--c); background: color-mix(in srgb, var(--c) 9%, var(--bg-surface)); }
+.wf-imp-crit:has(input:focus-visible) { outline: 2px solid var(--c); outline-offset: 2px; }
+.wf-imp-crit.is-off { opacity: .48; cursor: not-allowed; }
+@media (hover: hover) { .wf-imp-crit:not(.is-off):hover { border-color: color-mix(in srgb, var(--c) 60%, var(--border)); } }
+
+.wf-imp-free { display: flex; flex-direction: column; gap: 7px; }
+.wf-imp-free-head b { font-size: 13.5px; font-weight: 600; }
+.wf-imp-free-head small { font-size: 12px; color: var(--text-muted); }
+.wf-imp-free .wf-textarea { min-height: 78px; }
+
+.wf-imp-reads { display: flex; flex-direction: column; gap: 8px; }
+.wf-imp-reads h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
+.wf-imp-reads ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.wf-imp-read { font-size: 13px; }
+.wf-imp-read.is-fixed { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--text-muted) 9%, transparent); }
+.wf-imp-read.is-fixed > span:nth-child(2) { flex: 1; min-width: 0; }
+.wf-imp-read.is-fixed small { font-size: 11.5px; color: var(--text-muted); }
+.wf-imp-check { color: var(--wf-ok); font-weight: 700; }
+.wf-imp-read label { display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); cursor: pointer; }
+.wf-imp-read label span { flex: 1; min-width: 0; }
+.wf-imp .wf-switch:checked { background: var(--accent); }
+
+.wf-imp-foot { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--border); }
+.wf-imp-cost { flex: 1 1 150px; font-size: 12.5px; color: var(--text-muted); }
+
+/* Analyse en cours. */
+.wf-imp-running { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 40px 8px; text-align: center; }
+.wf-imp-spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--accent) 22%, transparent); border-top-color: var(--accent); animation: wf-spin .9s linear infinite; }
+.wf-imp-running h2 { margin: 6px 0 0; font-size: 15px; font-weight: 600; }
+.wf-imp-running p { max-width: 34ch; margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-muted); }
+
+/* Échec, propositions périmées, rien à proposer. */
+.wf-imp-notice { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; border-radius: 14px; border: 1px solid var(--border); background: color-mix(in srgb, var(--text-muted) 6%, var(--bg-surface)); }
+.wf-imp-notice h2 { margin: 0; font-size: 14.5px; font-weight: 600; }
+.wf-imp-notice h3 { margin: 4px 0 0; font-size: 12.5px; font-weight: 600; }
+.wf-imp-notice p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+.wf-imp-notice.is-error { border-color: color-mix(in srgb, #ef4444 40%, var(--border)); background: color-mix(in srgb, #ef4444 6%, var(--bg-surface)); }
+.wf-imp-notice.is-stale { border-color: color-mix(in srgb, #f59e0b 45%, var(--border)); background: color-mix(in srgb, #f59e0b 7%, var(--bg-surface)); }
+.wf-imp-notice.is-nothing { border-color: color-mix(in srgb, var(--wf-ok) 40%, var(--border)); background: color-mix(in srgb, var(--wf-ok) 6%, var(--bg-surface)); }
+.wf-imp-checked { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.6; color: var(--text); }
+.wf-imp-empty { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+
+/* ---------------- Propositions ---------------- */
+.wf-imp-cards { display: flex; flex-direction: column; gap: 14px; }
+.wf-imp-card {
+    --c: var(--accent);
+    display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; scroll-margin: 150px 0 200px; /* sous l'en-tête collant du volet, au-dessus de son pied */
+    border: 1.5px dashed color-mix(in srgb, var(--text-muted) 55%, var(--border)); background: var(--bg-surface);
+    transition: border-color .15s, background .15s, opacity .15s;
+}
+.wf-imp-card.is-yes { border-style: solid; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 4%, var(--bg-surface)); }
+.wf-imp-card.is-no { border-style: solid; border-color: var(--border); opacity: .58; }
+.wf-imp-card.is-blocked { border-style: solid; border-color: var(--border); opacity: .45; }
+/* La proposition choisie (touchée, décidée, atteinte au clavier) et, sur le rail, ses briques mises en avant ; les autres s'effacent un peu. */
+.wf-imp-card[data-id] { cursor: pointer; }
+.wf-imp-card.is-current { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); }
+.wf-imp-card.is-current:not(.is-yes) { border-color: color-mix(in srgb, var(--accent) 70%, var(--border)); }
+#wfRail.has-imp-focus .wf-brick:not(.is-imp-focus) { opacity: .5; }
+#wfRail .wf-brick.is-imp-focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 34%, transparent), 0 8px 22px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+#wfRail .wf-brick.wf-k-call.is-imp-focus {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 34%, transparent), var(--wf-stack);
+}
+.wf-imp-card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wf-imp-letter { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 11px; font-weight: 700; color: #fff; background: color-mix(in srgb, var(--text-muted) 85%, var(--bg)); }
+.wf-imp-card.is-yes .wf-imp-letter { background: var(--accent); }
+.wf-imp-tags { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.wf-imp-tag { padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; line-height: 1.55; white-space: nowrap; color: color-mix(in srgb, var(--c) 72%, var(--text)); background: color-mix(in srgb, var(--c) 15%, transparent); }
+.wf-imp-effect { margin-left: auto; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; line-height: 1.55; white-space: nowrap; color: var(--text-muted); background: color-mix(in srgb, var(--text-muted) 14%, transparent); }
+.wf-imp-effect.is-gain { color: var(--wf-ok); background: color-mix(in srgb, var(--wf-ok) 15%, transparent); }
+.wf-imp-where { margin: 0; font-size: 12px; color: var(--text-muted); }
+.wf-imp-title { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.35; }
+.wf-imp-why { margin: 0; font-size: 13px; line-height: 1.5; color: color-mix(in srgb, var(--text) 86%, var(--text-muted)); }
+.wf-imp-evidence { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.wf-imp-evidence li { display: flex; align-items: baseline; gap: 8px; padding: 7px 10px; border-radius: 8px; font-size: 12px; line-height: 1.45; color: var(--text-muted); background: color-mix(in srgb, var(--text-muted) 9%, transparent); }
+.wf-imp-evidence li::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--c); transform: translateY(-1px); }
+
+/* Le changement : une consigne en mots barrés / ajoutés, un réglage avant → après. */
+.wf-imp-change { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: color-mix(in srgb, var(--text-muted) 4%, var(--bg-surface)); font-size: 12.5px; line-height: 1.65; }
+.wf-imp-change:has(.wf-imp-rows) { padding: 0; border: 0; background: none; }
+/* Un long changement est replié (workflow-improve.js le mesure) : « Tout afficher » le déplie. */
+.wf-imp-change.is-long:not(.is-open) { max-height: 236px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.wf-imp-more[hidden] { display: none; }
+.wf-imp-more [data-for="less"], .wf-imp-more[aria-expanded="true"] [data-for="more"] { display: none; }
+.wf-imp-more[aria-expanded="true"] [data-for="less"] { display: inline; }
+/* Une pièce citée : la pastille du champ de l'éditeur, à la couleur de sa nature. Un nom seulement écrit reste du texte. */
+.wf-imp-cite { padding: 0 5px; border-radius: 5px; font-weight: 600; color: color-mix(in srgb, var(--c) 62%, var(--text)); background: color-mix(in srgb, var(--c) 20%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 46%, transparent); text-decoration: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.wf-imp-del > .wf-imp-cite { opacity: .8; }
+.wf-imp-head-links { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.wf-imp-diff { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wf-imp-del { padding: 0 2px; border-radius: 3px; text-decoration: line-through; color: color-mix(in srgb, #ef4444 62%, var(--text)); background: color-mix(in srgb, #ef4444 15%, transparent); }
+.wf-imp-ins { padding: 0 2px; border-radius: 3px; color: color-mix(in srgb, var(--wf-ok) 58%, var(--text)); background: color-mix(in srgb, var(--wf-ok) 17%, transparent); }
+.wf-imp-rows { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.wf-imp-rows dt { grid-column: 1 / -1; margin: 0; font-size: 11.5px; font-weight: 600; color: var(--text-muted); }
+.wf-imp-rows dd { margin: 0; padding: 8px 10px; border-radius: 9px; font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.wf-imp-rows .wf-imp-before { color: color-mix(in srgb, #ef4444 45%, var(--text)); background: color-mix(in srgb, #ef4444 11%, transparent); }
+.wf-imp-rows .wf-imp-after { color: color-mix(in srgb, var(--wf-ok) 42%, var(--text)); background: color-mix(in srgb, var(--wf-ok) 13%, transparent); }
+.wf-imp-rowtag { display: block; margin-bottom: 2px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .82; }
+/* Une réorganisation : les briques du conteneur, avant → après, chacune avec son état. */
+.wf-imp-change:has(.wf-imp-struct) { padding: 0; border: 0; background: none; }
+.wf-imp-struct { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.wf-imp-struct-col { min-width: 0; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border); background: color-mix(in srgb, var(--text-muted) 4%, var(--bg-surface)); }
+.wf-imp-struct-col .wf-imp-rowtag { margin-bottom: 6px; color: var(--text-muted); }
+.wf-imp-struct-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.wf-imp-struct-empty { margin: 0; font-size: 12px; font-style: italic; color: var(--text-muted); }
+.wf-imp-s { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 6px; padding: 4px 8px; border-radius: 7px; font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.wf-imp-s.is-same { color: var(--text-muted); }
+.wf-imp-s.is-gap { padding: 0 8px; color: var(--text-muted); letter-spacing: .2em; }
+.wf-imp-s.is-ins, .wf-imp-s.is-merged, .wf-imp-s.is-moved { font-weight: 600; }
+.wf-imp-s.is-ins { color: color-mix(in srgb, var(--wf-ok) 58%, var(--text)); background: color-mix(in srgb, var(--wf-ok) 15%, transparent); }
+.wf-imp-s.is-del { color: color-mix(in srgb, #ef4444 62%, var(--text)); background: color-mix(in srgb, #ef4444 12%, transparent); }
+.wf-imp-s.is-del .wf-imp-s-title { text-decoration: line-through; }
+.wf-imp-s.is-moved, .wf-imp-s.is-merged { color: color-mix(in srgb, var(--c, var(--accent)) 70%, var(--text)); background: color-mix(in srgb, var(--c, var(--accent)) 13%, transparent); }
+.wf-imp-s-tag { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; opacity: .8; }
+@media (max-width: 420px) {
+    .wf-imp-struct { grid-template-columns: minmax(0, 1fr); }
+}
+.wf-imp-depends { margin: 0; font-size: 12px; font-style: italic; color: var(--text-muted); }
+.wf-imp-card.is-blocked .wf-imp-depends { font-style: normal; font-weight: 600; color: color-mix(in srgb, #f59e0b 70%, var(--text)); }
+/* Acceptée mais refusée par le serveur (aperçu, application) : elle ne sera pas écrite, la raison le dit. */
+.wf-imp-card.is-refused { border-style: solid; border-color: color-mix(in srgb, #f59e0b 70%, var(--border)); }
+.wf-imp-refused { margin: 0; padding: 8px 10px; border-radius: 10px; font-size: 12.5px; line-height: 1.45; font-weight: 600; color: color-mix(in srgb, #f59e0b 72%, var(--text)); background: color-mix(in srgb, #f59e0b 12%, transparent); }
+.wf-imp-refused[hidden] { display: none; }
+[data-theme="light"] .wf-imp-refused { color: #92400e; background: #fef3c7; }
+
+.wf-imp-card-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.wf-imp-card-foot .is-yes, .wf-imp-card-foot .is-no { flex: 1 1 0; }
+.wf-imp-btn.is-yes[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 600; }
+.wf-imp-btn.is-no[aria-pressed="true"] { border-color: color-mix(in srgb, #ef4444 55%, var(--border)); background: color-mix(in srgb, #ef4444 13%, var(--bg-surface)); color: color-mix(in srgb, #ef4444 72%, var(--text)); }
+/* « Voir sur le rail » : sous 1 200 px seulement — le volet recouvre alors le
+   rail, son voile en prend les clics (bascule Avant / Après, brique marquée). */
+.wf-imp-link.wf-imp-onrail { display: none; }
+@media (max-width: 1199px) {
+    .wf-imp-link.wf-imp-onrail { display: inline-flex; flex-basis: 100%; justify-content: center; align-items: center; min-height: 44px; align-self: stretch; }
+}
+
+/* Pied collant : où en sont les choix, ce que ça coûte, Appliquer. */
+.wf-imp-foot.is-sticky {
+    position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px;
+    margin: 0 -18px -20px; padding: 14px 18px 16px; border-top: 1px solid var(--border); background: var(--bg-surface);
+    box-shadow: 0 -14px 26px -22px rgba(0, 0, 0, .55);
+}
+.wf-imp-summary { margin: 0; font-size: 12.5px; color: var(--text-muted); }
+.wf-imp-impact { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--text-muted); text-align: right; white-space: nowrap; }
+.wf-imp-impact.is-gain { color: var(--wf-ok); }
+.wf-imp-actions { grid-column: 1 / -1; display: flex; gap: 8px; }
+.wf-imp-actions [data-imp-act="apply"] { flex: 1 1 auto; }
+.wf-imp-foot.is-sticky .wf-imp-error, .wf-imp-draftnote, .wf-imp-foot.is-sticky .wf-imp-link { grid-column: 1 / -1; }
+.wf-imp-draftnote { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--text-muted); }
+
+/* Une proposition (dans le volet) ou une brique (sur le rail) qu'on vient de désigner. */
+.wf-imp-spot { animation: wf-imp-spot 1.6s ease-out; }
+@keyframes wf-imp-spot { 0%, 35% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 45%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+/* ---------------- Le rail « Avant / Après » ---------------- */
+.wf-imp-railbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; padding: 10px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); background: color-mix(in srgb, var(--accent) 7%, var(--bg-surface)); font-size: 13px; }
+.wf-imp-railnote { flex: 1 1 260px; min-width: 0; margin: 0; line-height: 1.45; color: var(--text); }
+.wf-imp-railbar[data-view="after"] [data-for="before"], .wf-imp-railbar[data-view="before"] [data-for="after"] { display: none; }
+.wf-imp-railbar[data-view="before"] .wf-imp-legend { visibility: hidden; }
+.wf-imp-legend { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.wf-imp-legend i { display: inline-block; width: 13px; height: 13px; border-radius: 4px; }
+.wf-imp-legend i.is-yes { border: 2px solid var(--accent); }
+.wf-imp-legend i.is-todo { margin-left: 6px; border: 2px dashed var(--text-muted); }
+.wf-imp-seg { display: inline-flex; padding: 3px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-surface); }
+.wf-imp-seg button { min-height: 30px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; color: var(--text-muted); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.wf-imp-seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+
+/* Les marques du rail : lettre d'une proposition acceptée (cadre plein) ou à
+   décider (pointillés) ; pastille MIA d'un changement appliqué au brouillon. */
+.wf-brick.has-mark.mark-yes { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
+.wf-brick.has-mark.mark-todo { border-style: dashed; border-color: color-mix(in srgb, var(--text-muted) 70%, var(--border)); }
+.wf-mark {
+    position: absolute; top: -9px; left: -9px; z-index: 2; display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 999px;
+    font: 700 11px/1 var(--font, sans-serif); color: #fff; background: color-mix(in srgb, var(--text-muted) 88%, var(--bg)); box-shadow: 0 0 0 3px var(--rail-bg, var(--bg));
+}
+.wf-issue-dot + .wf-mark { left: 16px; }
+/* Plusieurs propositions sur la même brique : leurs lettres côte à côte, chacune dans son état. */
+.wf-marks { position: absolute; top: -9px; left: -9px; z-index: 2; display: flex; gap: 4px; }
+.wf-marks > .wf-mark { position: static; }
+.wf-marks > .wf-mark.is-yes { background: var(--accent); }
+.wf-issue-dot + .wf-marks { left: 16px; }
+.mark-yes > .wf-mark { background: var(--accent); }
+.mark-mia > .wf-mark { padding: 0 8px; font-size: 10.5px; letter-spacing: .04em; color: color-mix(in srgb, var(--accent) 75%, var(--text)); background: color-mix(in srgb, var(--accent) 18%, var(--bg-surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent), 0 0 0 3px var(--rail-bg, var(--bg)); }
+
+/* ---------------- Appliqué au brouillon ---------------- */
+.wf-imp-banner-host:empty { display: none; }
+.wf-imp-banner { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 14px; padding: 12px 14px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border)); background: color-mix(in srgb, var(--accent) 8%, var(--bg-surface)); }
+.wf-imp-banner-ic { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: #fff; background: var(--accent); }
+.wf-imp-banner-ic svg { width: 16px; height: 16px; }
+.wf-imp-banner-text { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.wf-imp-banner-text b { font-size: 14px; font-weight: 600; }
+.wf-imp-banner-text span { font-size: 13px; line-height: 1.5; color: color-mix(in srgb, var(--text) 82%, var(--text-muted)); }
+.wf-imp-banner .wf-imp-error { flex-basis: 100%; }
+/* En ligne (pas inline-flex) : la virgule qui suit ne passe jamais à la ligne seule. */
+.wf-imp-mia { display: inline; padding: 1px 8px; white-space: nowrap; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .03em; line-height: 1.5; vertical-align: 1px; color: color-mix(in srgb, var(--accent) 75%, var(--text)); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+
+/* L'encadré « changé par MIA », en tête du volet d'une brique. */
+.wf-imp-dones { display: flex; flex-direction: column; gap: 10px; padding: 14px 18px 2px; }
+.wf-imp-done { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); background: color-mix(in srgb, var(--accent) 7%, var(--bg-surface)); }
+.wf-imp-done-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.wf-imp-done-title { font-size: 13px; font-weight: 600; }
+.wf-imp-done-head .wf-imp-tag:first-of-type { margin-left: auto; }
+.wf-imp-done-why { margin: 0; font-size: 12.5px; line-height: 1.5; color: color-mix(in srgb, var(--text) 84%, var(--text-muted)); }
+.wf-imp-done-change > summary { width: fit-content; margin: 0; padding: 4px 0; font-size: 12.5px; font-weight: 600; color: var(--accent); cursor: pointer; }
+.wf-imp-done-change[open] > summary { margin-bottom: 8px; }
+.wf-imp-done-change .wf-imp-diff { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-surface); font-size: 12.5px; line-height: 1.6; }
+.wf-imp-done-hint { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--text-muted); }
+
+/* Téléphone : « Revenir aux propositions » après un coup d'œil au rail. */
+.wf-imp-back { position: fixed; left: 50%; bottom: calc(16px + var(--safe-bottom, 0px)); z-index: 1095; width: auto; max-width: calc(100% - 32px); min-height: 44px; transform: translateX(-50%); white-space: nowrap; box-shadow: 0 12px 26px -12px rgba(0, 0, 0, .55); }
+
+/* Le reset mobile de main.css (≤ 768 px) étire les enfants de .admin-content et
+   rembourre tout <summary> de 12 px : ni l'un ni l'autre ici. */
+body.admin-page .admin-content > .wf-imp-back { width: auto; }
+body.admin-page .admin-content .wf-imp-done-change > summary { padding: 4px 0 !important; }
+
+@media (max-width: 640px) {
+    .wf-imp[data-state] { padding-inline: 14px; }
+    .wf-imp-foot.is-sticky { margin-inline: -14px; padding-inline: 14px; }
+    .wf-imp-railbar { padding: 10px 12px; }
+    .wf-imp-banner { align-items: flex-start; }
+    .wf-imp-legend { display: none; }
+}
+@media (max-width: 480px) {
+    /* L'en-tête de l'éditeur : la baguette seule, son nom reste dit aux lecteurs d'écran. */
+    .wf-imp-btn-open .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .wf-imp-btn-open { width: 40px; padding: 0; }
+}
+@media (max-width: 360px) { .wf-imp-criteria { grid-template-columns: minmax(0, 1fr); } }
+@media (pointer: coarse) {
+    .wf-imp-btn { min-height: 44px; }
+    .wf-imp-seg button { min-height: 44px; }
+    .wf-imp-link { display: inline-flex; align-items: center; min-height: 44px; }
+    .wf-imp .wf-textarea { font-size: 16px; }
+    body.admin-page .admin-content .wf-imp-done-change > summary { padding: 11px 0 !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .wf-imp-spin { animation-duration: 2.4s; }
+    .wf-imp-spot { animation: none; outline: 2px solid var(--accent); outline-offset: 2px; }
+    .wf-imp-card, .wf-imp-crit { transition: none; }
+}

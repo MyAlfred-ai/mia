@@ -198,6 +198,45 @@ final class ProviderToolLoopTest extends TestCase
         $this->assertArrayNotHasKey('reasoning_content', $second[count($second) - 3], 'rien à rendre, rien d\'ajouté');
     }
 
+    /**
+     * Mistral 5 Flash et Nano (17/12/2026) : le VRAI code de la boucle d'outils
+     * de MistralAdapter, avec leur identifiant figé. Ils raisonnent : la
+     * réponse arrive en liste (bloc de réflexion puis texte) — seule la réponse
+     * part à l'écran ; l'appel d'outil est mené et nommé comme pour Large 4.
+     */
+    public function testMistral5MeneLaBoucleDOutilsAvecSonIdentifiant(): void
+    {
+        foreach (['mistral-5-0-flash', 'mistral-5-0-nano'] as $modele) {
+            $pensee = ['type' => 'thinking', 'thinking' => [['type' => 'text', 'text' => 'Je cherche d\'abord.']]];
+            $adapter = $this->chat(MistralToolDouble::class, $modele, [
+                [200, self::sse([
+                    ['choices' => [['delta' => ['role' => 'assistant', 'content' => [$pensee]], 'finish_reason' => null]]],
+                    ['choices' => [['delta' => ['content' => '', 'tool_calls' => [
+                        ['id' => 'Mistral5a1', 'function' => ['name' => 'chercher', 'arguments' => '{"q":"lyon"}']],
+                    ]], 'finish_reason' => 'tool_calls']]],
+                ])],
+                [200, self::sse([
+                    ['choices' => [['delta' => ['content' => [$pensee, ['type' => 'text', 'text' => 'Il fait ']]], 'finish_reason' => null]]],
+                    ['choices' => [['delta' => ['content' => 'beau.'], 'finish_reason' => 'stop']], 'usage' => ['prompt_tokens' => 30, 'completion_tokens' => 20]],
+                ])],
+            ]);
+            $appels = [];
+            [$texte, $jetons] = $this->jouer($adapter, function (string $nom, array $args) use (&$appels): array {
+                $appels[] = [$nom, $args];
+                return ['temps' => 'beau'];
+            });
+
+            $this->assertSame([['chercher', ['q' => 'lyon']]], $appels, $modele);
+            $this->assertSame('Il fait beau.', $texte, "$modele : la réflexion ne fuit pas dans la réponse.");
+            $this->assertSame($modele, $adapter->bodies[0]['model'], "$modele : l'identifiant figé part tel quel.");
+            $this->assertSame(0.7, $adapter->bodies[0]['temperature'], "$modele : température transmise (bornée à 1,5 pour Mistral).");
+            $this->assertArrayNotHasKey('reasoning_effort', $adapter->bodies[0], "$modele : aucun effort imposé, défaut du modèle.");
+            $second = $adapter->bodies[1]['messages'];
+            $this->assertSame('chercher', $second[count($second) - 1]['name'], 'Mistral : name requis sur chaque message tool');
+            $this->assertSame(20, (int)$jetons['output'], $modele);
+        }
+    }
+
     public function testLeDernierAllerInterditLesOutils(): void
     {
         $adapter = $this->chat(DeepSeekToolDouble::class, 'deepseek-flash', [
@@ -590,7 +629,7 @@ final class ProviderToolLoopTest extends TestCase
         $source = (string)file_get_contents(ROOT . '/src/Controllers/ChatController.php');
         $this->assertStringContainsString('self::webSearchYieldsToTools(', $source);
         $this->assertMatchesRegularExpression('/\$webYieldedToTools = true;/', $source);
-        $this->assertStringContainsString('if ($webAccess && !$nativeWebSearch && !$webYieldedToTools) {', $source,
+        $this->assertStringContainsString('if ($webAccess && !$nativeWebSearch && !$webYieldedToTools && !$webPolicyBlocked) {', $source,
             'pas deux notes contradictoires sur la recherche');
         $this->assertMatchesRegularExpression('/!LlmCatalog::supportsWebSearchWithTools\([^\n]*\)\)\s*\{\s*\$autoConnectors = \[\];/', $source,
             '« Laisser MIA choisir » cède la place à la recherche');

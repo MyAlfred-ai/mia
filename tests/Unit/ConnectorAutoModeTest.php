@@ -134,8 +134,8 @@ final class ConnectorAutoModeTest extends TestCase
         $this->assertStringContainsString('$this->turnSources = [];', $src);
 
         $js = (string)file_get_contents(ROOT . '/public/assets/js/chat.js');
-        $this->assertSame(2, substr_count($js, '${provenanceHtml(data)}') + substr_count($js, '${provenanceHtml(p)}'),
-            'Carte d’approbation ET carte de relecture d’un email.');
+        $this->assertSame(3, substr_count($js, '${provenanceHtml(data)}') + substr_count($js, '${provenanceHtml(p)}'),
+            'Carte d’approbation, carte de relecture d’un email ET d’un message Slack.');
         $this->assertStringContainsString('.drive-confirm-provenance', (string)file_get_contents(ROOT . '/public/assets/css/main.css'));
         $client = require ROOT . '/lang/en.client.php';
         $this->assertArrayHasKey('Préparé après la lecture de :', $client);

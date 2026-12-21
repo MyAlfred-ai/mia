@@ -38,13 +38,14 @@ final class IntentTools extends AbstractToolProvider
     private const KB_CHARS          = 6000;
 
     /** Ordre des sources, et seules sources interrogeables. */
-    private const SOURCE_ORDER = ['gmail', 'outlook', 'drive', 'slack', 'teams', 'calendar', 'mscalendar', 'tasks', 'mstodo'];
+    private const SOURCE_ORDER = ['gmail', 'outlook', 'drive', 'sharepoint', 'slack', 'teams', 'calendar', 'mscalendar', 'tasks', 'mstodo'];
 
     /** Outil qui lit un élément trouvé, par source (rendu dans `lire_avec`). */
     private const READERS = [
         'gmail'      => 'lire_gmail (message = id)',
         'outlook'    => 'lire_outlook (message = id)',
         'drive'      => 'lire_google_drive (fichier = id)',
+        'sharepoint' => 'lire_fichier_sharepoint (fichier = ref)',
         'slack'      => 'lire_fil_slack (canal, message = ts)',
         'teams'      => 'lire_conversation_teams (conversation) ou lire_fil_teams (conversation, message)',
         'calendar'   => 'lire_evenement_agenda (evenement = id, agenda)',
@@ -287,6 +288,7 @@ final class IntentTools extends AbstractToolProvider
                 'gmail'            => static fn() => $svc->search($scope->gmailQuery($q) ?: 'in:inbox', $n),
                 'outlook'          => static fn() => $scope->filterOutlook($svc->search($scope->outlookQuery($q), $n)),
                 'drive'            => static fn() => $scope->filterDrive($svc->search($scope->driveQuery($q), $n, $scope->driveFolder())),
+                'sharepoint'       => static fn() => $svc->searchItems($q, $n),
                 'slack', 'teams'   => static fn() => $svc->searchMessages($q, $n),
                 'calendar', 'mscalendar' => static fn() => $svc->searchEvents('', $q, $from, $to, $n),
                 'tasks', 'mstodo'  => static fn() => self::filterTasks($svc->listTasks('', 'toutes', '', '', 100), $q, $n),

@@ -38,8 +38,14 @@ final class WorkflowStudioContractTest extends TestCase
         $this->assertStringContainsString('$scope->filterOutlook($outlookService->search(', $outlook);
         $this->assertStringContainsString('$scope->outlookQuery(', $outlook);
         $drive = self::code('src/Agent/Tools/DriveTools.php');
-        $this->assertStringContainsString('$scope->filterDrive($driveService->search(', $drive);
+        // Les deux moteurs Drive (serveur MCP de Google, API) passent par le
+        // même aiguillage, qui applique le périmètre à l'un comme à l'autre.
+        $this->assertStringContainsString('DriveSearch::run($driveService, $args, $scope,', $drive);
         $this->assertStringContainsString('$scope->driveFolder()', $drive);
+        $aiguillage = self::code('src/Drive/DriveSearch.php');
+        $this->assertStringContainsString('$scope->filterDrive($rows)', $aiguillage);
+        $this->assertStringContainsString('$scope->driveQuery(', $aiguillage);
+        $this->assertStringContainsString('$scope->driveFolder()', $aiguillage);
         $intent = self::code('src/Agent/Tools/IntentTools.php');
         $this->assertSame(2, substr_count($intent, '$scope = $this->turn->scope();'), 'Les deux recherches par intention (emails, partout) appliquent le filtre.');
         $this->assertStringContainsString('$scope->filterDrive($svc->search($scope->driveQuery($q), $n, $scope->driveFolder()))', $intent);

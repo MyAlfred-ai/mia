@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="MIA reliée à dix logiciels">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eef2ff"/><stop offset=".5" stop-color="#f8f7fc"/><stop offset="1" stop-color="#fff3ec"/>
+    </linearGradient>
+    <linearGradient id="hub" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#3730a3"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <g fill="none" stroke-width="2.2" stroke-linecap="round">
+    <path d="M170 96 C224 96 230 154 275 154" stroke="#37352f"/>
+    <path d="M170 147 C224 147 230 154 275 154" stroke="#2684ff"/>
+    <path d="M170 198 C224 198 230 154 275 154" stroke="#ff7a59"/>
+    <path d="M170 250 C224 250 230 154 275 154" stroke="#00a1e0"/>
+    <path d="M470 96 C416 96 410 154 365 154" stroke="#6161ff"/>
+    <path d="M470 147 C416 147 410 154 365 154" stroke="#635bff"/>
+    <path d="M470 198 C416 198 410 154 365 154" stroke="#14a37f"/>
+    <path d="M470 250 C416 250 410 154 365 154" stroke="#00c4cc"/>
+  </g>
+  <g font-family="Lexend, Arial, sans-serif" font-size="15" font-weight="600" fill="#1f2937">
+    <g><rect x="22" y="78" width="148" height="36" rx="10" fill="#fff" stroke="#d9d9e3"/><rect x="30" y="85" width="22" height="22" rx="6" fill="#37352f"/><text x="62" y="101">Notion</text></g>
+    <g><rect x="22" y="129" width="148" height="36" rx="10" fill="#fff" stroke="#d9d9e3"/><rect x="30" y="136" width="22" height="22" rx="6" fill="#2684ff"/><text x="62" y="152">Jira</text></g>
+    <g><rect x="22" y="180" width="148" height="36" rx="10" fill="#fff" stroke="#ff7a59"/><rect x="30" y="187" width="22" height="22" rx="6" fill="#ff7a59"/><text x="62" y="203">HubSpot</text></g>
+    <g><rect x="22" y="232" width="148" height="36" rx="10" fill="#fff" stroke="#d9d9e3"/><rect x="30" y="239" width="22" height="22" rx="6" fill="#00a1e0"/><text x="62" y="255">Salesforce</text></g>
+    <g><rect x="470" y="78" width="148" height="36" rx="10" fill="#fff" stroke="#d9d9e3"/><rect x="478" y="85" width="22" height="22" rx="6" fill="#6161ff"/><text x="510" y="101">monday.com</text></g>
+    <g><rect x="470" y="129" width="148" height="36" rx="10" fill="#fff" stroke="#d9d9e3"/><rect x="478" y="136" width="22" height="22" rx="6" fill="#635bff"/><text x="510" y="152">Stripe</text></g>
+    <g><rect x="470" y="180" width="148" height="36" rx="10" fill="#fff" stroke="#d9d9e3"/><rect x="478" y="187" width="22" height="22" rx="6" fill="#14a37f"/><text x="510" y="203">Pennylane</text></g>
+    <g><rect x="470" y="232" width="148" height="36" rx="10" fill="#fff" stroke="#d9d9e3"/><rect x="478" y="239" width="22" height="22" rx="6" fill="#00c4cc"/><text x="510" y="255">Canva</text></g>
+  </g>
+  <rect x="275" y="109" width="90" height="90" rx="22" fill="url(#hub)"/>
+  <text x="320" y="162" text-anchor="middle" font-family="Lexend, Arial, sans-serif" font-size="22" font-weight="700" fill="#fff">MIA</text>
+  <rect x="226" y="292" width="188" height="34" rx="17" fill="#dcfce7"/>
+  <text x="320" y="314" text-anchor="middle" font-family="Lexend, Arial, sans-serif" font-size="14" font-weight="600" fill="#15803d">✓ Vos outils, au même endroit</text>
+</svg>

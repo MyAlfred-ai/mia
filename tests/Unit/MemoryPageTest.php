@@ -154,7 +154,8 @@ final class MemoryPageTest extends TestCase
 
         // Coupée : ni capture, ni outil, ni injection — et la note le dit au modèle.
         $chat = self::lire('src/Controllers/ChatController.php');
-        $this->assertSame(2, substr_count($chat, '$memoryOn       = UserMemory::isEnabled();') + substr_count($chat, '$memoryOn      = UserMemory::isEnabled();'));
+        // runSend seul : la régénération y passe aussi.
+        $this->assertSame(1, substr_count($chat, '$memoryOn       = UserMemory::isEnabled();') + substr_count($chat, '$memoryOn      = UserMemory::isEnabled();'));
         $this->assertStringContainsString('UserMemory::isEnabled(), $fileReread)', $chat);
         // Les idées de saisie ne proposent plus de mémoriser.
         $this->assertMatchesRegularExpression("/'memory'\s*=>\s*UserMemory::isEnabled\(\),/", self::lire('templates/chat/index.php'));

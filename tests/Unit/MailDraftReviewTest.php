@@ -345,7 +345,7 @@ final class MailDraftReviewTest extends TestCase
         // Message rendu à l'outil pour un email (la carte affiche déjà le corps) :
         // conditionné au service mail résolu depuis l'outil déposé.
         $this->assertStringContainsString('$mailService = MailDraftReview::serviceForTool($tool);', $chat);
-        $this->assertStringContainsString('self::pendingWriteMessage($mailService !== null, $voiceMode)', $chat);
+        $this->assertStringContainsString('self::pendingWriteMessage($mailService !== null, $voiceMode, SlackDraftReview::isSlackTool($tool))', $chat);
         $this->assertStringContainsString('NE RECOPIE PAS', ChatController::pendingWriteMessage(true));
         $this->assertStringNotContainsString('NE RECOPIE PAS', ChatController::pendingWriteMessage(false));
         $this->assertStringContainsString('NE RECOPIE PAS le corps', $chat);
@@ -382,7 +382,9 @@ final class MailDraftReviewTest extends TestCase
         // Liens du corps hors de l'onglet de la conversation.
         $this->assertStringContainsString("a.target = '_blank'; a.rel = 'noopener';", $js);
         // Cartes en attente rendues aussi au changement de conversation.
-        $this->assertStringContainsString("'pending_actions' => DrivePendingAction::pendingForConversation(\$convId, (int)\$user['id'])", self::lire('src/Controllers/ChatController.php'));
+        $chatPhp = self::lire('src/Controllers/ChatController.php');
+        $this->assertStringContainsString("\$pendingActions = DrivePendingAction::pendingForConversation(\$convId, (int)\$user['id']);", $chatPhp);
+        $this->assertStringContainsString("'pending_actions' => \$pendingActions,", $chatPhp);
         $this->assertStringContainsString('renderPendingDriveActions(Array.isArray(data.pending_actions)', $js);
 
         $css = self::lire('public/assets/css/main.css');

@@ -113,6 +113,41 @@ final class MailDraftReview
         return isset(self::TOOLS[$tool]);
     }
 
+    /**
+     * Ce qui fait qu'un brouillon est « le même email » qu'un autre : la
+     * réponse au même message, sinon les mêmes destinataires (ordre, casse et
+     * « Nom <adresse> » ignorés) avec le même objet (casse et blancs ignorés).
+     * Une nouvelle carte qui porte la même clé qu'une carte encore en attente
+     * dans la conversation en est la version révisée (« ajoute aussi la bonde
+     * slim ») : l'ancienne est remplacée, sinon elle reste une décision qui
+     * attend — jamais tranchée, puisque la personne approuve la nouvelle.
+     * Null = rien d'assez précis pour comparer (ni réponse, ni destinataire,
+     * ni objet) : on ne remplace jamais sur une clé vide.
+     */
+    public static function draftKey(array $args): ?string
+    {
+        $reply = trim((string)($args['repondre_a'] ?? ''));
+        if ($reply !== '') {
+            return 'reply:' . $reply;
+        }
+        $addrs = [];
+        foreach (preg_split('/[,;]+/', self::cleanHeader((string)($args['destinataire'] ?? ''))) ?: [] as $brut) {
+            $brut = trim($brut);
+            if ($brut === '') {
+                continue;
+            }
+            $addr = preg_match('/<([^<>]+)>\s*$/', $brut, $m) === 1 ? trim($m[1]) : $brut;
+            $addrs[mb_strtolower($addr)] = true;
+        }
+        $addrs = array_keys($addrs);
+        sort($addrs);
+        $objet = mb_strtolower((string)preg_replace('/\s+/u', ' ', self::cleanHeader((string)($args['objet'] ?? ''))));
+        if ($addrs === [] || $objet === '') {
+            return null;
+        }
+        return 'new:' . implode(',', $addrs) . '|' . $objet;
+    }
+
     // =====================================================================
     // Bloc `mail` de l'aperçu (carte de relecture)
     // =====================================================================
@@ -363,7 +398,12 @@ final class MailDraftReview
                 : "- N'ajoute ni signature, ni coordonnées, ni formule de fin suivie d'un nom : la signature de la boîte "
                     . "est ajoutée automatiquement.\n")
             . "- Corps en Markdown simple : **gras**, *italique*, listes -, [liens](url), une ligne vide entre les "
-            . "paragraphes. Pas de titre, pas de tableau, pas de bloc de code.\n"
+            . "paragraphes. Pas de titre ni de bloc de code.\n"
+            // L'email part en HTML : un tableau Markdown devient un vrai
+            // tableau (MailHtml). « Pas de tableau » faisait réécrire celui
+            // du brouillon en prose à la première amélioration.
+            . "- Un tableau du brouillon reste un tableau Markdown (ligne d'en-tête « | A | B | », ligne « | --- | --- | », "
+            . "une ligne par rangée), avec ses colonnes et ses valeurs ; n'en crée un que si la consigne le demande.\n"
             . "- Ne change l'objet que si la consigne le demande ou si le nouveau corps ne lui correspond plus ; "
             . "sinon renvoie-le tel quel.\n"
             . "- Ne modifie ni les destinataires ni les copies : ils se règlent ailleurs.\n"

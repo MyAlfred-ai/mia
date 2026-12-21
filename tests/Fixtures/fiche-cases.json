@@ -1,0 +1,237 @@
+[
+  {
+    "nom": "fiche complète",
+    "entree": "Voici.\n```fiche\ntitre: Tour Eiffel\nsous-titre: Monument, Paris\nimage: fr.wikipedia.org/wiki/Tour_Eiffel\nimages: a.fr, b.fr/x ,c.fr, d.fr\n- Hauteur: 330 m\n- Inauguration: 1889\n- Architecte: Gustave Eiffel\nsource: fr.wikipedia.org/wiki/Tour_Eiffel\n```\nSuite.",
+    "sortie": {
+      "titre": "Tour Eiffel",
+      "sous_titre": "Monument, Paris",
+      "photos": [],
+      "image": "fr.wikipedia.org/wiki/Tour_Eiffel",
+      "images": [
+        "a.fr",
+        "b.fr/x",
+        "c.fr"
+      ],
+      "faits": [
+        [
+          "Hauteur",
+          "330 m"
+        ],
+        [
+          "Inauguration",
+          "1889"
+        ],
+        [
+          "Architecte",
+          "Gustave Eiffel"
+        ]
+      ],
+      "source": "fr.wikipedia.org/wiki/Tour_Eiffel"
+    }
+  },
+  {
+    "nom": "lignes inconnues ignorées, valeur avec deux-points",
+    "entree": "```fiche\ntitre: Café\nbidule: x\nn'importe quoi\n- Horaires: 8:00 - 18:00\n```",
+    "sortie": {
+      "titre": "Café",
+      "sous_titre": "",
+      "photos": [],
+      "image": "",
+      "images": [],
+      "faits": [
+        [
+          "Horaires",
+          "8:00 - 18:00"
+        ]
+      ],
+      "source": ""
+    }
+  },
+  {
+    "nom": "faits au-delà de 6 coupés",
+    "entree": "```fiche\ntitre: X\n- a: 1\n- b: 2\n- c: 3\n- d: 4\n- e: 5\n- f: 6\n- g: 7\n```",
+    "sortie": {
+      "titre": "X",
+      "sous_titre": "",
+      "photos": [],
+      "image": "",
+      "images": [],
+      "faits": [
+        [
+          "a",
+          "1"
+        ],
+        [
+          "b",
+          "2"
+        ],
+        [
+          "c",
+          "3"
+        ],
+        [
+          "d",
+          "4"
+        ],
+        [
+          "e",
+          "5"
+        ],
+        [
+          "f",
+          "6"
+        ]
+      ],
+      "source": ""
+    }
+  },
+  {
+    "nom": "sans titre mais avec un fait",
+    "entree": "```fiche\n- Prix: 10 €\n```",
+    "sortie": {
+      "titre": "",
+      "sous_titre": "",
+      "photos": [],
+      "image": "",
+      "images": [],
+      "faits": [
+        [
+          "Prix",
+          "10 €"
+        ]
+      ],
+      "source": ""
+    }
+  },
+  {
+    "nom": "sans titre ni fait",
+    "entree": "```fiche\nimage: a.fr\nsource: b.fr\n```",
+    "sortie": null
+  },
+  {
+    "nom": "aucun bloc",
+    "entree": "Rien ici.\n```json\n{}\n```",
+    "sortie": null
+  },
+  {
+    "nom": "premier bloc seulement",
+    "entree": "```fiche\ntitre: Un\n```\n```fiche\ntitre: Deux\n```",
+    "sortie": {
+      "titre": "Un",
+      "sous_titre": "",
+      "photos": [],
+      "image": "",
+      "images": [],
+      "faits": [],
+      "source": ""
+    }
+  },
+  {
+    "nom": "fins de ligne Windows, casse des clés",
+    "entree": "```fiche\r\nTitre: Rome\r\nSous-Titre: Capitale\r\n```",
+    "sortie": {
+      "titre": "Rome",
+      "sous_titre": "Capitale",
+      "photos": [],
+      "image": "",
+      "images": [],
+      "faits": [],
+      "source": ""
+    }
+  },
+  {
+    "nom": "renvois de Claude et [n] nus retirés",
+    "entree": "```fiche\ntitre: Tour Eiffel [1](https://fr.wikipedia.org/wiki/Tour_Eiffel)\nsous-titre: Monument de fer [2]\nimage: fr.wikipedia.org/wiki/Tour_Eiffel [1](https://fr.wikipedia.org/wiki/Tour_Eiffel)\nimages: toureiffel.paris [2](https://www.toureiffel.paris/fr), b.fr\n- Hauteur: 330 m [1](https://fr.wikipedia.org/wiki/Tour_Eiffel) [2](https://www.toureiffel.paris/fr)\n- Inauguration [1]: 1889[2]\nsource: fr.wikipedia.org/wiki/Tour_Eiffel [1](https://fr.wikipedia.org/wiki/Tour_Eiffel)\n```",
+    "sortie": {
+      "titre": "Tour Eiffel",
+      "sous_titre": "Monument de fer",
+      "photos": [],
+      "image": "fr.wikipedia.org/wiki/Tour_Eiffel",
+      "images": [
+        "toureiffel.paris",
+        "b.fr"
+      ],
+      "faits": [
+        [
+          "Hauteur",
+          "330 m"
+        ],
+        [
+          "Inauguration",
+          "1889"
+        ]
+      ],
+      "source": "fr.wikipedia.org/wiki/Tour_Eiffel"
+    }
+  },
+  {
+    "nom": "liens Markdown : leur texte affiché, leur adresse désignée",
+    "entree": "```fiche\ntitre: [Tour Eiffel](https://fr.wikipedia.org/wiki/Tour_Eiffel)\nsous-titre: Monument, Paris ([toureiffel.paris](https://www.toureiffel.paris/fr))\nimage: [fr.wikipedia.org/wiki/Tour_Eiffel](https://fr.wikipedia.org/wiki/Tour_Eiffel)\nimages: [Site officiel](https://www.toureiffel.paris/fr), ![Vue](https://b.fr/x)\n- Hauteur: 330 m ([fr.wikipedia.org](https://fr.wikipedia.org/wiki/Tour_Eiffel), [toureiffel.paris](https://www.toureiffel.paris/fr))\n- [Site officiel](https://www.toureiffel.paris): toureiffel.paris\nsource: ([Wikipédia](https://fr.wikipedia.org/wiki/Tour_Eiffel))\n```",
+    "sortie": {
+      "titre": "Tour Eiffel",
+      "sous_titre": "Monument, Paris",
+      "photos": [],
+      "image": "https://fr.wikipedia.org/wiki/Tour_Eiffel",
+      "images": [
+        "https://www.toureiffel.paris/fr",
+        "https://b.fr/x"
+      ],
+      "faits": [
+        [
+          "Hauteur",
+          "330 m"
+        ],
+        [
+          "Site officiel",
+          "toureiffel.paris"
+        ]
+      ],
+      "source": "https://fr.wikipedia.org/wiki/Tour_Eiffel"
+    }
+  },
+  {
+    "nom": "une parenthèse sans lien reste, un lien hors http garde son texte",
+    "entree": "```fiche\ntitre: Viaduc de Millau\n- Longueur: 2 460 m (record)\n- Voir: [la note](#n) [3]\n```",
+    "sortie": {
+      "titre": "Viaduc de Millau",
+      "sous_titre": "",
+      "photos": [],
+      "image": "",
+      "images": [],
+      "faits": [
+        [
+          "Longueur",
+          "2 460 m (record)"
+        ],
+        [
+          "Voir",
+          "la note"
+        ]
+      ],
+      "source": ""
+    }
+  },
+  {
+    "nom": "photos : recherches séparées par des points-virgules, liens et renvois retirés, quatre au plus",
+    "entree": "```fiche\ntitre: Gustav Klimt\nphotos: Klimt The Kiss; [Judith](https://fr.wikipedia.org/wiki/Judith) [2]; ; Klimt Adele Bloch-Bauer; Klimt Beethoven Frieze; Klimt Danae\n- Naissance: 1862\n```",
+    "sortie": {
+      "titre": "Gustav Klimt",
+      "sous_titre": "",
+      "photos": [
+        "Klimt The Kiss",
+        "Judith",
+        "Klimt Adele Bloch-Bauer",
+        "Klimt Beethoven Frieze"
+      ],
+      "image": "",
+      "images": [],
+      "faits": [
+        [
+          "Naissance",
+          "1862"
+        ]
+      ],
+      "source": ""
+    }
+  }
+]

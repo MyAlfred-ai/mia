@@ -1,6 +1,260 @@
 {
-    "version": "1.5.4.34",
+    "version": "1.5.6.14",
     "nouveautes": [
+        {
+            "id": "connecteurs-organisation-a-la-demande",
+            "titre": "MIA pense à vos connecteurs d'organisation",
+            "corps": "Un connecteur ajouté par votre organisation — MyBrief, votre CRM… — est désormais **allumé d'office** dans le menu **+** : dès que l'administrateur le propose, ou dès que vous reliez votre compte dans **Réglages → Comptes connectés**, MIA s'en sert sans rien à cocher (vous pouvez toujours l'éteindre). Éteint, **Laisser MIA choisir** le rallume quand votre demande en a besoin — « retrouve le compte rendu de la réunion Acme » passe par vos réunions MyBrief —, sinon MIA vous dit lequel allumer. Plus la description donnée au connecteur par l'administrateur est précise, mieux MIA sait quand s'en servir.",
+            "genre": "amelioration",
+            "pour": "tous",
+            "date": "2026-12-19",
+            "version": "1.5.6.13"
+        },
+        {
+            "id": "reunions-mybrief",
+            "titre": "Vos réunions MyBrief, dans MIA",
+            "corps": "MIA lit désormais vos réunions **MyBrief** : demandez vos dernières réunions, leur durée, leurs tags, ce qui a été décidé ou qui a dit quoi, et elle répond en citant la transcription, avec le moment exact où la phrase a été dite. Un administrateur branche MyBrief une fois pour toute l'équipe dans **Administration → Capacités → Connecteurs** (connecteur personnalisé, à l'adresse MCP de votre MyBrief), puis chacun relie son compte dans **Réglages → Comptes connectés** : MyBrief est alors allumé d'office dans le menu **+**. MIA ne voit que vos propres réunions, et sans rien pouvoir y modifier.",
+            "genre": "nouveaute",
+            "pour": "tous",
+            "date": "2026-12-18",
+            "version": "1.5.6.12"
+        },
+        {
+            "id": "catalogue-llm-decembre-2026",
+            "titre": "GPT-6.3 Astra, Mistral 5 Flash et Mistral 5 Nano",
+            "corps": "Trois nouveaux modèles s'activent dans **Modèles IA → Fournisseurs et modèles** : **GPT-6.3 Astra**, le plus capable d'OpenAI, au même tarif que GPT-6.2 Astra, et, chez Mistral, **Mistral 5 Flash** et **Mistral 5 Nano**, très économiques, qui lisent les images et réfléchissent avant de répondre (encore en aperçu chez Mistral). Aucun ne devient le modèle par défaut.",
+            "genre": "nouveaute",
+            "pour": "administrateurs",
+            "date": "2026-12-18",
+            "version": "1.5.6.10"
+        },
+        {
+            "id": "connecteur-sharepoint",
+            "titre": "Vos fichiers et listes SharePoint dans la conversation",
+            "corps": "Reliez SharePoint dans **Réglages → Comptes connectés**, puis allumez **Fichiers SharePoint** dans le menu **+** : MIA retrouve un document sur les sites que vous voyez déjà (« la dernière procédure qualité »), le lit, parcourt une bibliothèque ou une liste. À votre demande, elle crée, modifie, renomme, déplace, copie ou supprime un fichier, un dossier ou un élément de liste — toujours après votre accord sur une carte qui dit ce qui va changer. Un fichier supprimé part dans la corbeille du site, d'où il se restaure.",
+            "genre": "nouveaute",
+            "pour": "tous",
+            "date": "2026-12-17",
+            "version": "1.5.6.6"
+        },
+        {
+            "id": "sauvegarde-restauration-sure",
+            "titre": "Restaurer une sauvegarde sans risque",
+            "corps": "Avant chaque restauration, MIA garde une copie de la configuration en place : **Revenir à l'état d'avant** annule la restauration en un geste, et la page **Sauvegarde** liste les copies gardées sur le serveur. Une archive se restaure maintenant quelle que soit sa taille, tout ou rien, fichiers compris. La restauration est refusée si un compte de la sauvegarde n'est pas la même personne que le compte du même numéro ici : les conversations ne passent jamais d'une personne à une autre.",
+            "genre": "amelioration",
+            "pour": "administrateurs",
+            "date": "2026-12-17",
+            "version": "1.5.6.5"
+        },
+        {
+            "id": "nouveautes-majeures-a-revoir",
+            "titre": "Les grandes nouveautés se revoient en animation",
+            "corps": "La fenêtre **Quoi de neuf** ne s'ouvre qu'une fois. Pour revoir ses animations, cliquez le **numéro de version** : dans la liste des nouveautés, chaque grande nouveauté porte la mention **Nouveauté majeure** et rejoue son animation en tête de sa carte.",
+            "genre": "amelioration",
+            "pour": "tous",
+            "date": "2026-12-17",
+            "version": "1.5.6.4"
+        },
+        {
+            "id": "connecteurs-mcp-personnalises",
+            "titre": "Branchez MIA à vos outils : Notion, Jira, HubSpot, Salesforce…",
+            "corps": "Notion, Jira, HubSpot, Salesforce, Asana, monday.com, Stripe, Pennylane, Canva, Zapier et ses milliers d'applications : les logiciels qui parlent MCP, le standard qui relie les assistants IA aux outils de travail, se branchent désormais à MIA, tout comme vos applications maison. Un administrateur les ajoute en quelques minutes dans **Administration → Capacités → Connecteurs**, et chacun les allume dans le menu **+** pour demander « retrouve les factures impayées de Durand » ou « crée ce prospect dans HubSpot ». MIA lit pour vous ; dès qu'il faut agir, une carte vous demande votre accord avant que rien ne parte, puis MIA vous répond avec ce que le service a renvoyé.",
+            "genre": "nouveaute",
+            "pour": "administrateurs",
+            "date": "2026-12-17",
+            "version": "1.5.6.0"
+        },
+        {
+            "id": "sources-internet-en-pastille",
+            "titre": "Les sources d'une recherche Internet, en une pastille",
+            "corps": "Quand MIA cherche sur Internet, ses sources s'affichent sous la réponse dans une pastille « N sources » : un clic la déplie en liste (icône du site, titre, extrait), et les renvois [1], [2] du texte ouvrent la page. Avec Gemini et Mistral, les sources n'apparaissent que pendant que la réponse s'écrit. Sur un lieu, une œuvre, un produit ou une personnalité précis, la réponse s'ouvre aussi sur une fiche illustrée : titre, repères clés et photos, tirées de la photothèque libre Wikimedia Commons et des pages trouvées, à droite du texte sur ordinateur et en haut sur téléphone. Demander à voir des images (« montre-moi des chats ») répond aussi par une fiche.",
+            "genre": "nouveaute",
+            "pour": "tous",
+            "date": "2026-12-11",
+            "version": "1.5.5.55"
+        },
+        {
+            "id": "tableaux-dans-la-page-pdf-word",
+            "titre": "Les tableaux restent dans la page, en PDF comme en Word",
+            "corps": "Un tableau large ou portant une longue adresse, un email ou un IBAN ne sort plus de la page : dans **Exporter en PDF** d'une réponse, ses dernières colonnes étaient coupées au bord de la feuille, et dans un document Word, une colonne courte comme « Réf » s'écrivait lettre par lettre pendant que le tableau débordait de la marge. Chaque colonne prend désormais la largeur de son contenu, un mot trop long passe à la ligne dans sa cellule, et au-delà de six colonnes la page passe en paysage — y compris dans le modèle Word de l'entreprise et le rapport PDF des usages.",
+            "genre": "correctif",
+            "pour": "tous",
+            "date": "2026-12-11",
+            "version": "1.5.5.59"
+        },
+        {
+            "id": "ameliorer-un-workflow-avec-mia",
+            "titre": "Améliorer un workflow avec MIA",
+            "corps": "Dans l'éditeur d'un workflow, **Améliorer avec MIA** : choisissez jusqu'à trois critères (qualité, moins de crédits, rapidité, fiabilité, contrôle, simplicité) et MIA relit le workflow et ses derniers lancements pour proposer des changements précis — une consigne réécrite, un autre modèle, une étape de contrôle ajoutée, deux étapes fusionnées. Les propositions suivent l'ordre du workflow, les pièces qu'une consigne cite s'y lisent en pastilles de couleur comme dans l'éditeur, et toucher une proposition met en avant sa brique sur le rail. Vous acceptez ou refusez chacune ; seul le brouillon change, et **Tout annuler** le remet comme avant tant que vous ne l'avez pas retouché.",
+            "genre": "nouveaute",
+            "pour": "createurs",
+            "date": "2026-12-11",
+            "version": "1.5.5.29"
+        },
+        {
+            "id": "champs-consigne-pleine-hauteur",
+            "titre": "Consignes et prompts se relisent en entier",
+            "corps": "Le prompt système d'un assistant et la consigne d'une tâche programmée s'affichent désormais en entier : le champ s'agrandit avec le texte, au fil de la frappe comme quand un modèle ou un exemple le remplit. Plus besoin de faire défiler un petit cadre pour relire ce que reçoit l'assistant.",
+            "genre": "amelioration",
+            "pour": "tous",
+            "date": "2026-12-10",
+            "version": "1.5.5.12"
+        },
+        {
+            "id": "pastille-menu-telephone",
+            "titre": "Le menu s'ouvre du premier coup au téléphone",
+            "corps": "Quand une pastille verte de nouveauté était posée sur le bouton du menu ☰ (ou sur l'avatar, les boutons Réglages et Admin), le toucher affichait sa petite bulle au lieu d'ouvrir le menu : il fallait viser un coin précis du bouton. Le bouton répond désormais à chaque toucher ; ce qu'annonce la pastille se retrouve dans le menu.",
+            "genre": "correctif",
+            "pour": "tous",
+            "date": "2026-12-10",
+            "version": "1.5.5.6"
+        },
+        {
+            "id": "serveurs-mcp-google",
+            "titre": "Gmail et Google Agenda lus par les serveurs de Google",
+            "corps": "Comme pour Google Drive, MIA peut lire Gmail et Google Agenda par les serveurs MCP de Google, la voie que Google réserve aux agents IA à partir de février 2027 : **Connecteurs → Serveur MCP de Google**, un bouton « Essayer et activer » par service, qui n'active que si l'essai réussit. Quand Google cache à MIA les emails d'un client, des brouillons ou toute une période de l'agenda, MIA relit par l'accès habituel : rien ne manque. En cas de refus de Google, MIA revient d'elle-même à la lecture d'avant, sauf blocage décidé par l'organisation. Une pastille signale aux administrateurs un service activé malgré un essai refusé.",
+            "genre": "amelioration",
+            "pour": "administrateurs",
+            "date": "2026-12-10",
+            "version": "1.5.5.4"
+        },
+        {
+            "id": "email-retouche-sans-decision-fantome",
+            "titre": "Un email retouché ne laisse plus de décision en attente",
+            "corps": "Quand vous demandiez une nouvelle version d'un email que MIA venait de préparer (« ajoute aussi tel produit »), l'ancienne carte restait en attente : l'onglet et la barre latérale annonçaient « 1 décision vous attend » alors que vous aviez déjà approuvé la nouvelle. L'ancienne version est désormais marquée « Remplacée » dès que la nouvelle arrive. Et une réponse déjà rédigée ne finit plus, de temps à autre, par « Génération impossible ».",
+            "genre": "correctif",
+            "pour": "tous",
+            "date": "2026-12-10",
+            "version": "1.5.5.2"
+        },
+        {
+            "id": "recherche-drive-decrite",
+            "titre": "Retrouver un fichier Drive en le décrivant",
+            "corps": "Décrivez le fichier comme à un collègue — qui l'a partagé, quand, quel format — et MIA le retrouve dans votre Google Drive ; *« le document d'hier »* liste vos fichiers récents. Les administrateurs peuvent aussi faire chercher MIA avec le moteur de Google (**Connecteurs → Google Drive → Serveur MCP de Google**) : un extrait de chaque fichier l'aide à choisir le bon sans tous les ouvrir.",
+            "genre": "amelioration",
+            "pour": "tous",
+            "date": "2026-12-10",
+            "version": "1.5.5.1"
+        },
+        {
+            "id": "images-decembre-2026",
+            "titre": "Des images plus fidèles, et animées",
+            "corps": "L'outil **Image** s'appuie désormais sur ce que vous lui donnez : documents et photos joints, à la demande comme plus tôt dans la conversation, et les longs messages ne sont plus coupés — la ligne **D'après « … »** sous l'image dit ce qui a servi. Avec **Nano Banana 3**, le nouveau modèle de Google, une image peut être détourée sur **fond transparent**, et avec GPT Image 2.6, « fais un GIF de… » ou « anime-la » rend un **GIF animé** qui s'affiche, se télécharge et se partage comme une image. Les administrateurs choisissent Nano Banana 3 à la création d'un outil Gemini (un outil existant garde son modèle) et le format **GIF animé** pour un outil, un assistant ou une brique de workflow.",
+            "genre": "nouveaute",
+            "pour": "tous",
+            "date": "2026-12-09",
+            "version": "1.5.4.59"
+        },
+        {
+            "id": "glm-5-4-kimi-k3-1-pro",
+            "titre": "GLM 5.4 et Kimi K3.1 Pro",
+            "corps": "Deux nouveaux modèles s'activent dans **Modèles IA → Fournisseurs et modèles** : **GLM 5.4**, le nouveau modèle phare de Z.ai, au même prix que GLM 5.3, et **Kimi K3.1 Pro**, plus capable que Kimi K3 et moins cher. Tous deux lisent les images jointes.",
+            "genre": "nouveaute",
+            "pour": "administrateurs",
+            "date": "2026-12-09",
+            "version": "1.5.4.56"
+        },
+        {
+            "id": "catalogue-modeles-decembre-2026",
+            "titre": "Modèles arrêtés en décembre et recherches DeepSeek gratuites",
+            "corps": "Gemini 4 Argon (15 décembre) et Codestral (31 décembre) portent désormais leur date d'arrêt dans **Modèles IA → Fournisseurs et modèles** : à cette date, leurs conversations passent au modèle par défaut. Les modèles OpenAI arrêtés le 11 décembre désignent les remplaçants qu'OpenAI conseille aujourd'hui, et Claude Opus 4.5 est signalé pour le 22 janvier. Les recherches Internet de DeepSeek, devenues gratuites chez DeepSeek, ne sont plus comptées, et une grande collecte d'emails Gmail respecte la nouvelle limite de Google au lieu de s'interrompre.",
+            "genre": "amelioration",
+            "pour": "administrateurs",
+            "date": "2026-12-09",
+            "version": "1.5.4.53"
+        },
+        {
+            "id": "favicon-etat",
+            "titre": "L'onglet de MIA dit où elle en est",
+            "corps": "Changez d'onglet pendant une tâche longue : l'icône de MIA porte un rond gris clair au repos, bleu tant qu'elle travaille, orange quand une décision vous attend (un email à approuver, une validation de workflow), vert quand c'est terminé et rouge en cas d'échec. Le titre de l'onglet le répète — « (2) », « (!) », « ✓ » — et le vert ou le rouge s'effacent dès que vous revenez. Quand une décision attend, la barre latérale du chat le dit, avec **Voir** pour aller droit à la carte.",
+            "genre": "nouveaute",
+            "pour": "tous",
+            "date": "2026-12-09",
+            "version": "1.5.4.52"
+        },
+        {
+            "id": "memoire-question-repondue-ne-revient-plus",
+            "titre": "Mémoire : une question déjà répondue ne revient plus",
+            "corps": "Passé quelques souvenirs, la question de MIA sur la présentation des réponses (listes à puces, tableaux ou paragraphes) pouvait revenir presque chaque jour, même déjà répondue. Une question répondue ne revient plus, et les questions suivent à nouveau le rythme choisi dans Réglages → Mémoire.",
+            "genre": "correctif",
+            "pour": "tous",
+            "date": "2026-12-02",
+            "version": "1.5.4.47"
+        }
+    ],
+    "anciennes": [
+        {
+            "id": "slack-relire-retoucher-avant-publication",
+            "titre": "Slack : relire et retoucher un message avant de le publier",
+            "corps": "Quand MIA prépare un message Slack, la carte montre désormais le message en entier, mis en forme comme Slack l'affichera, et non plus un court extrait. Comme pour un email, vous le corrigez directement dans la carte ou le faites réécrire par MIA (**Améliorer** : plus court, plus formel, ou votre consigne), puis vous le publiez d'un clic avec **Publier** — **Envoyer** pour un message direct.",
+            "genre": "amelioration",
+            "pour": "tous",
+            "date": "2026-12-02",
+            "version": "1.5.4.46"
+        },
+        {
+            "id": "google-agenda-serie-dates-sautees",
+            "titre": "Google Agenda : changer l'heure d'une série garde ses dates sautées",
+            "corps": "Quand MIA changeait l'heure de toute une série Google Agenda, une date que vous aviez fait sauter (un jour férié, par exemple) pouvait réapparaître. Les dates sautées suivent désormais la nouvelle heure.",
+            "genre": "correctif",
+            "pour": "tous",
+            "date": "2026-12-01",
+            "version": "1.5.4.45"
+        },
+        {
+            "id": "agenda-reunion-unique-sans-serie",
+            "titre": "Agenda : une réunion unique ne devient plus une série",
+            "corps": "Une réunion préparée par MIA dans Outlook ou Google Agenda pouvait arriver en série « chaque vendredi, du 4 jusqu'au 4 » au lieu d'une réunion simple. Une répétition qui ne donne qu'une seule date crée désormais une réunion unique, et la carte d'approbation ne parle plus de série.",
+            "genre": "correctif",
+            "pour": "tous",
+            "date": "2026-12-01",
+            "version": "1.5.4.43"
+        },
+        {
+            "id": "changer-de-modele-sans-perdre-le-fil",
+            "titre": "Changer de modèle en cours de conversation, sans perdre le fil",
+            "corps": "Le modèle choisi dans le sélecteur reprend toute la conversation : vos demandes, les réponses des modèles précédents et le résumé du début. Une image jointe plus tôt est signalée au modèle qui ne voit pas les images, au lieu de faire échouer la réponse, et un PDF part sous forme de texte vers un modèle qui ne lit pas les PDF — y compris quand vous le joignez directement à ce modèle.",
+            "genre": "amelioration",
+            "pour": "tous",
+            "date": "2026-12-01",
+            "version": "1.5.4.41"
+        },
+        {
+            "id": "conversation-economies-sobres",
+            "titre": "Des réponses plus sobres, mieux appuyées sur vos documents",
+            "corps": "MIA ne garde plus que les passages de vos documents et de vos bases qui se rapprochent vraiment de votre question, indique de quel document vient une information importante, et dit quand ils ne contiennent pas la réponse plutôt que de compléter de mémoire. Une question courte comme « et la durée ? » est cherchée avec votre question précédente, pour retrouver les bons passages. Un simple « merci » ne déclenche plus de recherche, la fin d'une réponse n'attend plus le titre de la conversation, et les très longues conversations relisent un résumé de leur début au lieu de tout reprendre à chaque message : moins de crédits pour une même réponse.",
+            "genre": "amelioration",
+            "pour": "tous",
+            "date": "2026-12-01",
+            "version": "1.5.4.40"
+        },
+        {
+            "id": "taches-de-fond-modele-economique",
+            "titre": "Tâches de fond sur un modèle économique, et de nouvelles mesures",
+            "corps": "Le titre des conversations, la suggestion de suite, le résumé des longues conversations et la mémoire sont désormais rédigés par le modèle économique du même éditeur que la conversation, jamais plus cher qu'elle : une case de la carte Qui répond par défaut (Modèles IA → Fournisseurs et modèles) le ramène au modèle de la conversation. Coûts → Consommation montre aussi le délai avant le premier mot de chaque modèle et la part de son entrée relue en cache, facturée bien moins cher.",
+            "genre": "amelioration",
+            "pour": "administrateurs",
+            "date": "2026-12-01",
+            "version": "1.5.4.40"
+        },
+        {
+            "id": "regenerer-tour-complet-plan-fige",
+            "titre": "Regénérer refait tout, et le plan ne tourne plus dans le vide",
+            "corps": "**Regénérer** rejoue maintenant votre demande comme un nouvel envoi : recherche Internet, connecteurs, plan de travail et cartes d'approbation compris, avec les actions qui s'affichent au fur et à mesure — avant, une régénération ne refaisait rien de tout cela. Et une réponse terminée n'affiche plus d'étape « en cours » qui tourne sans fin : une étape qui attend votre décision est marquée **À valider** et se coche dès la carte tranchée.",
+            "genre": "correctif",
+            "pour": "tous",
+            "date": "2026-11-30",
+            "version": "1.5.4.39"
+        },
+        {
+            "id": "connexion-sans-clic-portail",
+            "titre": "Depuis votre portail interne, MIA s'ouvre sans page de connexion",
+            "corps": "Si vos équipes ouvrent MIA depuis un portail où elles sont déjà connectées à leur compte Google, le lien du portail peut désormais les y amener directement, sans page de connexion ni bouton à cliquer. L'adresse à donner à ce lien est indiquée dans le guide d'administration, à Organisation → Authentification ; sans elle, la page de connexion reste exactement la même.",
+            "genre": "amelioration",
+            "pour": "administrateurs",
+            "date": "2026-11-27",
+            "version": "1.5.4.38"
+        },
         {
             "id": "workflow-piece-corrigee-discussion",
             "titre": "Workflows : une pièce se corrige aussi dans la discussion",
@@ -13,7 +267,7 @@
         {
             "id": "emails-tableaux",
             "titre": "Les tableaux d'un email arrivent en vrais tableaux",
-            "corps": "Un tableau rédigé par MIA dans un email (Gmail, Outlook, livrable d'un workflow) arrive mis en forme chez le destinataire, avec ses bordures et ses colonnes de chiffres alignées. Avant, il s'affichait en lignes de barres verticales illisibles.",
+            "corps": "Un tableau rédigé par MIA dans un email (Gmail, Outlook, livrable d'un workflow) arrive mis en forme chez le destinataire, avec ses bordures et ses colonnes de chiffres alignées. Avant, il s'affichait en lignes de barres verticales illisibles. Il reste aussi un tableau quand vous retouchez le message dans sa carte de relecture (un mot mis en gras, une cellule corrigée) ou que vous le faites améliorer : une simple retouche envoyait jusqu'ici le texte de toutes ses cellules collé dans un seul paragraphe.",
             "genre": "correctif",
             "pour": "tous",
             "date": "2026-11-25",
@@ -180,9 +434,7 @@
             "pour": "createurs",
             "date": "2026-11-17",
             "version": "1.5.4.6"
-        }
-    ],
-    "anciennes": [
+        },
         {
             "id": "workflow-logo-mia",
             "titre": "Le logo de MIA sur ce qu'elle fait dans vos workflows",
@@ -2238,214 +2490,214 @@
     ],
     "commits": [
         {
-            "date": "2026-11-25",
-            "type": "fix",
-            "scope": "workflows,emails",
-            "subject": "tableaux lisibles dans les emails ; pièce relue corrigée depuis la discussion",
-            "version": "1.5.4.34"
-        },
-        {
-            "date": "2026-11-25",
-            "type": "fix",
-            "scope": "auth",
-            "subject": "les sessions survivent aux redéploiements et se prolongent à l'usage",
-            "version": "1.5.4.33"
-        },
-        {
-            "date": "2026-11-24",
-            "type": "fix",
-            "scope": "version-soignee",
-            "subject": "cache Anthropic, estimation et plafond des réalisations par Claude",
-            "version": "1.5.4.32"
-        },
-        {
-            "date": "2026-11-24",
-            "type": "fix",
-            "scope": "workflows",
-            "subject": "l'étape qui lit l'email reçu reçoit ses pièces jointes",
-            "version": "1.5.4.31"
-        },
-        {
-            "date": "2026-11-23",
+            "date": "2026-12-19",
             "type": "feat",
-            "scope": "users",
-            "subject": "filtrer la page Comptes par groupe",
-            "version": "1.5.4.30"
+            "scope": "mcp",
+            "subject": "connecteurs MCP allumés d'office dans le menu « + »",
+            "version": "1.5.6.14"
         },
         {
-            "date": "2026-11-23",
+            "date": "2026-12-19",
             "type": "fix",
-            "scope": "groups",
-            "subject": "la recherche de membres filtre à nouveau la liste",
-            "version": "1.5.4.29"
+            "scope": "mcp",
+            "subject": "MIA pense aux connecteurs de l'organisation (MyBrief)",
+            "version": "1.5.6.13"
         },
         {
-            "date": "2026-11-20",
+            "date": "2026-12-18",
+            "type": "feat",
+            "scope": "nouveautes",
+            "subject": "vos réunions MyBrief dans MIA — animation « Quoi de neuf »",
+            "version": "1.5.6.12"
+        },
+        {
+            "date": "2026-12-18",
             "type": "fix",
-            "scope": "tables",
-            "subject": "le compte d'une vue sous une réponse suit sa table",
-            "version": "1.5.4.28"
+            "scope": "security",
+            "subject": "PHP 8.5.14 contre la version de sécurité PHP du 17/12/2026",
+            "version": "1.5.6.11"
         },
         {
-            "date": "2026-11-20",
-            "type": "feat",
-            "scope": "assistants",
-            "subject": "une page par assistant, une fiche dans la grammaire des bases",
-            "version": "1.5.4.27"
-        },
-        {
-            "date": "2026-11-20",
-            "type": "feat",
-            "scope": "tables",
-            "subject": "plus de copie d'une table permanente dans la conversation",
-            "version": "1.5.4.26"
-        },
-        {
-            "date": "2026-11-20",
-            "type": "feat",
-            "scope": "assistants",
-            "subject": "description en bulle au survol, « ? » discret après le nom",
-            "version": "1.5.4.25"
-        },
-        {
-            "date": "2026-11-20",
-            "type": "feat",
-            "scope": "assistants",
-            "subject": "liste des assistants épurée, une recherche d'abord",
-            "version": "1.5.4.24"
-        },
-        {
-            "date": "2026-11-19",
+            "date": "2026-12-18",
             "type": "feat",
             "scope": "llm",
-            "subject": "Gemini 4 Neon et Gemini Embedding 2",
-            "version": "1.5.4.23"
+            "subject": "GPT-6.3 Astra, Mistral 5 Flash et Mistral 5 Nano au catalogue",
+            "version": "1.5.6.10"
         },
         {
-            "date": "2026-11-19",
-            "type": "fix",
-            "scope": "kb",
-            "subject": "confirmation du retour centrée, bandeau visible au téléphone",
-            "version": "1.5.4.22"
-        },
-        {
-            "date": "2026-11-19",
-            "type": "docs",
-            "scope": "kb",
-            "subject": "lignes absentes teintées, pas barrées, dans l'aperçu d'un état",
-            "version": "1.5.4.21"
-        },
-        {
-            "date": "2026-11-19",
-            "type": "feat",
-            "scope": "kb",
-            "subject": "historique d'une table et retour à un état précédent",
-            "version": "1.5.4.20"
-        },
-        {
-            "date": "2026-11-19",
-            "type": "feat",
-            "scope": "kb",
-            "subject": "fiche d'un document — extraits, cause d'un échec, réessayer ou exclure",
-            "version": "1.5.4.19"
-        },
-        {
-            "date": "2026-11-19",
-            "type": "feat",
-            "scope": "workflows",
-            "subject": "essayer un workflow sur un de ses derniers emails",
-            "version": "1.5.4.18"
-        },
-        {
-            "date": "2026-11-19",
-            "type": "docs",
-            "scope": "claude",
-            "subject": "règle du quota le plus généreux",
-            "version": "1.5.4.17"
-        },
-        {
-            "date": "2026-11-19",
-            "type": "fix",
-            "scope": "quota",
-            "subject": "le plus généreux du compte et de ses groupes l'emporte",
-            "version": "1.5.4.16"
-        },
-        {
-            "date": "2026-11-19",
-            "type": "feat",
-            "scope": "kb",
-            "subject": "page des bases recherche d'abord, une page par base, trois visibilités",
-            "version": "1.5.4.15"
-        },
-        {
-            "date": "2026-11-18",
+            "date": "2026-12-17",
             "type": "docs",
             "scope": "user",
-            "subject": "« simplement » retiré de quatre pages",
-            "version": "1.5.4.14"
+            "subject": "captures de l'éditeur de workflow et des fournisseurs refaites",
+            "version": "1.5.6.9"
         },
         {
-            "date": "2026-11-18",
-            "type": "docs",
-            "scope": "captures",
-            "subject": "captures refaites sur l'interface du 18 novembre",
-            "version": "1.5.4.13"
-        },
-        {
-            "date": "2026-11-18",
-            "type": "feat",
-            "scope": "agenda",
-            "subject": "réunions Google Agenda — récurrence, visibilité, disponibilité, invités, modification",
-            "version": "1.5.4.12"
-        },
-        {
-            "date": "2026-11-18",
-            "type": "feat",
-            "scope": "tables",
-            "subject": "une table peut être réservée à son créateur, par un interrupteur",
-            "version": "1.5.4.11"
-        },
-        {
-            "date": "2026-11-17",
-            "type": "feat",
-            "scope": "deepseek",
-            "subject": "recherche Internet intégrée de DeepSeek, sources citées",
-            "version": "1.5.4.10"
-        },
-        {
-            "date": "2026-11-17",
-            "type": "feat",
-            "scope": "workflows",
-            "subject": "supprimer un workflow depuis sa vignette ou l'éditeur, toujours confirmé",
-            "version": "1.5.4.9"
-        },
-        {
-            "date": "2026-11-17",
-            "type": "feat",
-            "scope": "llm",
-            "subject": "GPT-6.2 Astra et Sol, Gemini 4 Hydrogen et Carbon, revue des éditeurs",
-            "version": "1.5.4.8"
-        },
-        {
-            "date": "2026-11-17",
+            "date": "2026-12-17",
             "type": "fix",
-            "scope": "tables",
-            "subject": "la table cochée s'ouvre par « Voir », un compte ne crée plus de table, MIA modifie la table elle-même",
-            "version": "1.5.4.7"
+            "scope": "email",
+            "subject": "un tableau retouché dans la carte de relecture reste un tableau",
+            "version": "1.5.6.8"
         },
         {
-            "date": "2026-11-17",
-            "type": "feat",
-            "scope": "workflows",
-            "subject": "les tables entrent dans les workflows sous tous les angles",
-            "version": "1.5.4.6"
+            "date": "2026-12-17",
+            "type": "fix",
+            "scope": "sauvegarde",
+            "subject": "SVG en bac à sable, export au fil de l'eau, réglages de l'instance gardés",
+            "version": "1.5.6.7"
         },
         {
-            "date": "2026-11-17",
+            "date": "2026-12-17",
             "type": "feat",
-            "scope": "workflows",
-            "subject": "brique d'appel reconnaissable, logo de MIA sur ses étapes",
-            "version": "1.5.4.5"
+            "scope": "connecteurs",
+            "subject": "connecteur SharePoint (recherche, lecture, écriture et suppression approuvées)",
+            "version": "1.5.6.6"
+        },
+        {
+            "date": "2026-12-17",
+            "type": "fix",
+            "scope": "sauvegarde",
+            "subject": "restauration sûre, tout ou rien, comptes vérifiés",
+            "version": "1.5.6.5"
+        },
+        {
+            "date": "2026-12-17",
+            "type": "feat",
+            "scope": "nouveautes",
+            "subject": "revoir les animations des nouveautés majeures",
+            "version": "1.5.6.4"
+        },
+        {
+            "date": "2026-12-17",
+            "type": "feat",
+            "scope": "nouveautes",
+            "subject": "logo de MIA au centre de l'animation MCP",
+            "version": "1.5.6.3"
+        },
+        {
+            "date": "2026-12-17",
+            "type": "feat",
+            "scope": "nouveautes",
+            "subject": "logo officiel de Pennylane dans l'animation MCP",
+            "version": "1.5.6.2"
+        },
+        {
+            "date": "2026-12-17",
+            "type": "feat",
+            "scope": "nouveautes",
+            "subject": "vrais logos des logiciels dans l'animation MCP",
+            "version": "1.5.6.1"
+        },
+        {
+            "date": "2026-12-17",
+            "type": "feat",
+            "scope": "nouveautes",
+            "subject": "connecteurs MCP en nouveauté majeure",
+            "version": "1.5.5.97"
+        },
+        {
+            "date": "2026-12-17",
+            "type": "feat",
+            "scope": "mcp",
+            "subject": "reprise de la réponse après l'accord, état « dans le chat » explicite",
+            "version": "1.5.5.96"
+        },
+        {
+            "date": "2026-12-16",
+            "type": "fix",
+            "scope": "mcp",
+            "subject": "outils MCP sans mode strict chez OpenAI",
+            "version": "1.5.5.95"
+        },
+        {
+            "date": "2026-12-16",
+            "type": "fix",
+            "scope": "mcp",
+            "subject": "corrections de la revue finale des connecteurs MCP",
+            "version": "1.5.5.94"
+        },
+        {
+            "date": "2026-12-16",
+            "type": "docs",
+            "scope": "mcp",
+            "subject": "connexion OAuth des connecteurs MCP",
+            "version": "1.5.5.93"
+        },
+        {
+            "date": "2026-12-16",
+            "type": "feat",
+            "scope": "mcp",
+            "subject": "connexion OAuth de chaque personne à un connecteur MCP",
+            "version": "1.5.5.92"
+        },
+        {
+            "date": "2026-12-16",
+            "type": "feat",
+            "scope": "mcp",
+            "subject": "préparation de la connexion OAuth d'un connecteur",
+            "version": "1.5.5.91"
+        },
+        {
+            "date": "2026-12-16",
+            "type": "feat",
+            "scope": "mcp",
+            "subject": "découverte OAuth et PKCE pour les serveurs MCP",
+            "version": "1.5.5.90"
+        },
+        {
+            "date": "2026-12-16",
+            "type": "docs",
+            "scope": "mcp",
+            "subject": "connecteurs MCP personnalisés",
+            "version": "1.5.5.89"
+        },
+        {
+            "date": "2026-12-16",
+            "type": "feat",
+            "scope": "mcp",
+            "subject": "relecture horaire des outils et points à régler",
+            "version": "1.5.5.88"
+        },
+        {
+            "date": "2026-12-16",
+            "type": "feat",
+            "scope": "mcp",
+            "subject": "connecteurs MCP dans le menu « + » et la conversation",
+            "version": "1.5.5.87"
+        },
+        {
+            "date": "2026-12-16",
+            "type": "feat",
+            "scope": "mcp",
+            "subject": "outils d'un connecteur MCP dans la conversation",
+            "version": "1.5.5.86"
+        },
+        {
+            "date": "2026-12-16",
+            "type": "feat",
+            "scope": "mcp",
+            "subject": "écran d'administration des connecteurs MCP",
+            "version": "1.5.5.85"
+        },
+        {
+            "date": "2026-12-16",
+            "type": "feat",
+            "scope": "mcp",
+            "subject": "service d'un connecteur MCP (sonde, appel, relecture)",
+            "version": "1.5.5.84"
+        },
+        {
+            "date": "2026-12-16",
+            "type": "feat",
+            "scope": "mcp",
+            "subject": "connecteurs MCP personnalisés en base",
+            "version": "1.5.5.83"
+        },
+        {
+            "date": "2026-12-16",
+            "type": "feat",
+            "scope": "mcp",
+            "subject": "client MCP sans clé, en-tête nommé, liste paginée",
+            "version": "1.5.5.82"
         }
     ]
 }

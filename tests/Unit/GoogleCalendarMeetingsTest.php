@@ -206,6 +206,32 @@ final class GoogleCalendarMeetingsTest extends TestCase
         }
     }
 
+    /**
+     * Même retour que côté Outlook (Martin, 2026-12-01) : une répétition qui
+     * ne produit qu'une date crée un évènement unique, jamais une série.
+     */
+    public function testUneRepetitionQuiNeDonneQuUneDateCreeUnEvenementUnique(): void
+    {
+        // 2026-11-23 est un lundi.
+        foreach ([
+            ['recurrence' => 'hebdomadaire', 'recurrence_fin' => '2026-11-23'],
+            ['recurrence' => 'hebdomadaire', 'recurrence_fin' => '2026-11-29'],
+            ['recurrence' => 'quotidienne', 'recurrence_occurrences' => 1],
+            ['recurrence' => 'mensuelle', 'recurrence_mensuelle' => 'meme_jour_semaine', 'recurrence_fin' => '2026-12-27'],
+            ['recurrence' => 'quotidienne', 'recurrence_fin' => '2026-11-24', 'recurrence_exceptions' => '2026-11-24'],
+        ] as $args) {
+            $this->assertArrayNotHasKey('recurrence', UserCalendarService::buildEventPayload(self::meeting($args)), json_encode($args));
+            $this->assertSame('', UserCalendarService::recurrenceLabel(self::meeting($args)), json_encode($args));
+        }
+        foreach ([
+            ['recurrence' => 'hebdomadaire', 'recurrence_fin' => '2026-11-30'],
+            ['recurrence' => 'quotidienne', 'recurrence_occurrences' => 2],
+            ['recurrence' => 'mensuelle', 'recurrence_mensuelle' => 'meme_jour_semaine', 'recurrence_fin' => '2026-12-28'],
+        ] as $args) {
+            $this->assertArrayHasKey('recurrence', UserCalendarService::buildEventPayload(self::meeting($args)), json_encode($args));
+        }
+    }
+
     public function testUneOccurrenceSeCompteEnJoursCivilsMemeAuChangementDHeure(): void
     {
         // Passage à l'heure d'hiver le 25 octobre 2026 : un jour sur deux reste juste.
@@ -499,6 +525,51 @@ final class GoogleCalendarMeetingsTest extends TestCase
         UserCalendarService::buildUpdatePayload(['visibilite' => 'publique'], self::current(['recurringEventId' => 'serie1']), 'occurrence', 'moi@ex.fr');
     }
 
+    /**
+     * Une date sautée (EXDATE) désigne l'occurrence par son HEURE de début
+     * (RFC 5545) : passer la série de 9 h à 9 h 30 sans la recaler faisait
+     * revenir la date sautée — vérifié en dépliant la règle par
+     * python-dateutil (banc du 2026-12-01).
+     */
+    public function testChangerLHeureDUneSerieGardeSesDatesSautees(): void
+    {
+        $serie = self::current([
+            'start' => ['dateTime' => '2026-12-14T09:00:00+01:00', 'timeZone' => self::TZ],
+            'end'   => ['dateTime' => '2026-12-14T09:15:00+01:00', 'timeZone' => self::TZ],
+            'recurrence' => [
+                'RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;UNTIL=20261224T225959Z',
+                'EXDATE;TZID=Europe/Paris:20261218T090000,20261222T090000',
+            ],
+        ]);
+        $plan = UserCalendarService::buildUpdatePayload(['debut' => '09:30', 'fuseau' => self::TZ], $serie, 'serie', 'moi@ex.fr');
+        $this->assertSame([
+            'RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;UNTIL=20261224T225959Z',
+            'EXDATE;TZID=Europe/Paris:20261218T093000,20261222T093000',
+        ], $plan['payload']['recurrence'], 'Les dates sautées suivent la nouvelle heure ; la fin de série (fin de journée) ne bouge pas.');
+
+        // Formes écrites par d'autres agendas : EXDATE en UTC, UNTIL calé sur la dernière occurrence.
+        $autre = self::current([
+            'start' => ['dateTime' => '2026-12-14T09:00:00+01:00', 'timeZone' => self::TZ],
+            'end'   => ['dateTime' => '2026-12-14T09:15:00+01:00', 'timeZone' => self::TZ],
+            'recurrence' => ['RRULE:FREQ=DAILY;UNTIL=20261224T080000Z', 'EXDATE:20261218T080000Z', 'EXDATE;VALUE=DATE:20261219'],
+        ]);
+        $plan = UserCalendarService::buildUpdatePayload(['debut' => '09:30', 'fuseau' => self::TZ], $autre, 'serie', 'moi@ex.fr');
+        $this->assertSame(
+            ['RRULE:FREQ=DAILY;UNTIL=20261224T083000Z', 'EXDATE:20261218T083000Z', 'EXDATE;VALUE=DATE:20261219'],
+            $plan['payload']['recurrence']
+        );
+
+        // Rien à recaler : ni sans changement d'heure, ni sur une seule occurrence, ni sans date sautée.
+        $this->assertArrayNotHasKey('recurrence', UserCalendarService::buildUpdatePayload(['titre' => 'Daily'], $serie, 'serie', 'moi@ex.fr')['payload']);
+        $this->assertArrayNotHasKey('recurrence', UserCalendarService::buildUpdatePayload(['debut' => '09:30', 'fuseau' => self::TZ], $serie, 'occurrence', 'moi@ex.fr')['payload']);
+        $this->assertArrayNotHasKey('recurrence', UserCalendarService::buildUpdatePayload(
+            ['debut' => '10:00', 'fuseau' => self::TZ],
+            self::current(['recurrence' => ['RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20270111T225959Z']]),
+            'serie',
+            'moi@ex.fr'
+        )['payload']);
+    }
+
     public function testLaModificationViseLaSerieQuandOnLeDemande(): void
     {
         $occurrence = self::current(['id' => 'serie1_20261130T083000Z', 'recurringEventId' => 'serie1']);
@@ -617,6 +688,13 @@ final class GoogleCalendarMeetingsTest extends TestCase
         $h['creer_evenement_agenda'](['titre' => 'Point', 'debut' => '2026-11-23 09:30', 'invites' => 'paul@ex.fr', 'recurrence' => 'hebdomadaire']);
         $this->assertSame('creer_evenement_agenda', $deposes[0][0]);
         $this->assertSame(self::TZ, $deposes[0][1]['fuseau'], 'Le fuseau voyage avec l\'action.');
+
+        // Une série d'une seule date part en évènement unique (retour de Martin, 2026-12-01).
+        $res = $h['creer_evenement_agenda'](['titre' => 'Point', 'debut' => '2026-11-23 09:30', 'recurrence' => 'hebdomadaire', 'recurrence_fin' => '2026-11-23']);
+        $this->assertArrayNotHasKey('recurrence', $deposes[1][1]);
+        $this->assertArrayNotHasKey('recurrence_fin', $deposes[1][1]);
+        $this->assertStringContainsString('évènement UNIQUE', $res['note']);
+        array_pop($deposes);
 
         $h['modifier_evenement_agenda'](['evenement' => 'evt12345', 'ajouter_invites' => 'luc@ex.fr', 'previent_invites' => false]);
         [$outil, $args, $ctx] = $deposes[1];

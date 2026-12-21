@@ -320,6 +320,20 @@ final class MemorySignalsTest extends TestCase
         $this->assertSame('J\'ai cru comprendre ceci à votre sujet. C\'est bien ça ?', $ordinary['question']);
     }
 
+    public function testSansGesteRepeteLeRythmeOrdinaireNePoseRien(): void
+    {
+        // Cas de la recette : la banque déjà en partie répondue, aucune
+        // proposition née d'un geste. Réduit, l'état ne doit RIEN rendre —
+        // surtout pas la banque relue sans son historique.
+        $state = [
+            'proposals' => [['id' => 1, 'content' => 'Déduit', 'hits' => 5]],
+            'bank' => ['reponses.structure' => ['answered' => true, 'since' => 86400]],
+            'style_empty' => false,
+        ];
+        $this->assertNull(MemoryQuestions::pick(MemoryQuestions::signalOnly($state)));
+        $this->assertNull(MemoryQuestions::pick(MemoryQuestions::signalOnly(['bank' => [], 'style_empty' => true])));
+    }
+
     // ---------------------------------------------------------------------
     // Câblage
     // ---------------------------------------------------------------------

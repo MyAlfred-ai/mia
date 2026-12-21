@@ -721,8 +721,8 @@ final class VoiceCommandsTest extends TestCase
         $src = self::chatController();
 
         // À la pose de la carte : le retour de l'outil porte l'invite, en conversation vocale seulement.
-        $this->assertStringContainsString('use ($depositConnectorWrite, $voiceMode, $searchScope, $userId): array {', $src);
-        $this->assertStringContainsString("return ['statut' => 'en_attente_approbation', 'message' => self::pendingWriteMessage(\$mailService !== null, \$voiceMode)];", $src);
+        $this->assertStringContainsString('use ($depositConnectorWrite, $voiceMode, $searchScope, $userId, $convId): array {', $src);
+        $this->assertStringContainsString("return ['statut' => 'en_attente_approbation', 'message' => self::pendingWriteMessage(\$mailService !== null, \$voiceMode, SlackDraftReview::isSlackTool(\$tool))];", $src);
         $this->assertStringContainsString('return $voiceMode ? $message . self::voiceApprovalHint($mail) : $message;', $src);
         $this->assertStringNotContainsString('tu ne peux ni approuver', ChatController::pendingWriteMessage(false), 'Hors conversation vocale : aucune invite.');
         $this->assertStringContainsString('tu ne peux ni approuver', ChatController::pendingWriteMessage(true, true));
@@ -845,9 +845,9 @@ final class VoiceCommandsTest extends TestCase
     {
         $js = self::lire('public/assets/js/chat.js');
         $this->assertSame(1, substr_count($js, 'function voiceHintHtml(text) {'));
-        // Un appel par gabarit de carte : approbation, et email (selon son mode).
+        // Un appel par gabarit de carte : approbation, email (selon son mode), message Slack.
         $this->assertSame(1, substr_count($js, '${voiceHintHtml('));
-        $this->assertSame(1, substr_count($js, 'html += voiceHintHtml('));
+        $this->assertSame(2, substr_count($js, 'html += voiceHintHtml('));
         $this->assertStringContainsString("document.body.classList.toggle('voice-chat-on', on);", $js);
         // Le repère disparaît avec les boutons (exécutée, annulée, en échec,
         // remplacée par une proposition révisée, close ailleurs — workflow).

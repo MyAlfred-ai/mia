@@ -275,7 +275,7 @@ final class ProviderUsageTest extends TestCase
         $this->assertSame(['input' => 900, 'output' => 4000], $complet, 'Rien à compléter.');
 
         $source = (string)file_get_contents(ROOT . '/src/Controllers/ChatController.php');
-        $this->assertSame(2, substr_count($source, 'LlmAdapterHelpers::fillAbortedUsage('), 'Envoi ET régénération.');
+        $this->assertSame(1, substr_count($source, 'LlmAdapterHelpers::fillAbortedUsage('), 'Envoi (la régénération y passe aussi).');
     }
 
     /** Vectorisation interrompue : les lots déjà payés restent au grand livre. */

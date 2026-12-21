@@ -215,7 +215,7 @@ final class ContextWindowTest extends TestCase
         $src = (string)file_get_contents(ROOT . '/src/Controllers/ChatController.php');
 
         // Envoi : la fenêtre est calculée une fois l'adaptateur connu.
-        $send = substr($src, (int)strpos($src, 'public function runSend('), 80000);
+        $send = substr($src, (int)strpos($src, 'public function runSend('), 100000);
         $this->assertStringNotContainsString('$llmMsgs  = $this->buildLLMMessages($history);', $send, 'Plus jamais l\'historique entier.');
         $this->assertStringContainsString('[$fittedHistory, $contextFragment, $contextPlan] = $this->fitHistory($conv, $history, $llm, $userId);', $send);
         $this->assertLessThan(strpos($send, 'fitHistory('), strpos($send, '$supportsTools = $adapter->supportsToolUse();'));
@@ -226,13 +226,14 @@ final class ContextWindowTest extends TestCase
             'Jamais de boucle forcée par la seule présence de fichiers anciens.');
         $this->assertStringContainsString('new ConversationTools($turn, true, $loopRunsAnyway && !$unattended && UserMemory::isEnabled(), $fileReread)', $send);
 
-        // Régénération : même fenêtre, sans outil de relecture.
-        $regen = substr($src, (int)strpos($src, 'public function regenerate('), 20000);
-        $this->assertStringContainsString('$this->fitHistory($conv, $history, $llm, (int)$user[\'id\'])', $regen);
-        $this->assertLessThan(strpos($regen, 'fitHistory('), strpos($regen, '$this->actionTrace = [];'), 'La trace est remise à zéro AVANT : le résumé y écrit.');
+        // Régénération : le MÊME tour (job `chat` → runSend), donc la même fenêtre.
+        $regen = substr($src, (int)strpos($src, 'public function regenerate('), 9000);
+        $this->assertStringContainsString("'regenerate'  => true,", $regen);
+        $this->assertStringNotContainsString('fitHistory(', $regen);
+        $this->assertLessThan(strpos($send, 'fitHistory('), strpos($send, '$this->actionTrace = [];'), 'La trace est remise à zéro AVANT : le résumé y écrit.');
 
         // Le résumé est compté et sa coupure n'est jamais muette.
-        $fit = substr($src, (int)strpos($src, 'private function fitHistory('), 3000);
+        $fit = substr($src, (int)strpos($src, 'private function fitHistory('), 4500);
         $this->assertStringContainsString('ConversationSummary::save(', $fit);
         $this->assertStringContainsString('ContextWindow::summaryFragment($text, $plan[\'dropped\'])', $fit);
         $this->assertStringContainsString('ContextWindow::filesNote()', $fit);

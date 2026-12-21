@@ -229,7 +229,7 @@ final class FileFormats
         'png'  => ['why' => 'Une image se crée avec l’outil Image du menu « + ».', 'use' => []],
         'jpg'  => ['why' => 'Une image se crée avec l’outil Image du menu « + ».', 'use' => []],
         'jpeg' => ['why' => 'Une image se crée avec l’outil Image du menu « + ».', 'use' => []],
-        'gif'  => ['why' => 'Une image se crée avec l’outil Image du menu « + ».', 'use' => []],
+        'gif'  => ['why' => 'Un GIF animé se crée avec l’outil Image du menu « + », sur un modèle qui le permet (GPT Image 2.6).', 'use' => []],
         'webp' => ['why' => 'Une image se crée avec l’outil Image du menu « + ».', 'use' => []],
         'zip'  => ['why' => 'MIA ne crée pas d’archive : téléchargez chaque fichier séparément.', 'use' => []],
         'rar'  => ['why' => 'MIA ne crée pas d’archive : téléchargez chaque fichier séparément.', 'use' => []],

@@ -101,6 +101,26 @@ final class FollowUpSuggestionTest extends TestCase
         $this->assertLessThan(3000, mb_strlen($t));
     }
 
+    /**
+     * Une réponse sourcée : ni le bloc « Sources: » ni les numéros [n](adresse)
+     * ne prennent la place de la fin de réponse, là où elle propose la suite.
+     */
+    public function testLesSourcesNeMangentPasLaFinDeLaReponse(): void
+    {
+        $sources = [];
+        for ($i = 1; $i <= 10; $i++) {
+            $sources[] = ['url' => 'https://site' . $i . '.example.org/une/adresse/assez/longue/pour/peser/' . $i, 'title' => 'Une page au titre assez long numéro ' . $i];
+        }
+        $reponse = 'Début de la réponse. ' . str_repeat('Détail sans importance. ', 60)
+            . 'La tour mesure 330 m [1](https://site1.example.org/une/adresse/assez/longue/pour/peser/1). '
+            . 'Voulez-vous que je prépare le brouillon pour Marie ?' . LlmAdapterHelpers::sourcesMarkdown($sources);
+        $t = FollowUpSuggestion::transcript([['role' => 'user', 'content' => 'La tour ?'], self::reponse($reponse)]);
+        $this->assertStringContainsString('Voulez-vous que je prépare le brouillon pour Marie ?', $t);
+        $this->assertStringNotContainsString('Sources:', $t);
+        $this->assertStringNotContainsString('example.org', $t, 'Ni le bloc ni les numéros de Claude.');
+        $this->assertStringContainsString('La tour mesure 330 m.', $t);
+    }
+
     public function testLaSortieDuModeleDevientUnePhraseOuRien(): void
     {
         $this->assertSame('Rédige la relance pour Marie', FollowUpSuggestion::clean('  « Rédige la relance pour Marie »  '));
@@ -215,7 +235,9 @@ final class FollowUpSuggestionTest extends TestCase
         $switch = substr($js, (int)strpos($js, 'async function switchConversation(targetId) {'), 2200);
         $this->assertStringContainsString('window.MiaComposerHints?.setSuggestion?.(null);', $switch);
         $this->assertStringContainsString('delete msgDiv.dataset.suggestion;', $js);
-        $this->assertStringContainsString('if (sawDone && String(cid) === String(visibleConvId)) syncComposerSuggestion();', $js);
+        // Une régénération est un tour de chat comme un autre : sa fin passe par
+        // syncContinueButton, qui redemande la suggestion.
+        $this->assertStringContainsString('attachChatJob(payload.job_id, cid, newContent);', $js);
         $this->assertStringContainsString('if (jobIsVisible(state)) syncComposerSuggestion();', $js);
     }
 

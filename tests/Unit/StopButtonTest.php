@@ -76,6 +76,11 @@ final class StopButtonTest extends TestCase
     {
         $this->assertSame("Un deux\n\n" . self::MARQUE, ChatController::markAsAborted("Un deux \n"));
         $this->assertSame(self::MARQUE, ChatController::markAsAborted('  '), 'arrêtée avant le premier mot');
+        // Réponse sourcée arrêtée juste après son bloc : la marque se pose
+        // AVANT le bloc, qui reste la fin du texte gardé (sinon la liste
+        // s'affichait deux fois : en texte et en pastille).
+        $bloc = LlmAdapterHelpers::sourcesMarkdown([['url' => 'https://a.example.org/', 'title' => 'A']]);
+        $this->assertSame("Un deux\n\n" . self::MARQUE . $bloc, ChatController::markAsAborted('Un deux' . $bloc));
         $this->assertStringContainsString(
             't("*[Réponse interrompue par l\'utilisateur]*")',
             self::chatJs(),
@@ -317,7 +322,7 @@ final class StopButtonTest extends TestCase
         $fonctions = '';
         foreach ([
             'refreshSendStopUi', 'jobStopping', 'postJobCancel', 'stopChatJobNow', 'renderStoppedReply',
-            'applyStoppedChatEvent', 'stopJobNow', 'stopJobById', 'abortVisibleStream', 'attachChatJob',
+            'endLiveTrace', 'applyStoppedChatEvent', 'stopJobNow', 'stopJobById', 'abortVisibleStream', 'attachChatJob',
             'finishChatJobStream',
         ] as $nom) {
             $fonctions .= self::fonctionJs($js, $nom) . "\n";
@@ -364,6 +369,7 @@ final class StopButtonTest extends TestCase
             function turnErrorTitle() { return ''; }
             function renderActionTrace(body, actions, running) { renderedRunning = running; }
             function renderProgressNote() {}
+            function renderPlanCard() {}
             function renderInlineError() {}
             function finalizeAssistantMessage(el) { el.finalized = true; }
             function applyQuotaStatus() {}

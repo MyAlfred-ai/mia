@@ -13,6 +13,32 @@ class AuthController
             exit;
         }
 
+        // ARRIVÉE DEPUIS LE PORTAIL INTERNE (`/auth/login?sso=google`) : la
+        // personne vient d'ouvrir sa session Google sur le portail, on ne lui
+        // montre ni page de connexion ni bouton — départ direct chez Google,
+        // SANS `prompt`, qui revient aussitôt. Opt-in strict : sans ce signal,
+        // ou si Google n'est pas activé et configuré, la page s'affiche comme
+        // avant (le même code tourne chez des clients Microsoft ou mot de
+        // passe). Le retour emprunte callback() tel quel (state, limitation de
+        // débit) ; ses redirections d'erreur ne portent jamais le signal, donc
+        // un refus affiche son message au lieu de repartir en boucle.
+        $sansClic = SsoRegistry::portalSilentProvider(
+            $_GET,
+            SsoRegistry::isPageNavigation(
+                (string)($_SERVER['REQUEST_METHOD'] ?? ''),
+                isset($_SERVER['HTTP_SEC_FETCH_MODE']) ? (string)$_SERVER['HTTP_SEC_FETCH_MODE'] : null,
+                (string)($_SERVER['HTTP_ACCEPT'] ?? '')
+            ),
+            NativeApp::isNative(),
+            SsoRegistry::usableProviders()
+        );
+        if ($sansClic === SsoRegistry::GOOGLE) {
+            // no-store : la redirection porte un `state` propre à cette session.
+            header('Cache-Control: no-store');
+            header('Location: ' . GoogleOAuth::getAuthUrl(false));
+            exit;
+        }
+
         // Jamais de mise en cache : la page porte un jeton CSRF lié à la
         // session courante. Une copie servie depuis le cache (WebView de l'app
         // mobile, proxy) rejouerait un jeton mort → POST rejeté en 403.
@@ -100,6 +126,12 @@ class AuthController
         // même URI que le login, consentement DISTINCT (administrateur requis).
         if (str_starts_with((string)$state, 'msteams_')) {
             (new UserSettingsController())->teamsCallback();
+            return;
+        }
+        // SharePoint (state préfixé mssharepoint_) : même application Azure et
+        // même URI que le login, consentement distinct.
+        if (str_starts_with((string)$state, 'mssharepoint_')) {
+            (new UserSettingsController())->sharepointCallback();
             return;
         }
         // OneDrive (state préfixé onedrive_) : sans inscription dédiée, il
@@ -214,44 +246,33 @@ class AuthController
         $subject  = (string)$identite['subject'];
         $email    = strtolower(trim((string)$identite['email']));
 
-        $existant = UserIdentity::findUser($provider, $subject);
-
-        // Compte inconnu de ce fournisseur : peut-on le rattacher à un compte
-        // existant, ou en créer un ? Les deux passent par l'adresse e-mail, et
-        // c'est là qu'est le risque.
-        if ($existant === null) {
-            if ($email === '') {
-                error_log('[AUTH] ' . $provider . ' : aucune adresse e-mail dans le profil');
-                return 'no_email';
-            }
-
-            // Restriction de domaine : elle ne s'applique qu'à l'arrivée d'un
-            // NOUVEAU compte. Un compte déjà rattaché continue de se connecter
-            // même si le réglage change ensuite — sinon modifier la liste
-            // éjecterait des utilisateurs en place, dont peut-être le dernier
-            // administrateur.
-            if (!SsoRegistry::emailDomainAllowed($email)) {
-                error_log('[AUTH] Domaine refusé pour ' . $email . ' (' . $provider . ')');
-                return 'domain_denied';
-            }
-
-            $parEmail = User::findByEmailAnyType($email);
-            if ($parEmail !== null) {
-                // RAPPROCHEMENT : on s'apprête à donner accès à un compte que
-                // cette connexion n'a pas créé. Il faut donc que le fournisseur
-                // ATTESTE l'adresse. Sans cela, l'administrateur d'un annuaire
-                // tiers pourrait y inscrire l'adresse d'un de nos utilisateurs
-                // et récupérer son compte. Un domaine explicitement déclaré par
-                // l'administration vaut également attestation : il a été
-                // reconnu comme nôtre.
-                $atteste = !empty($identite['email_verified'])
-                    || SsoRegistry::allowedDomains() !== [];
-                if (!$atteste) {
-                    error_log('[AUTH] Rapprochement refusé (adresse non attestée) : ' . $email . ' via ' . $provider);
-                    return 'email_taken';
-                }
+        // Décision pure (SsoRegistry::ssoArrival) : connexion, rapprochement,
+        // création ou refus. Elle tombe AVANT tout touchLogin/link : un compte
+        // existant inactif ou une adresse non attestée ne laisse aucune trace.
+        $parIdentite = UserIdentity::findUser($provider, $subject);
+        $parEmail    = ($parIdentite === null && $email !== '') ? User::findByEmailAnyType($email) : null;
+        $decision    = SsoRegistry::ssoArrival(
+            $provider,
+            $email,
+            !empty($identite['email_verified']),
+            $parIdentite,
+            $parEmail,
+            SsoRegistry::allowedDomains(),
+            SsoRegistry::tenantIsPrecise(SsoRegistry::microsoftTenant())
+        );
+        switch ($decision) {
+            case SsoRegistry::ARRIVEE_CONNEXION:
+                $existant = $parIdentite;
+                break;
+            case SsoRegistry::ARRIVEE_RAPPROCHEMENT:
                 $existant = $parEmail;
-            }
+                break;
+            case SsoRegistry::ARRIVEE_CREATION:
+                $existant = null;
+                break;
+            default:
+                error_log('[AUTH] Connexion ' . $provider . ' refusée (' . $decision . ') : ' . $email);
+                return $decision;
         }
 
         // Photo de profil : on télécharge la photo du fournisseur dans notre
@@ -280,8 +301,10 @@ class AuthController
 
         UserIdentity::link((int)$user['id'], $identite);
 
+        // Seul un compte TOUT JUSTE créé arrive ici inactif (new_users_active = 0) :
+        // il reste créé et rattaché, en attente de validation par un administrateur.
         if (!$user['is_active']) {
-            error_log('[AUTH] Connexion refusée (compte inactif) : ' . $email);
+            error_log('[AUTH] Compte créé en attente de validation : ' . $email);
             return 'inactive';
         }
 

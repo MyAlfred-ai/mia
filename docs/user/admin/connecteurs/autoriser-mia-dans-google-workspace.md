@@ -19,6 +19,7 @@ votre Google Workspace. Seules les fonctions que vous proposez ont besoin de leu
 | **Gmail** | Gmail API | `gmail.readonly`, `gmail.compose`, `gmail.settings.basic` |
 | **Google Agenda** | Google Calendar API | `calendar.readonly`, `calendar.events` |
 | **Google Tasks** | Google Tasks API | `tasks.readonly`, `tasks` |
+| Lecture par les **serveurs MCP de Google** (facultatif) | Drive MCP API, Gmail MCP API, Calendar MCP API, et le client OAuth marqué **Use this client for an AI-powered agent** | Celles des connecteurs — voir [Utiliser les serveurs MCP de Google](utiliser-les-serveurs-mcp-de-google.md) |
 | Base synchronisée par **Ma connexion Google Drive** | Celles de Google Drive | Celles de Google Drive |
 | Base synchronisée par **clé API** : dossier partagé par lien, agenda public | Google Drive API, Google Calendar API | Aucune : une clé API — voir [Les clés API des bases de connaissances](#les-clés-api-des-bases-de-connaissances) |
 

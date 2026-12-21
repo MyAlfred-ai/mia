@@ -66,10 +66,219 @@ final class ContextWindow
     /** Plancher par fichier (jetons) : le début d'un fichier reste lisible même sur un petit modèle. */
     public const FILE_TEXT_MIN = 1500;
 
-    /** Budget d'historique (jetons) pour une fenêtre de modèle. */
-    public static function budget(int $contextWindow): int
+    /**
+     * Plafond ABSOLU du budget d'historique (jetons). Sans lui, un modèle à
+     * un million de jetons laissait 500 000 jetons d'historique repartir à
+     * chaque message — et, chez OpenAI, une requête au-delà de 272 000 jetons
+     * est facturée tout entière au tarif « contexte long » (×2 en entrée).
+     * Au-delà, le résumé du début prend le relais, comme sur un petit modèle.
+     */
+    public const HISTORY_MAX = 120000;
+
+    /**
+     * Part du seuil « contexte long » d'un modèle (`pricing.long_context`)
+     * laissée à l'historique : le reste couvre consignes, extraits, outils et
+     * message en cours, pour que la requête reste sous le palier (Claude
+     * Haiku 5.5 : 100 000 jetons, tout ×5 au-delà).
+     */
+    public const LONG_CONTEXT_SHARE = 0.6;
+
+    /**
+     * Budget d'historique (jetons) pour une fenêtre de modèle : la moitié de
+     * la fenêtre, au plus HISTORY_MAX, et sous le seuil « contexte long » du
+     * modèle s'il en a un (`$longContextAbove`, jetons d'entrée par requête).
+     */
+    public static function budget(int $contextWindow, ?int $longContextAbove = null): int
     {
-        return max(self::MIN_BUDGET, (int)floor(max(0, $contextWindow) * self::HISTORY_SHARE));
+        $budget = min((int)floor(max(0, $contextWindow) * self::HISTORY_SHARE), self::HISTORY_MAX);
+        if ($longContextAbove !== null && $longContextAbove > 0) {
+            $budget = min($budget, (int)floor($longContextAbove * self::LONG_CONTEXT_SHARE));
+        }
+        return max(self::MIN_BUDGET, $budget);
+    }
+
+    /**
+     * Les pages web et itinéraires générés des tours ANCIENS (avant les
+     * KEEP_FILES_TURNS derniers messages de l'utilisateur) repartent sous la
+     * forme d'une ligne qui les nomme, comme une présentation : une page HTML
+     * pèse des milliers de jetons et repartait entière à chaque message. Les
+     * modifier passe par leur outil, qui repart de la dernière version
+     * (GeneratedHtml::latestForConversation), pas par l'historique. Pure.
+     *
+     * @return list<array>
+     */
+    public static function compactCreations(array $history): array
+    {
+        $rows     = array_values($history);
+        $keepFrom = self::nthUserFromEnd($rows, self::KEEP_FILES_TURNS);
+        for ($i = 0; $i < $keepFrom; $i++) {
+            $label = self::creationLabel($rows[$i]);
+            if ($label !== null) {
+                $rows[$i]['content'] = $label;
+            }
+        }
+        return $rows;
+    }
+
+    /** Ligne qui remplace une page web ou un itinéraire générés, null sinon. Pure. */
+    public static function creationLabel(array $row): ?string
+    {
+        $type = Message::creationType($row);
+        if ($type !== 'html_page' && $type !== 'map_route') {
+            return null;
+        }
+        $content = (string)($row['content'] ?? '');
+        $title   = $type === 'html_page' ? Message::extractHtmlTitle($content) : Message::extractJsonTitle($content);
+        $named   = $title !== null && trim($title) !== '' ? ' « ' . mb_substr(trim($title), 0, 120) . ' »' : '';
+        return $type === 'html_page'
+            ? '[Page web générée' . $named . ' — son code n\'est pas repris ici.]'
+            : '[Itinéraire généré' . $named . ' — son tracé n\'est pas repris ici.]';
+    }
+
+    /** Type d'une note qui remplace une pièce jointe que le modèle ne sait pas lire. */
+    public const NOTE_TYPE = 'text/x-mia-note';
+
+    /**
+     * Les pièces jointes de l'historique, telles que le modèle QUI RÉPOND
+     * MAINTENANT sait les lire. Une conversation peut changer de modèle en
+     * route : une image jointe à Claude repartait vers un modèle qui ne voit
+     * pas les images (refus de l'API, ou image écartée sans un mot), un PDF
+     * lu tel quel par Claude repartait vers DeepSeek, GLM, Kimi ou le LLM
+     * local, qui n'en recevaient RIEN. Désormais :
+     *   - une image que le modèle ne voit pas devient une note qui la nomme ;
+     *   - un PDF que l'éditeur ne lit pas tel quel devient son TEXTE (`$pdfText`,
+     *     ensuite borné par boundFiles comme tout fichier texte), à défaut une
+     *     note qui le nomme.
+     * Rien ne change pour un modèle qui lit tout. Pure (l'extraction est passée).
+     *
+     * @param callable(array):?string|null $pdfText texte d'un PDF joint, null s'il ne se lit pas
+     * @return list<array>
+     */
+    public static function adaptFilesForModel(array $history, bool $images, bool $pdf, ?callable $pdfText = null): array
+    {
+        $rows = array_values($history);
+        if ($images && $pdf) {
+            return $rows;
+        }
+        foreach ($rows as $i => $row) {
+            $files = self::rawFiles($row);
+            if ($files === []) {
+                continue;
+            }
+            $changed = false;
+            foreach ($files as $k => $f) {
+                $type = (string)($f['type'] ?? '');
+                $name = (string)($f['name'] ?? '');
+                if ((string)($f['extracted'] ?? '') === '') {
+                    continue;
+                }
+                if (!$images && str_starts_with($type, 'image/')) {
+                    $files[$k] = ['name' => $name, 'type' => self::NOTE_TYPE, 'extracted' => self::imageNote($name)];
+                    $changed   = true;
+                } elseif (!$pdf && $type === 'application/pdf') {
+                    $text = $pdfText !== null ? $pdfText($f) : null;
+                    $files[$k] = is_string($text) && trim($text) !== ''
+                        ? ['name' => $name, 'type' => 'text/plain', 'extracted' => $text, 'path' => (string)($f['path'] ?? '')]
+                        : ['name' => $name, 'type' => self::NOTE_TYPE, 'extracted' => self::pdfNote($name)];
+                    $changed   = true;
+                }
+            }
+            if ($changed) {
+                $rows[$i]['files_json'] = json_encode(array_values($files), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            }
+        }
+        return $rows;
+    }
+
+    /** Note qui remplace une image que le modèle ne voit pas (prompt de méthode). */
+    public static function imageNote(string $name): string
+    {
+        return '[Image « ' . $name . ' » jointe à ce message : le modèle qui répond maintenant ne voit pas les images. '
+            . 'Si la question en dépend, dis-le et propose de revenir à un modèle qui les voit.]';
+    }
+
+    /** Note qui remplace un PDF dont le texte n'a pas pu être lu (prompt de méthode). */
+    public static function pdfNote(string $name): string
+    {
+        return '[PDF « ' . $name . ' » joint à ce message : son texte n\'a pas pu être lu pour le modèle qui répond maintenant. '
+            . 'Si la question en dépend, dis-le.]';
+    }
+
+    /**
+     * Les messages envoyés au modèle, deux messages du même rôle à la suite
+     * fusionnés en un seul (texte séparé par une ligne vide, images et PDF
+     * gardés). L'historique de MIA en contient — une réponse suivie du
+     * message ✅ d'une action approuvée, une demande dont la génération a été
+     * arrêtée avant de commencer — et tous les éditeurs ne les acceptent pas :
+     * Perplexity exige une stricte alternance, Anthropic les fusionne de
+     * lui-même. Fusionner ici donne la même requête à tous, quel que soit le
+     * modèle qui reprend la conversation. Pure.
+     *
+     * @param list<array{role:string, content:string|array}> $msgs
+     * @return list<array{role:string, content:string|array}>
+     */
+    public static function mergeSameRoles(array $msgs): array
+    {
+        $out = [];
+        foreach ($msgs as $m) {
+            $last = count($out) - 1;
+            if ($last >= 0 && ($out[$last]['role'] ?? '') === ($m['role'] ?? '')) {
+                $out[$last]['content'] = self::joinContent($out[$last]['content'], $m['content'] ?? '');
+                continue;
+            }
+            $out[] = $m;
+        }
+        return $out;
+    }
+
+    /** Contenu de deux messages du même rôle mis bout à bout (un seul bloc de texte, en dernier). */
+    private static function joinContent(string|array $a, string|array $b): string|array
+    {
+        if (is_string($a) && is_string($b)) {
+            if (trim($b) === '') {
+                return $a;
+            }
+            return trim($a) === '' ? $b : $a . "\n\n" . $b;
+        }
+        $media = [];
+        $texts = [];
+        foreach ([$a, $b] as $content) {
+            if (is_string($content)) {
+                if (trim($content) !== '') {
+                    $texts[] = $content;
+                }
+                continue;
+            }
+            foreach ($content as $part) {
+                if (is_array($part) && ($part['type'] ?? '') === 'text') {
+                    if (trim((string)($part['text'] ?? '')) !== '') {
+                        $texts[] = (string)$part['text'];
+                    }
+                } else {
+                    $media[] = $part;
+                }
+            }
+        }
+        if ($media === []) {
+            return implode("\n\n", $texts);
+        }
+        if ($texts !== []) {
+            $media[] = ['type' => 'text', 'text' => implode("\n\n", $texts)];
+        }
+        return $media;
+    }
+
+    /** Pièces jointes d'une ligne, toutes leurs clés gardées (files_json, sinon colonnes historiques). */
+    private static function rawFiles(array $row): array
+    {
+        if (!empty($row['files_json'])) {
+            $decoded = json_decode((string)$row['files_json'], true);
+            return is_array($decoded) ? array_values(array_filter($decoded, 'is_array')) : [];
+        }
+        if (!empty($row['file_name'])) {
+            return [['name' => $row['file_name'], 'type' => $row['file_type'] ?? '', 'extracted' => $row['file_extracted'] ?? '']];
+        }
+        return [];
     }
 
     /**

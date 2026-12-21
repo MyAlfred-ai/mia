@@ -12,9 +12,10 @@ declare(strict_types=1);
  *   - l'instance : thème clair, trois fournisseurs aux clés factices, défaut et secours, deux
  *     assistants de l'organisation.
  *
- *   php -d session.save_path=<dossier> docs/tech/captures/donnees-fictives.php   (lancé par lancer.sh)
+ *   php docs/tech/captures/donnees-fictives.php   (lancé par lancer.sh)
  *
- * Il écrit aussi leurs sessions PHP dans ce dossier : l'outil de capture ouvre MIA avec le cookie
+ * Il écrit aussi leurs sessions PHP dans `storage/sessions`, là où MIA les range quel que soit
+ * `session.save_path` (Session::savePath) : l'outil de capture ouvre MIA avec le cookie
  * `myLLM_session` qui en désigne une, sans mot de passe. MIA garde l'utilisateur connecté dans
  * `$_SESSION['user']` et le relit en base à chaque page (AuthMiddleware::refreshUser) : son
  * identifiant suffit.
@@ -69,10 +70,23 @@ $avatar = static fn(string $initiales, string $couleur): string => 'data:image/s
 $compte = $pdo->prepare('INSERT INTO users (email, name, avatar_url, role, is_active, lang, created_at) VALUES (?, ?, ?, ?, 1, ?, ?)');
 $compte->execute([EMAIL, NOM, $avatar('CM', '#7c3aed'), 'creator', 'fr', $date(40, '09:00')]);
 $userId = (int) $pdo->lastInsertId();
+// Son contexte (Réglages → Mémoire), rempli comme celui d'un compte installé : vide, MIA pose une
+// pastille bleue sur Réglages et sur l'entrée Mémoire (UserPreferences::contextDot). De même pour
+// l'administrateur, plus bas.
+$pdo->prepare('UPDATE users SET ai_user_context = ? WHERE id = ?')->execute([
+    "Chargée d'affaires dans l'équipe commerciale. J'écris des propositions, des comptes rendus et des "
+    . 'relances pour nos clients, souvent dans Google Workspace et Outlook.',
+    $userId,
+]);
 // L'administrateur : propriétaire de la base qu'il partage avec elle, et compte des captures de
 // l'administration.
 $compte->execute([ADMIN_EMAIL, ADMIN_NOM, $avatar('AL', '#0f766e'), 'admin', 'fr', $date(60, '09:00')]);
 $adminId = (int) $pdo->lastInsertId();
+$pdo->prepare('UPDATE users SET ai_user_context = ? WHERE id = ?')->execute([
+    "Administrateur de MIA pour l'entreprise : comptes, groupes, modèles et budgets. Je réponds aux "
+    . 'questions des équipes sur les outils.',
+    $adminId,
+]);
 // Les nouveautés majeures, vues et visitées : ni fenêtre « Quoi de neuf », ni pastille verte. Elles
 // changent à chaque version majeure, une capture qui les montrerait vieillirait avec elles.
 $vue = $pdo->prepare('INSERT INTO user_feature_news (user_id, feature_id, shown_at, visited_at) VALUES (?, ?, NOW(), NOW())');
@@ -496,6 +510,11 @@ foreach ([[2, $outils[0], 'image', 40], [5, $outils[0], 'image', 40], [9, $outil
 }
 
 // ─── La session : Camille Martin connectée, sans mot de passe ─────────────────
+// Dans le dossier que lit MIA, pas dans celui de PHP : Session::start() impose storage/sessions.
+if (!Session::useSaveDir(Session::savePath())) {
+    fwrite(STDERR, 'Dossier des sessions inutilisable : ' . Session::savePath() . "\n");
+    exit(1);
+}
 session_id(SESSION);
 session_start();
 $_SESSION['user'] = ['id' => $userId, 'email' => EMAIL, 'name' => NOM, 'role' => 'creator', 'is_active' => 1];

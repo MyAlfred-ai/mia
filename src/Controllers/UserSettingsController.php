@@ -12,6 +12,7 @@ require_once ROOT . '/src/Auth/MicrosoftOutlookOAuth.php';
 require_once ROOT . '/src/Auth/MicrosoftCalendarOAuth.php';
 require_once ROOT . '/src/Auth/MicrosoftTodoOAuth.php';
 require_once ROOT . '/src/Auth/MicrosoftTeamsOAuth.php';
+require_once ROOT . '/src/Auth/MicrosoftSharePointOAuth.php';
 require_once ROOT . '/src/Auth/NativeOauthState.php';
 
 class UserSettingsController
@@ -1060,6 +1061,20 @@ class UserSettingsController
             unset($teamsToken['refresh_token'], $teamsToken['access_token']);
         }
 
+        // SharePoint (connecteur du chat, distinct de la source SharePoint des
+        // bases) : lecture et écriture lues sur la colonne `scope`, avec la
+        // comparaison EXACTE du service.
+        $sharepointFeatureEnabled = $connectorsAllowed && ConnectorRegistry::isEnabled(ConnectorRegistry::SHAREPOINT);
+        $sharepointVisible        = $visible(ConnectorRegistry::SHAREPOINT);
+        $sharepointToken = UserDriveToken::forUser((int)$user['id'], UserDriveToken::PROVIDER_SHAREPOINT);
+        $sharepointCanRead = $sharepointCanWrite = false;
+        if ($sharepointToken !== null) {
+            $scope = (string)($sharepointToken['scope'] ?? '');
+            $sharepointCanRead  = UserSharePointService::grantsRead($scope);
+            $sharepointCanWrite = UserSharePointService::grantsWrite($scope);
+            unset($sharepointToken['refresh_token'], $sharepointToken['access_token']);
+        }
+
         // Slack : troisième famille, même contrat que les deux autres. Les
         // capacités sont lues sur la colonne `scope`, avec la comparaison de
         // SlackUserApiService — les scopes Slack sont séparés par des VIRGULES,
@@ -1105,10 +1120,32 @@ class UserSettingsController
         Session::remove('office_addin_new_token');
         $officeNewToken = is_string($officeNewToken) && $officeCard !== null ? $officeNewToken : null;
 
+        // Connecteurs MCP personnalisés en mode OAuth : une carte par
+        // connecteur ouvert à la personne et préparé par l'administrateur, et
+        // celle d'un compte déjà relié qui n'est plus proposé (pour pouvoir le
+        // retirer). Une base en panne ne casse pas la page.
+        $mcpCards = [];
+        try {
+            $mcpStatuses = McpUserConnection::statuses((int)$user['id']);
+            foreach (McpConnector::all() as $mcRow) {
+                if ((string)$mcRow['auth_mode'] !== McpConnector::AUTH_OAUTH) {
+                    continue;
+                }
+                $mcStatus   = $mcpStatuses[(int)$mcRow['id']] ?? '';
+                $mcProposed = $connectorsAllowed && (int)$mcRow['is_active'] === 1
+                    && McpConnector::oauth($mcRow) !== [] && McpConnector::usableBy($mcRow, $user);
+                if ($mcProposed || $mcStatus !== '') {
+                    $mcpCards[] = $mcRow + ['proposed' => $mcProposed, 'status' => $mcStatus];
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('[MCP personnalisé] Comptes connectés : ' . $e->getMessage());
+        }
+
         // Aucune carte à montrer : le dire, plutôt que laisser une page nue.
         $anyConnectionVisible = $driveVisible || $gmailVisible || $calendarVisible
-            || $tasksVisible || $outlookVisible || $msCalendarVisible || $msTodoVisible || $teamsVisible || $slackVisible || $oneDriveVisible
-            || $officeCard !== null;
+            || $tasksVisible || $outlookVisible || $msCalendarVisible || $msTodoVisible || $teamsVisible || $sharepointVisible || $slackVisible || $oneDriveVisible
+            || $officeCard !== null || $mcpCards !== [];
 
         require ROOT . '/templates/settings/connections.php';
     }
@@ -1596,6 +1633,28 @@ class UserSettingsController
         $this->connectorDisconnect(
             ConnectorRegistry::TEAMS,
             'Microsoft Teams déconnecté. MIA n\'a plus accès à vos conversations ni à vos canaux. Pour retirer '
+            . 'aussi l\'autorisation côté Microsoft, rendez-vous sur myaccount.microsoft.com.'
+        );
+    }
+
+    // ---- Connecteur SharePoint (famille Microsoft) ----
+
+    public function sharepointConnect(): void
+    {
+        $this->connectorConnect(ConnectorRegistry::SHAREPOINT);
+    }
+
+    public function sharepointCallback(): void
+    {
+        $this->connectorCallback(ConnectorRegistry::SHAREPOINT);
+    }
+
+    public function sharepointDisconnect(): void
+    {
+        // Même remarque que pour Outlook : rien à révoquer côté Microsoft.
+        $this->connectorDisconnect(
+            ConnectorRegistry::SHAREPOINT,
+            'SharePoint déconnecté. MIA n\'a plus accès à vos sites ni à vos fichiers SharePoint. Pour retirer '
             . 'aussi l\'autorisation côté Microsoft, rendez-vous sur myaccount.microsoft.com.'
         );
     }

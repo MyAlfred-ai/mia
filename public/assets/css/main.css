@@ -4281,7 +4281,6 @@ html[data-contrast="high"] .composer-hint { color: var(--text-muted); font-weigh
 @media (max-width: 768px) {
     .html-viewer.open { width: 100%; }
     .video-viewer.open { width: 100%; }
-    .sources-viewer.open { width: 100%; }
     .viewer-open .chat-main { margin-right: 0; }
 }
 
@@ -4482,134 +4481,6 @@ html[data-contrast="high"] .composer-hint { color: var(--text-muted); font-weigh
 .video-viewer-meta {
     color: var(--text-muted);
     font-size: 12px;
-}
-
-/* =========================================================
-   SOURCES VIEWER PANEL (SONAR PRO)
-   ========================================================= */
-.sources-viewer {
-    position: fixed;
-    top: 0;
-    right: 0;
-    width: var(--viewer-width);
-    height: 100%;
-    background: var(--bg-card);
-    border-left: 1px solid var(--border);
-    z-index: 400;
-    display: none;
-    flex-direction: column;
-    box-shadow: -6px 0 28px rgba(0, 0, 0, .35);
-    isolation: isolate;
-    contain: layout paint style;
-    overscroll-behavior: contain;
-}
-.sources-viewer.open { display: flex; }
-
-.sources-viewer-bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0 12px;
-    height: 46px;
-    border-bottom: 1px solid var(--border);
-    background: var(--bg);
-    flex-shrink: 0;
-}
-.sources-viewer-title {
-    font-size: 13px;
-    font-weight: 600;
-    white-space: nowrap;
-}
-.sources-viewer-count {
-    font-size: 11px;
-    color: var(--text-muted);
-    background: var(--bg-input);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 2px 7px;
-    line-height: 1.2;
-}
-.sources-viewer-btn {
-    background: none;
-    border: none;
-    color: var(--text-muted);
-    cursor: pointer;
-    padding: 5px;
-    border-radius: 5px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: background .15s, color .15s, opacity .15s;
-}
-.sources-viewer-btn:hover { background: var(--bg-hover, rgba(255,255,255,.07)); color: var(--text); }
-.sources-viewer-btn:disabled {
-    cursor: not-allowed;
-    opacity: .45;
-}
-
-.sources-viewer-empty {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-    color: var(--text-muted);
-    font-size: 13px;
-    text-align: center;
-}
-
-.sources-viewer-list {
-    flex: 1;
-    overflow: auto;
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-.sources-viewer-item {
-    width: 100%;
-    text-align: left;
-    border: 1px solid var(--border);
-    background: var(--bg-input);
-    color: var(--text);
-    border-radius: 10px;
-    padding: 9px 10px;
-    cursor: pointer;
-    transition: border-color .15s, background .15s;
-}
-.sources-viewer-item:hover {
-    border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-}
-.sources-viewer-item.active {
-    border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 8%, var(--bg-input));
-}
-.sources-viewer-item-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-.sources-viewer-index {
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--accent);
-    min-width: 24px;
-}
-.sources-viewer-domain {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-.sources-viewer-url {
-    margin-top: 4px;
-    font-size: 11px;
-    color: var(--text-muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 .btn-icon {
@@ -6036,6 +5907,12 @@ body.admin-page {
         position: absolute;
         inset: -12px;
     }
+    /* Petit bouton (☰, avatar, Réglages, Admin) : le toucher fait l'action
+       du bouton (nav-signals.js, PASSANTS) — la zone agrandie couvrait le
+       coin du ☰ et débordait sur le bouton voisin. */
+    :is(.btn-sidebar-toggle, .admin-burger, .header-avatar-btn, .user-action-btn, .user-avatar-wrap, .space-mini) :is(.nav-signal-dot, .nav-attention-dot, .nav-budget-dot, .news-dot, .reconnect-dot, .info-dot)::after {
+        content: none;
+    }
 }
 
 /* Pastille d'un ÉLÉMENT sur sa page (AdminAttention::itemDot) : la carte, la
@@ -6301,6 +6178,10 @@ tr:last-child td { border-bottom: none; }
     border-color: var(--accent);
 }
 .form-textarea { resize: vertical; min-height: 80px; }
+/* Champ qui grandit avec son texte (classe posée par textarea-autogrow.js,
+   jamais en dur : sans le script, le champ garde son ascenseur) — ni
+   ascenseur ni poignée, la hauteur suit le texte. */
+textarea.is-autogrow { resize: none; overflow-y: hidden; }
 
 /* Alerts */
 .alert {
@@ -10282,6 +10163,64 @@ body.voice-chat-on .drive-confirm-card .voice-cmd-hint {
     .mail-draft-instruction-row { flex-direction: column; }
 }
 
+/* ---- Carte de RELECTURE d'un message Slack (avant publication) ----
+   Même enveloppe que la carte d'un email (classes .mail-draft-*, réutilisées
+   pour l'en-tête, le corps, le panneau et les boutons) : seules la carte
+   elle-même et ce que Slack affiche de plus (code, barré, mentions) sont
+   propres. La destination se lit, elle ne se modifie pas ici. ---- */
+.slack-draft-card {
+    max-width: 760px;
+    padding: 14px 16px 12px;
+}
+.slack-draft-card button { font-family: inherit; }
+.slack-draft-card.is-busy .mail-draft-envelope,
+.slack-draft-card.is-busy .mail-draft-panel { opacity: .55; }
+.slack-draft-card .drive-confirm-status {
+    font-size: 13.5px;
+    line-height: 1.5;
+}
+.slack-draft-card .drive-confirm-status[hidden] { display: none; }
+.slack-draft-card.is-done .mail-draft-envelope { border-color: color-mix(in srgb, #22c55e 40%, var(--border)); }
+.slack-draft-dest { font-weight: 600; }
+.slack-draft-tag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--text-muted);
+    background: color-mix(in srgb, var(--text) 7%, transparent);
+    vertical-align: 1px;
+}
+.slack-draft-body code {
+    padding: 1px 4px;
+    border-radius: 4px;
+    font-size: .9em;
+    color: color-mix(in srgb, #e01e5a 80%, var(--text));
+    background: color-mix(in srgb, var(--text) 7%, transparent);
+    border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+}
+.slack-draft-body pre {
+    margin: .5em 0;
+    padding: 8px 10px;
+    border-radius: 6px;
+    white-space: pre-wrap;
+    background: color-mix(in srgb, var(--text) 5%, transparent);
+    border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+}
+.slack-draft-body pre code { padding: 0; border: none; background: none; color: inherit; }
+.slack-draft-body del { opacity: .75; }
+.slack-draft-body .slack-mention {
+    padding: 0 3px;
+    border-radius: 4px;
+    color: #1d9bd1;
+    background: color-mix(in srgb, #1d9bd1 14%, transparent);
+}
+@media (max-width: 640px) {
+    .slack-draft-card { padding: 12px 12px 10px; }
+}
+
 /* ---- Pastille « Mémoire » : mémoire mise à jour depuis le chat ---- */
 .memory-chip {
     margin: 10px 0 4px;
@@ -10695,11 +10634,26 @@ body.voice-chat-on .drive-confirm-card .voice-cmd-hint {
     transform: translateY(var(--spin-y));
     box-sizing: border-box;
 }
+/* Étape restée « en cours » sous une réponse FINIE : non terminée, rien ne
+   tourne — un demi-disque immobile. Seule la carte d'une réponse qui
+   s'écrit encore (.is-live, renderPlanCard) anime son étape en cours. */
 .msg-plan-step[data-status="en_cours"] .msg-plan-mark {
+    border-color: var(--text-muted);
+    background: linear-gradient(90deg, var(--text-muted) 50%, transparent 50%);
+}
+.msg-plan.is-live .msg-plan-step[data-status="en_cours"] .msg-plan-mark {
     border-color: var(--accent);
     border-right-color: transparent;
+    background: none;
     animation: spin-shifted 1s linear infinite;
 }
+/* L'étape attend la décision de l'utilisateur sur une carte : anneau ambre
+   et point central, immobile — c'est la personne qui a la main. */
+.msg-plan-step[data-status="attente"] .msg-plan-mark {
+    border-color: var(--kb-warn);
+    background: radial-gradient(circle, var(--kb-warn) 0 2px, transparent 2.5px);
+}
+.msg-plan-step[data-status="attente"] .msg-plan-status { color: var(--kb-warn); }
 .msg-plan-step[data-status="fait"] .msg-plan-mark { background: var(--accent); border-color: var(--accent); }
 .msg-plan-step[data-status="fait"] .msg-plan-title { color: var(--text-muted); }
 .msg-plan-step[data-status="abandonne"] .msg-plan-title { text-decoration: line-through; color: var(--text-muted); }
@@ -10708,7 +10662,7 @@ body.voice-chat-on .drive-confirm-card .voice-cmd-hint {
 .msg-plan-status { flex: 0 0 auto; font-size: 11px; color: var(--text-muted); }
 .msg-plan-note { margin-top: 6px; font-size: 12px; color: var(--text-muted); font-style: italic; }
 @media (prefers-reduced-motion: reduce) {
-    .msg-plan-step[data-status="en_cours"] .msg-plan-mark { animation: none; border-right-color: var(--accent); }
+    .msg-plan.is-live .msg-plan-step[data-status="en_cours"] .msg-plan-mark { animation: none; border-right-color: var(--accent); }
 }
 
 /* Bouton « Continuer » sous la dernière réponse poursuivable (chat.js,
@@ -10911,12 +10865,11 @@ body.voice-chat-on .drive-confirm-card .voice-cmd-hint {
    -------------------------------------------------------------------------- */
 
 /* Volets plein écran du chat — page HTML, carte, présentation (tous trois sur
-   la coque `.html-viewer`), vidéo, sources. Sur mobile ils couvrent 100 % de la
+   la coque `.html-viewer`), vidéo. Sur mobile ils couvrent 100 % de la
    largeur : leur barre de titre porte le bouton « Fermer ». La hauteur DOIT
    croître avec la réserve, sinon le padding ne fait qu'écraser le contenu. */
 .html-viewer-bar,
-.video-viewer-bar,
-.sources-viewer-bar {
+.video-viewer-bar {
     height: calc(46px + var(--safe-top));
     padding-top: var(--safe-top);
 }
@@ -10996,6 +10949,25 @@ body.voice-chat-on .drive-confirm-card .voice-cmd-hint {
 }
 
 /* ---- Tiroir des générations en cours (file de jobs) ---- */
+.jobs-waiting {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 12px 8px;
+    padding: 8px 10px;
+    border: 1px solid color-mix(in srgb, #EF9F27 45%, var(--border));
+    border-radius: 10px;
+    background: color-mix(in srgb, #EF9F27 10%, transparent);
+    color: var(--text);
+    font-size: 12.5px;
+    text-decoration: none;
+}
+.jobs-waiting[hidden] { display: none !important; }
+.jobs-waiting-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: #EF9F27; }
+.jobs-waiting-label { flex: 1 1 auto; min-width: 0; }
+.jobs-waiting-go { flex: 0 0 auto; font-weight: 500; color: var(--accent); }
+@media (hover: hover) { .jobs-waiting:hover { border-color: #EF9F27; } }
+@media (pointer: coarse) { .jobs-waiting { min-height: 44px; } }
 .jobs-tray {
     margin: 0 12px 8px;
     border: 1px solid var(--border);
@@ -11386,6 +11358,44 @@ body.voice-chat-on .drive-confirm-card .voice-cmd-hint {
     border-radius: 8px;
     padding: 10px 14px;
 }
+.backup-btn-danger { background: #dc2626; border-color: #dc2626; }
+.backup-btn-danger:hover { background: #b91c1c; border-color: #b91c1c; }
+/* Envoi de l'archive par morceaux, puis restauration. */
+.backup-progress { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 12.5px; }
+.backup-progress[hidden] { display: none !important; }
+.backup-progress progress { flex: 0 1 260px; height: 8px; accent-color: var(--accent); }
+.backup-progress.is-error { color: var(--kb-error, #dc2626); }
+.backup-progress.is-error progress { display: none; }
+/* Revenir à l'état d'avant une restauration. */
+.backup-undo {
+    margin-bottom: 24px;
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+    background: color-mix(in srgb, var(--accent) 6%, var(--bg));
+}
+.backup-undo h3 { font-size: 15px; margin-bottom: 4px; }
+.backup-undo p { font-size: 12.5px; color: var(--text-muted); margin-bottom: 10px; }
+/* Archives gardées sur le serveur. */
+.backup-empty { font-size: 12.5px; color: var(--text-muted); margin: 0; }
+.backup-archives { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.backup-archive {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+    border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+}
+.backup-archive-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 13px; min-width: 0; }
+.backup-archive-kind {
+    font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text);
+}
+.backup-archive-kind.is-envoi { background: color-mix(in srgb, var(--text-muted) 16%, transparent); }
+.backup-archive-meta { font-size: 12px; color: var(--text-muted); }
+.backup-archive-bad { color: var(--kb-error, #dc2626); }
+.backup-archive-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.backup-archive-actions .btn-secondary { font-size: 12.5px; text-decoration: none; display: inline-flex; align-items: center; min-height: 34px; }
+.backup-archive-restore > summary { list-style: none; cursor: pointer; }
+.backup-archive-restore > summary::-webkit-details-marker { display: none; }
+.backup-archive-restore[open] { flex: 1 1 100%; }
+.backup-restore-inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.backup-restore-inline .form-input { flex: 0 1 200px; }
 
 /* ===== Outil n8n (admin → Outils) ============================================
    Le mode d'emploi côté n8n vit dans le formulaire lui-même : sans lui,
@@ -12165,6 +12175,7 @@ body.admin-page .admin-content .creation-thumb-frame {
     --wn-new: #10a37f;
     --wn-up:  #3b82f6;
     --wn-fix: #f59e0b;
+    --fn-shot: color-mix(in srgb, var(--text) 7%, var(--bg-sidebar));
     background: rgba(0, 0, 0, .55);
     backdrop-filter: blur(3px);
     -webkit-backdrop-filter: blur(3px);
@@ -12483,6 +12494,36 @@ body.admin-page .admin-content .creation-thumb-frame {
     border: 1px solid var(--border);
 }
 
+/* Nouveautés majeures : leur schéma animé (feature-news.css, celui de la
+   fenêtre « Quoi de neuf ») en tête de la carte, demandé par whats-new.js
+   quand la carte apparaît. Même cadre : 16:9, tailles en unités du cadre. */
+.wn-item.is-major { border-color: color-mix(in srgb, var(--accent) 32%, var(--border)); }
+.wn-shot {
+    position: relative;
+    container-type: inline-size;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    margin: 0 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--fn-shot);
+}
+.wn-shot:empty { animation: wn-shot-wait 1.4s ease-in-out infinite; }
+@keyframes wn-shot-wait { 50% { opacity: .55; } }
+/* Hors de vue, l'animation ne tourne pas. */
+.wn-shot.is-paused,
+.wn-shot.is-paused * { animation-play-state: paused !important; }
+.wn-major {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: .03em;
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+    color: #fff;
+    background: linear-gradient(120deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #7c3aed));
+}
+
 .modal-box .wn-item-title { margin: 0 0 4px; font-size: 14.5px; font-weight: 600; line-height: 1.35; }
 .wn-item-body {
     margin: 0;
@@ -12589,7 +12630,7 @@ body.admin-page .admin-content .creation-thumb-frame {
 .wn-commit-subject { margin-top: 2px; line-height: 1.4; }
 
 /* Thème clair : teintes un ton plus soutenues, sinon les pastilles pâlissent. */
-[data-theme="light"] .wn-modal { --wn-new: #0b8a6b; --wn-up: #2563eb; --wn-fix: #b45309; }
+[data-theme="light"] .wn-modal { --wn-new: #0b8a6b; --wn-up: #2563eb; --wn-fix: #b45309; --fn-shot: #f3f4f6; }
 [data-theme="light"] .modal-box.wn-box { box-shadow: 0 30px 70px -24px rgba(15, 23, 42, .35), 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent); }
 
 /* Pastille « non lu » sur le bouton de version, quel que soit son habillage
@@ -12608,7 +12649,7 @@ body.admin-page .admin-content .creation-thumb-frame {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .wn-modal, .modal-box.wn-box, .wn-item, .wn-skeleton span { transition: none; animation: none; }
+    .wn-modal, .modal-box.wn-box, .wn-item, .wn-skeleton span, .wn-shot { transition: none; animation: none; }
     .modal-box.wn-box { transform: none; }
 }
 
@@ -14530,6 +14571,52 @@ a.slack-status-item:hover { border-color: var(--accent); }
 .slack-muted { color: var(--text-muted); }
 .slack-card .step-sub { max-width: none; }
 .slack-card .tool-step .step-sub a { color: var(--accent); }
+.slack-card .slack-note a { color: var(--accent); }
+
+/* Serveurs MCP de Google : carte d'un service (partials/google-mcp-card.php). */
+.gmcp-state { margin: 0 0 12px; font-size: 14px; color: var(--text); }
+.gmcp-result-slot:empty { display: none; }
+.gmcp-result-slot:focus { outline: none; }
+.gmcp-result {
+    display: flex; gap: 12px; align-items: flex-start;
+    padding: 12px 14px; margin: 0 0 14px;
+    border: 1px solid var(--border); border-radius: 10px;
+    background: var(--bg-sidebar);
+}
+.gmcp-result.is-ok  { border-color: color-mix(in srgb, var(--kb-ok) 45%, var(--border)); }
+.gmcp-result.is-err { border-color: color-mix(in srgb, var(--kb-warn) 55%, var(--border)); }
+.gmcp-result.is-fresh.is-ok  { background: color-mix(in srgb, var(--kb-ok) 10%, var(--bg-sidebar)); }
+.gmcp-result.is-fresh.is-err { background: color-mix(in srgb, var(--kb-warn) 12%, var(--bg-sidebar)); }
+.gmcp-result.is-fresh { animation: gmcp-arrive .45s ease-out; }
+@keyframes gmcp-arrive { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.gmcp-result-ic {
+    flex: 0 0 22px; width: 22px; height: 22px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; color: #fff;
+}
+.gmcp-result.is-ok  .gmcp-result-ic { background: var(--kb-ok); }
+.gmcp-result.is-err .gmcp-result-ic { background: var(--kb-warn); }
+.gmcp-result-text { min-width: 0; }
+.gmcp-result-title { margin: 1px 0 0; font-weight: 600; color: var(--text); }
+.gmcp-result-msg { margin: 4px 0 0; font-size: 13px; color: var(--text-muted); overflow-wrap: anywhere; }
+.gmcp-result-msg a, .gmcp-hint a { color: var(--accent); }
+.gmcp-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 10px; }
+.gmcp-actions form { margin: 0; }
+.gmcp-actions button:disabled { opacity: .55; cursor: not-allowed; }
+.gmcp-actions button.is-busy { opacity: 1; cursor: progress; display: inline-flex; align-items: center; gap: 8px; }
+.gmcp-actions button.is-busy::before {
+    content: ""; width: 12px; height: 12px; border-radius: 50%;
+    border: 2px solid currentColor; border-right-color: transparent;
+    animation: spin .8s linear infinite;
+}
+.gmcp-hint { margin: 0 0 6px; font-size: 13px; color: var(--text-muted); }
+@media (prefers-reduced-motion: reduce) {
+    .gmcp-result.is-fresh { animation: none; }
+    .gmcp-actions button.is-busy::before { animation-duration: 2.4s; }
+}
+@media (pointer: coarse) {
+    .gmcp-actions button { min-height: 44px; }
+}
 
 .slack-copyable { position: relative; margin: 0 0 4px; }
 .slack-copy-btn { font-size: 12px; padding: 5px 10px; white-space: nowrap; }
@@ -18112,3 +18199,99 @@ h3 > .info-dot:focus-visible { outline: 2px solid var(--accent); outline-offset:
     .fn-dialog { transform: none; }
     .fn-card, .news-dot { animation: none; }
 }
+
+/* ===== Connecteurs MCP personnalisés (page Connecteurs et fiche) ===== */
+.mcp-section { margin-top: 32px; }
+.mcp-section-head { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-start; justify-content: space-between; margin-bottom: 14px; }
+.mcp-section-head h2 { font-size: 18px; margin: 0 0 6px; }
+.mcp-section-head .connector-intro { margin-bottom: 0; }
+.mcp-empty { color: var(--text-muted); font-size: 13.5px; }
+.mcp-card .connector-icon, .mcp-card-form .card-ic { box-shadow: inset 0 0 0 2px var(--mcp-color, transparent); }
+.mcp-page .form-hint { color: var(--text-muted); font-size: 12.5px; margin: 6px 0 0; line-height: 1.5; }
+.mcp-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.mcp-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+.mcp-row[hidden], .mcp-groups[hidden] { display: none !important; }
+.mcp-grow { flex: 1 1 260px; min-width: 0; }
+.mcp-choices { border: 0; padding: 0; display: grid; gap: 8px; }
+.mcp-choices legend { font-weight: 600; font-size: 13.5px; margin-bottom: 6px; padding: 0; }
+.mcp-choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius, 10px); cursor: pointer; }
+.mcp-choice:has(input:checked) { border-color: var(--accent); }
+.mcp-choice span { display: grid; gap: 2px; }
+.mcp-choice small { color: var(--text-muted); font-size: 12.5px; }
+.mcp-choice.is-soon { opacity: .55; cursor: not-allowed; }
+.mcp-groups { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 4px 2px; }
+.mcp-group, .mcp-check { display: inline-flex; gap: 8px; align-items: center; font-size: 13.5px; }
+.mcp-check { margin: 4px 0 14px; }
+.mcp-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 6px; }
+#mcpTestResult:not(:empty) { margin-top: 14px; }
+.mcp-test-tools, .mcp-tools { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 8px; }
+.mcp-test-tools li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; font-size: 13.5px; }
+.mcp-tool { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius, 10px); }
+.mcp-tool.is-review { border-color: #ca8a04; }
+.mcp-tool-text { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; flex: 1 1 280px; min-width: 0; }
+.mcp-tool-desc { color: var(--text-muted); font-size: 12.5px; flex-basis: 100%; }
+.mcp-tool select { width: auto; min-width: 170px; }
+.mcp-instructions { margin-top: 12px; }
+.mcp-instructions pre { white-space: pre-wrap; font-size: 12.5px; background: var(--bg-sidebar); padding: 10px 12px; border-radius: 8px; max-height: 320px; overflow: auto; }
+.mcp-toggle { display: inline-flex; gap: 12px; align-items: center; font-size: 14px; margin-bottom: 16px; }
+/* État « dans le chat » d'un connecteur MCP : sur la carte (page Connecteurs)
+   et en bandeau en tête de sa fiche. Les deux états sont rendus, l'autre caché. */
+[data-mcp-chat] [data-when][hidden], .mcp-chat-error[hidden] { display: none !important; }
+.mcp-chat-line { margin: 2px 0 0; font-size: 13px; color: var(--text-muted); }
+.mcp-chat-off { color: var(--kb-warn, #b45309); font-weight: 500; }
+.connector-card.is-off > .mcp-chat-line { opacity: 1; }
+.mcp-chat-error { color: var(--kb-error, #dc2626); font-size: 12.5px; margin: 4px 0 0; display: block; }
+.mcp-chat-banner {
+    display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center;
+    margin: 0 0 20px; padding: 14px 16px;
+    border: 1px solid var(--border); border-left-width: 4px; border-radius: var(--radius, 10px);
+}
+.mcp-chat-banner.is-on  { border-color: color-mix(in srgb, var(--kb-ok, #16a34a) 45%, var(--border)); border-left-color: var(--kb-ok, #16a34a); background: color-mix(in srgb, var(--kb-ok, #16a34a) 7%, transparent); }
+.mcp-chat-banner.is-off { border-color: color-mix(in srgb, var(--kb-warn, #d97706) 50%, var(--border)); border-left-color: var(--kb-warn, #d97706); background: color-mix(in srgb, var(--kb-warn, #d97706) 9%, transparent); }
+.mcp-chat-ic { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; }
+.mcp-chat-banner.is-on  .mcp-chat-ic { color: var(--kb-ok, #16a34a); background: color-mix(in srgb, var(--kb-ok, #16a34a) 15%, transparent); }
+.mcp-chat-banner.is-off .mcp-chat-ic { color: var(--kb-warn, #d97706); background: color-mix(in srgb, var(--kb-warn, #d97706) 17%, transparent); }
+.mcp-chat-text { flex: 1 1 280px; min-width: 0; }
+.mcp-chat-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--text); }
+.mcp-chat-sub { margin: 4px 0 0; font-size: 13px; color: var(--text-muted); line-height: 1.5; }
+.mcp-chat-switch { flex: none; display: inline-flex; gap: 10px; align-items: center; font-size: 13.5px; font-weight: 500; cursor: pointer; }
+@media (max-width: 640px) {
+    .mcp-chat-switch { width: 100%; justify-content: space-between; min-height: 44px; }
+}
+.mcp-delete { margin-top: 4px; }
+@media (pointer: coarse) {
+    .mcp-choice, .mcp-tool select, .mcp-actions button { min-height: 44px; }
+}
+
+/* Icône d'un connecteur MCP personnalisé dans le menu « + » : la prise de
+   MIA sur un carré teinté de la couleur du connecteur. */
+.plus-menu-mcp {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--mcp-c, #6366f1) 22%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mcp-c, #6366f1) 45%, transparent);
+}
+.plus-menu-mcp img { width: 12px; height: 12px; display: block; }
+.mcp-page .mcp-oauth-fields { display: grid; gap: 8px; margin: 4px 0 12px; }
+.mcp-page .mcp-oauth-fields[hidden] { display: none !important; }
+.mcp-page .mcp-redirect { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.mcp-page .mcp-oauth-state { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0 0 12px; font-size: 14px; }
+.mcp-page .mcp-oauth-state dt { color: var(--text-muted); }
+.mcp-page .mcp-oauth-state dd { margin: 0; overflow-wrap: anywhere; }
+/* Carte d'un connecteur MCP personnalisé (Réglages → Comptes connectés) */
+.mcp-user-card-row { display: flex; align-items: flex-start; gap: 14px; }
+.mcp-user-card-ic { flex-shrink: 0; width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+    background: color-mix(in srgb, var(--mcp-c, #6366f1) 22%, var(--bg-surface));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mcp-c, #6366f1) 45%, transparent); }
+.mcp-user-card-body { flex: 1; min-width: 0; }
+.mcp-user-card-body h3 { margin: 0 0 4px; font-size: 15px; }
+.mcp-user-card-desc { font-size: 13px; color: var(--text-muted); margin: 0 0 14px; }
+.mcp-user-card-alert { margin-bottom: 12px; font-size: 13px; }
+.mcp-user-card-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mcp-user-card-actions .btn-primary { text-decoration: none; font-size: 13px; display: inline-flex; }
+.mcp-user-card-actions .btn-secondary, .mcp-user-card .btn-secondary { font-size: 13px; }
+.mcp-user-card-push { margin-left: auto; }

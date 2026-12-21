@@ -14,7 +14,7 @@ assistants ; elle **remet une pièce au dossier** (une synthèse, un tableau, un
 Word…) que les étapes suivantes reprennent. Vous **validez** là où il le faut, et vous obtenez un
 **livrable** à la fin.
 
-![L'éditeur du workflow « Trier les demandes reçues par email », publié en version 1, avec Versions, Lancements, Réglages, Lancer et Publier en haut. Le rail descend du Départ (un email arrive) à « Comprendre la demande », qui remet la Fiche de la demande, puis à « Aiguiller la demande », où MIA choisit parmi quatre voies : Demande de devis, Réclamation, Prise de rendez-vous et Rien à traiter, chacune avec ses briques — étapes de MIA, actions dans Gmail ou Google Tasks à approuver, notification — et un bouton Ajouter.](../../images/workflow-editeur.png)
+![L'éditeur du workflow « Trier les demandes reçues par email », publié en version 1, avec Versions en haut à droite ; dessous, la corbeille, Lancements, Réglages, Améliorer avec MIA, Lancer et Publier. Le rail descend du Départ (un email arrive) à « Comprendre la demande », qui remet la Fiche de la demande, puis à « Aiguiller la demande », où MIA choisit parmi quatre voies : Demande de devis, Réclamation, Prise de rendez-vous et Rien à traiter, chacune avec ses briques — étapes de MIA, actions dans Gmail ou Google Tasks à approuver, notification — et un bouton Ajouter.](../../images/workflow-editeur.png)
 
 ## Avant de commencer
 
@@ -86,6 +86,10 @@ Word…) que les étapes suivantes reprennent. Vous **validez** là où il le fa
   **publiée** s'exécute. Vous pouvez donc retoucher un workflow sans crainte : les exécutions en
   cours gardent la version avec laquelle elles sont parties, et chaque version publiée se revoit
   (bouton **Versions**) — le brouillon peut repartir de l'une d'elles.
+- **MIA peut l'améliorer.** **Améliorer avec MIA** (en haut de l'éditeur) : choisissez jusqu'à trois
+  critères (qualité, crédits, rapidité, fiabilité, contrôle, simplicité), MIA relit le workflow et
+  ses derniers lancements et propose des changements précis ; vous acceptez ou refusez chacun en
+  voyant le résultat sur le rail, et seul le brouillon change.
 - **Tout est vérifié avant de partir.** Au lancement, MIA vérifie que le workflow pourra aller au
   bout (un compte relié, un outil en service) : sinon, rien ne démarre et la fenêtre dit quoi régler.
 - **Rien ne part sans vous, sauf si vous l'avez décidé.** Une étape lit et rédige ; elle n'agit dans
@@ -129,6 +133,7 @@ Word…) que les étapes suivantes reprennent. Vous **validez** là où il le fa
 | Lancer un workflow à l'arrivée d'un email, d'un fichier, d'un appel ou à la fin d'un autre | [Démarrer sur un évènement](demarrer-sur-un-evenement.md) |
 | Envoyer le livrable par email, dans Drive, dans Slack, dans une base ou dans une table | [Envoyer le livrable](envoyer-le-livrable.md) |
 | Lire une table de vos bases en entier, la parcourir ligne par ligne, y écrire le résultat | [Utiliser des tables dans un workflow](utiliser-des-tables.md) |
+| Faire relire un workflow par MIA selon vos critères, et appliquer ses propositions une à une | [Améliorer un workflow avec MIA](ameliorer-avec-mia.md) |
 | Réessayer seul, ignorer une brique, reprendre ou refaire une exécution | [Reprendre après une erreur](reprendre-apres-une-erreur.md) |
 | Retrouver chaque lancement, relire ce que chaque brique a fait, remis ou raté, et le relancer | [Revoir l'historique des exécutions](revoir-l-historique.md) |
 | Retirer définitivement un workflow dont vous n'avez plus besoin | [Supprimer un workflow](supprimer-un-workflow.md) |

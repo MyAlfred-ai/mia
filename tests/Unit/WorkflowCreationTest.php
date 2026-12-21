@@ -416,7 +416,8 @@ final class WorkflowCreationTest extends TestCase
         $this->assertSame('map', WorkflowCreations::jobType('map'));
 
         $chat = self::src('src/Controllers/ChatController.php');
-        $imagine = substr($chat, (int)strpos($chat, 'public function runImagine('), 9000);
+        $from    = (int)strpos($chat, 'public function runImagine(');
+        $imagine = substr($chat, $from, (int)strpos($chat, "\n    public function ", $from + 10) - $from);
         $this->assertStringContainsString('WorkflowCreations::sourceImages($workflow, $userId)', $imagine, 'Images de départ relues dans le dossier.');
         $this->assertStringContainsString("\$this->prepareImageRequest(\$conv, [], \$prompt, \$images !== [], [], null, (string)(\$workflow['context'] ?? ''))", $imagine, 'Contexte : les pièces, pas la conversation.');
         $this->assertStringContainsString('$tool = ImageOptions::applyTo($tool, $workflow !== null', $imagine, 'Format, fond et fichier de la brique par-dessus l’outil.');

@@ -17,7 +17,7 @@ final class ConnectorRegistryTest extends TestCase
     public function testLesConnecteursSontCatalogues(): void
     {
         $this->assertSame(
-            ['web', 'drive', 'gmail', 'calendar', 'tasks', 'outlook', 'mscalendar', 'mstodo', 'teams', 'slack'],
+            ['web', 'drive', 'gmail', 'calendar', 'tasks', 'outlook', 'mscalendar', 'mstodo', 'teams', 'sharepoint', 'slack'],
             ConnectorRegistry::keys(),
             "L'ordre du catalogue est celui du menu « + » du chat."
         );
@@ -237,12 +237,12 @@ final class ConnectorRegistryTest extends TestCase
     public function testLeCatalogueDistingueLesSurfaces(): void
     {
         $this->assertSame(
-            ['web', 'drive', 'gmail', 'calendar', 'tasks', 'outlook', 'mscalendar', 'mstodo', 'teams', 'slack'],
+            ['web', 'drive', 'gmail', 'calendar', 'tasks', 'outlook', 'mscalendar', 'mstodo', 'teams', 'sharepoint', 'slack'],
             ConnectorRegistry::keys(),
             'keys() reste le périmètre du chat : menu « + », expressions, état par utilisateur.'
         );
         $this->assertSame(
-            ['web', 'drive', 'gmail', 'calendar', 'tasks', 'outlook', 'mscalendar', 'mstodo', 'teams', 'slack', 'onedrive'],
+            ['web', 'drive', 'gmail', 'calendar', 'tasks', 'outlook', 'mscalendar', 'mstodo', 'teams', 'sharepoint', 'slack', 'onedrive'],
             ConnectorRegistry::allKeys(),
             'allKeys() couvre aussi les connecteurs hors chat — le périmètre de la page d\'administration.'
         );
@@ -317,13 +317,13 @@ final class ConnectorRegistryTest extends TestCase
     {
         $gabarit = (string)file_get_contents(ROOT . '/templates/settings/connections.php');
 
-        // Une carte masquée annonce pourquoi, et propose le retrait. Dix
+        // Une carte masquée annonce pourquoi, et propose le retrait. Onze
         // boutons en dur (un par carte masquée) + celui de la closure
-        // $removeExpired, qui sert les dix cartes quand la connexion a expiré
+        // $removeExpired, qui sert les onze cartes quand la connexion a expiré
         // (cf. ConnectorReconnectBadgeTest).
         $this->assertStringContainsString('$connectorHiddenNotice', $gabarit);
         $this->assertSame(
-            11,
+            12,
             substr_count($gabarit, "te('Retirer cette connexion')"),
             'Chaque connecteur à connexion doit proposer le retrait de son jeton une fois masqué.'
         );

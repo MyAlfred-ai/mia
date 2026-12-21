@@ -1,0 +1,424 @@
+[
+    {
+        "name": "deux",
+        "text": "Corps.\n\nSources:\n1. [Titre A](https://a.example.org/x)\n2. [Titre B](https://b.example.org/y)\n",
+        "body": "Corps.",
+        "items": [
+            {
+                "n": 1,
+                "url": "https://a.example.org/x",
+                "title": "Titre A"
+            },
+            {
+                "n": 2,
+                "url": "https://b.example.org/y",
+                "title": "Titre B"
+            }
+        ]
+    },
+    {
+        "name": "blancs_finaux",
+        "text": "Corps.\n\nSources:\n1. [Titre A](https://a.example.org/x)\n  \n\t",
+        "body": "Corps.",
+        "items": [
+            {
+                "n": 1,
+                "url": "https://a.example.org/x",
+                "title": "Titre A"
+            }
+        ]
+    },
+    {
+        "name": "seul",
+        "text": "Sources:\n1. [Titre A](https://a.example.org/x)\n",
+        "body": "",
+        "items": [
+            {
+                "n": 1,
+                "url": "https://a.example.org/x",
+                "title": "Titre A"
+            }
+        ]
+    },
+    {
+        "name": "vingt",
+        "text": "Corps.\n\nSources:\n1. [T1](https://t1.example.org/)\n2. [T2](https://t2.example.org/)\n3. [T3](https://t3.example.org/)\n4. [T4](https://t4.example.org/)\n5. [T5](https://t5.example.org/)\n6. [T6](https://t6.example.org/)\n7. [T7](https://t7.example.org/)\n8. [T8](https://t8.example.org/)\n9. [T9](https://t9.example.org/)\n10. [T10](https://t10.example.org/)\n11. [T11](https://t11.example.org/)\n12. [T12](https://t12.example.org/)\n13. [T13](https://t13.example.org/)\n14. [T14](https://t14.example.org/)\n15. [T15](https://t15.example.org/)\n16. [T16](https://t16.example.org/)\n17. [T17](https://t17.example.org/)\n18. [T18](https://t18.example.org/)\n19. [T19](https://t19.example.org/)\n20. [T20](https://t20.example.org/)\n",
+        "body": "Corps.",
+        "items": [
+            {
+                "n": 1,
+                "url": "https://t1.example.org/",
+                "title": "T1"
+            },
+            {
+                "n": 2,
+                "url": "https://t2.example.org/",
+                "title": "T2"
+            },
+            {
+                "n": 3,
+                "url": "https://t3.example.org/",
+                "title": "T3"
+            },
+            {
+                "n": 4,
+                "url": "https://t4.example.org/",
+                "title": "T4"
+            },
+            {
+                "n": 5,
+                "url": "https://t5.example.org/",
+                "title": "T5"
+            },
+            {
+                "n": 6,
+                "url": "https://t6.example.org/",
+                "title": "T6"
+            },
+            {
+                "n": 7,
+                "url": "https://t7.example.org/",
+                "title": "T7"
+            },
+            {
+                "n": 8,
+                "url": "https://t8.example.org/",
+                "title": "T8"
+            },
+            {
+                "n": 9,
+                "url": "https://t9.example.org/",
+                "title": "T9"
+            },
+            {
+                "n": 10,
+                "url": "https://t10.example.org/",
+                "title": "T10"
+            },
+            {
+                "n": 11,
+                "url": "https://t11.example.org/",
+                "title": "T11"
+            },
+            {
+                "n": 12,
+                "url": "https://t12.example.org/",
+                "title": "T12"
+            },
+            {
+                "n": 13,
+                "url": "https://t13.example.org/",
+                "title": "T13"
+            },
+            {
+                "n": 14,
+                "url": "https://t14.example.org/",
+                "title": "T14"
+            },
+            {
+                "n": 15,
+                "url": "https://t15.example.org/",
+                "title": "T15"
+            },
+            {
+                "n": 16,
+                "url": "https://t16.example.org/",
+                "title": "T16"
+            },
+            {
+                "n": 17,
+                "url": "https://t17.example.org/",
+                "title": "T17"
+            },
+            {
+                "n": 18,
+                "url": "https://t18.example.org/",
+                "title": "T18"
+            },
+            {
+                "n": 19,
+                "url": "https://t19.example.org/",
+                "title": "T19"
+            },
+            {
+                "n": 20,
+                "url": "https://t20.example.org/",
+                "title": "T20"
+            }
+        ]
+    },
+    {
+        "name": "numeros_espaces",
+        "text": "Corps.\n\nSources:\n1. [A](https://a.example.org/)\n3. [C](https://c.example.org/)\n",
+        "body": "Corps.",
+        "items": [
+            {
+                "n": 1,
+                "url": "https://a.example.org/",
+                "title": "A"
+            },
+            {
+                "n": 3,
+                "url": "https://c.example.org/",
+                "title": "C"
+            }
+        ]
+    },
+    {
+        "name": "adresse_parentheses",
+        "text": "Corps.\n\nSources:\n1. [Millau](https://fr.wikipedia.org/wiki/Millau_(Aveyron))\n",
+        "body": "Corps.",
+        "items": [
+            {
+                "n": 1,
+                "url": "https://fr.wikipedia.org/wiki/Millau_(Aveyron)",
+                "title": "Millau"
+            }
+        ]
+    },
+    {
+        "name": "titre_vide",
+        "text": "Corps.\n\nSources:\n1. [](https://a.example.org/)\n",
+        "body": "Corps.",
+        "items": [
+            {
+                "n": 1,
+                "url": "https://a.example.org/",
+                "title": ""
+            }
+        ]
+    },
+    {
+        "name": "https_majuscules",
+        "text": "Corps.\n\nSources:\n1. [A](HTTPS://A.example.org/)\n",
+        "body": "Corps.",
+        "items": [
+            {
+                "n": 1,
+                "url": "HTTPS://A.example.org/",
+                "title": "A"
+            }
+        ]
+    },
+    {
+        "name": "accents",
+        "text": "Réponse — été.\n\nSources:\n1. [Élysée « discours »](https://élysée.fr/discours)\n",
+        "body": "Réponse — été.",
+        "items": [
+            {
+                "n": 1,
+                "url": "https://élysée.fr/discours",
+                "title": "Élysée « discours »"
+            }
+        ]
+    },
+    {
+        "name": "note_apres",
+        "text": "Corps.\n\nSources:\n1. [Titre A](https://a.example.org/x)\n2. [Titre B](https://b.example.org/y)\n\n*[Réponse interrompue : le modèle a atteint sa longueur maximale de réponse — écrivez « continue » pour obtenir la suite]*",
+        "body": "Corps.\n\n*[Réponse interrompue : le modèle a atteint sa longueur maximale de réponse — écrivez « continue » pour obtenir la suite]*",
+        "items": [
+            {
+                "n": 1,
+                "url": "https://a.example.org/x",
+                "title": "Titre A"
+            },
+            {
+                "n": 2,
+                "url": "https://b.example.org/y",
+                "title": "Titre B"
+            }
+        ]
+    },
+    {
+        "name": "arret_anglais",
+        "text": "Body.\n\nSources:\n1. [Titre A](https://a.example.org/x)\n\n*[Response interrupted by the user]*\n",
+        "body": "Body.\n\n*[Response interrupted by the user]*",
+        "items": [
+            {
+                "n": 1,
+                "url": "https://a.example.org/x",
+                "title": "Titre A"
+            }
+        ]
+    },
+    {
+        "name": "deux_notes",
+        "text": "Corps.\n\nSources:\n1. [Titre A](https://a.example.org/x)\n\n*[n1]*\n\n*[n2]*",
+        "body": "Corps.\n\n*[n1]*\n\n*[n2]*",
+        "items": [
+            {
+                "n": 1,
+                "url": "https://a.example.org/x",
+                "title": "Titre A"
+            }
+        ]
+    },
+    {
+        "name": "trois_notes",
+        "text": "Corps.\n\nSources:\n1. [Titre A](https://a.example.org/x)\n\n*[n1]*\n\n*[n2]*\n\n*[n3]*",
+        "body": "Corps.\n\n*[n1]*\n\n*[n2]*\n\n*[n3]*",
+        "items": [
+            {
+                "n": 1,
+                "url": "https://a.example.org/x",
+                "title": "Titre A"
+            }
+        ]
+    },
+    {
+        "name": "quatre_notes",
+        "text": "Corps.\n\nSources:\n1. [Titre A](https://a.example.org/x)\n\n*[n1]*\n\n*[n2]*\n\n*[n3]*\n\n*[n4]*",
+        "body": "Corps.\n\nSources:\n1. [Titre A](https://a.example.org/x)\n\n*[n1]*\n\n*[n2]*\n\n*[n3]*\n\n*[n4]*",
+        "items": []
+    },
+    {
+        "name": "seul_puis_note",
+        "text": "Sources:\n1. [Titre A](https://a.example.org/x)\n\n*[Response interrupted by the user]*",
+        "body": "*[Response interrupted by the user]*",
+        "items": [
+            {
+                "n": 1,
+                "url": "https://a.example.org/x",
+                "title": "Titre A"
+            }
+        ]
+    },
+    {
+        "name": "note_avant",
+        "text": "Corps.\n\n*[Réponse interrompue : le modèle a atteint sa longueur maximale de réponse — écrivez « continue » pour obtenir la suite]*\n\nSources:\n1. [Titre A](https://a.example.org/x)\n",
+        "body": "Corps.\n\n*[Réponse interrompue : le modèle a atteint sa longueur maximale de réponse — écrivez « continue » pour obtenir la suite]*",
+        "items": [
+            {
+                "n": 1,
+                "url": "https://a.example.org/x",
+                "title": "Titre A"
+            }
+        ]
+    },
+    {
+        "name": "milieu",
+        "text": "Intro.\n\nSources:\n1. [A](https://a.example.org/)\n2. [B](https://b.example.org/)\n\nEt la suite de la réponse.",
+        "body": "Intro.\n\nSources:\n1. [A](https://a.example.org/)\n2. [B](https://b.example.org/)\n\nEt la suite de la réponse.",
+        "items": []
+    },
+    {
+        "name": "milieu_puis_final",
+        "text": "Intro.\n\nSources:\n1. [A](https://a.example.org/)\n2. [B](https://b.example.org/)\n\nEt la suite de la réponse.\n\nSources:\n1. [Vraie source](https://vraie.example.org/)\n",
+        "body": "Intro.\n\nSources:\n1. [A](https://a.example.org/)\n2. [B](https://b.example.org/)\n\nEt la suite de la réponse.",
+        "items": [
+            {
+                "n": 1,
+                "url": "https://vraie.example.org/",
+                "title": "Vraie source"
+            }
+        ]
+    },
+    {
+        "name": "note_sans_bloc",
+        "text": "Corps.\n\n*[Réponse interrompue : le modèle a atteint sa longueur maximale de réponse — écrivez « continue » pour obtenir la suite]*",
+        "body": "Corps.\n\n*[Réponse interrompue : le modèle a atteint sa longueur maximale de réponse — écrivez « continue » pour obtenir la suite]*",
+        "items": []
+    },
+    {
+        "name": "texte_apres_bloc",
+        "text": "Corps.\n\nSources:\n1. [Titre A](https://a.example.org/x)\n\nEt encore une phrase.",
+        "body": "Corps.\n\nSources:\n1. [Titre A](https://a.example.org/x)\n\nEt encore une phrase.",
+        "items": []
+    },
+    {
+        "name": "flux_en_direct",
+        "text": "Corps.\n\nSources:\n1. [Titre A](https://a.example.org/x)\n\n\n*[Réponse interrompue : x]*",
+        "body": "Corps.\n\n\n*[Réponse interrompue : x]*",
+        "items": [
+            {
+                "n": 1,
+                "url": "https://a.example.org/x",
+                "title": "Titre A"
+            }
+        ]
+    },
+    {
+        "name": "blancs_avant_note",
+        "text": "Corps.\n\nSources:\n1. [Titre A](https://a.example.org/x) \n\t\n\n*[Response interrupted by the user]*",
+        "body": "Corps. \n\t\n\n*[Response interrupted by the user]*",
+        "items": [
+            {
+                "n": 1,
+                "url": "https://a.example.org/x",
+                "title": "Titre A"
+            }
+        ]
+    },
+    {
+        "name": "note_sur_deux_lignes",
+        "text": "Corps.\n\nSources:\n1. [Titre A](https://a.example.org/x)\n\n*[début\nfin]*",
+        "body": "Corps.\n\nSources:\n1. [Titre A](https://a.example.org/x)\n\n*[début\nfin]*",
+        "items": []
+    },
+    {
+        "name": "note_non_italique",
+        "text": "Corps.\n\nSources:\n1. [Titre A](https://a.example.org/x)\n\n[Note]",
+        "body": "Corps.\n\nSources:\n1. [Titre A](https://a.example.org/x)\n\n[Note]",
+        "items": []
+    },
+    {
+        "name": "desordre",
+        "text": "Corps.\n\nSources:\n2. [A](https://a.example.org/)\n1. [B](https://b.example.org/)\n",
+        "body": "Corps.\n\nSources:\n2. [A](https://a.example.org/)\n1. [B](https://b.example.org/)\n",
+        "items": []
+    },
+    {
+        "name": "mal_forme",
+        "text": "Corps.\n\nSources:\n1. [A](https://a.example.org/)\n- B\n",
+        "body": "Corps.\n\nSources:\n1. [A](https://a.example.org/)\n- B\n",
+        "items": []
+    },
+    {
+        "name": "vingt_et_une",
+        "text": "Corps.\n\nSources:\n1. [T1](https://t1.example.org/)\n2. [T2](https://t2.example.org/)\n3. [T3](https://t3.example.org/)\n4. [T4](https://t4.example.org/)\n5. [T5](https://t5.example.org/)\n6. [T6](https://t6.example.org/)\n7. [T7](https://t7.example.org/)\n8. [T8](https://t8.example.org/)\n9. [T9](https://t9.example.org/)\n10. [T10](https://t10.example.org/)\n11. [T11](https://t11.example.org/)\n12. [T12](https://t12.example.org/)\n13. [T13](https://t13.example.org/)\n14. [T14](https://t14.example.org/)\n15. [T15](https://t15.example.org/)\n16. [T16](https://t16.example.org/)\n17. [T17](https://t17.example.org/)\n18. [T18](https://t18.example.org/)\n19. [T19](https://t19.example.org/)\n20. [T20](https://t20.example.org/)\n21. [T21](https://t21.example.org/)\n",
+        "body": "Corps.\n\nSources:\n1. [T1](https://t1.example.org/)\n2. [T2](https://t2.example.org/)\n3. [T3](https://t3.example.org/)\n4. [T4](https://t4.example.org/)\n5. [T5](https://t5.example.org/)\n6. [T6](https://t6.example.org/)\n7. [T7](https://t7.example.org/)\n8. [T8](https://t8.example.org/)\n9. [T9](https://t9.example.org/)\n10. [T10](https://t10.example.org/)\n11. [T11](https://t11.example.org/)\n12. [T12](https://t12.example.org/)\n13. [T13](https://t13.example.org/)\n14. [T14](https://t14.example.org/)\n15. [T15](https://t15.example.org/)\n16. [T16](https://t16.example.org/)\n17. [T17](https://t17.example.org/)\n18. [T18](https://t18.example.org/)\n19. [T19](https://t19.example.org/)\n20. [T20](https://t20.example.org/)\n21. [T21](https://t21.example.org/)\n",
+        "items": []
+    },
+    {
+        "name": "pas_http",
+        "text": "Corps.\n\nSources:\n1. [A](javascript:alert(1))\n",
+        "body": "Corps.\n\nSources:\n1. [A](javascript:alert(1))\n",
+        "items": []
+    },
+    {
+        "name": "numero_zero",
+        "text": "Corps.\n\nSources:\n0. [A](https://a.example.org/)\n",
+        "body": "Corps.\n\nSources:\n0. [A](https://a.example.org/)\n",
+        "items": []
+    },
+    {
+        "name": "espace_insecable_dans_adresse",
+        "text": "Corps.\n\nSources:\n1. [A](https://a.example.org/x y)\n",
+        "body": "Corps.\n\nSources:\n1. [A](https://a.example.org/x y)\n",
+        "items": []
+    },
+    {
+        "name": "crochet_dans_titre",
+        "text": "Corps.\n\nSources:\n1. [A [b]](https://a.example.org/)\n",
+        "body": "Corps.\n\nSources:\n1. [A [b]](https://a.example.org/)\n",
+        "items": []
+    },
+    {
+        "name": "crlf",
+        "text": "Corps.\r\n\r\nSources:\r\n1. [A](https://a.example.org/)\r\n",
+        "body": "Corps.\r\n\r\nSources:\r\n1. [A](https://a.example.org/)\r\n",
+        "items": []
+    },
+    {
+        "name": "tete_seule",
+        "text": "Corps.\n\nSources:\n",
+        "body": "Corps.\n\nSources:\n",
+        "items": []
+    },
+    {
+        "name": "vide",
+        "text": "",
+        "body": "",
+        "items": []
+    }
+]

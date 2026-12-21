@@ -91,6 +91,21 @@ class UserDriveService extends GoogleUserApiService
     private const CONTENT_PAGE = 100;
 
     /**
+     * Champs demandés par la RECHERCHE (pas par le listing d'un dossier, qui
+     * reste léger) : de quoi distinguer deux fichiers proches — qui l'a créé,
+     * qui l'a touché en dernier, quand on l'a ouvert — et un lien à citer.
+     */
+    private const SEARCH_FIELDS = 'id,name,mimeType,modifiedTime,size,webViewLink,viewedByMeTime,'
+        . 'owners(displayName,emailAddress),lastModifyingUser(displayName)';
+
+    /** Fichiers récents : ordre demandé → clé `orderBy` de files.list. */
+    public const RECENT_ORDER_BY = [
+        'consultes'        => 'recency desc',
+        'modifies_par_moi' => 'modifiedByMeTime desc',
+        'modifies'         => 'modifiedTime desc',
+    ];
+
+    /**
      * Mots vides retirés des requêtes. Ils ne trient rien et, joints par `and`,
      * ils EXCLUENT : « le compte rendu de la réunion » ne devait pas exiger que
      * le nom du fichier contienne « le », « de » et « la ».
@@ -242,6 +257,30 @@ class UserDriveService extends GoogleUserApiService
             return null;
         }
         return FileExtractor::readerFor($mime, $name);
+    }
+
+    /**
+     * Un fichier de ce type se lit-il avec `lire_google_drive` ? Même règle
+     * que la recherche par l'API, partagée avec la recherche par le serveur
+     * MCP (DriveMcp) : un résultat ne doit pas se dire lisible d'un côté et
+     * pas de l'autre.
+     */
+    public static function isReadableFile(string $mime, string $name): bool
+    {
+        return isset(self::EXPORT_MAP[$mime]) || self::readMime($mime, $name) !== null;
+    }
+
+    /**
+     * La DERNIÈRE recherche a-t-elle été signalée incomplète par Google
+     * (`incompleteSearch` : Drive partagés trop nombreux pour un seul
+     * corpus) ? Sans ce signal, un fichier absent des résultats passait pour
+     * absent du Drive.
+     */
+    private bool $lastSearchIncomplete = false;
+
+    public function lastSearchIncomplete(): bool
+    {
+        return $this->lastSearchIncomplete;
     }
 
     /** Identifiant réel du dossier racine, résolu à la demande (cf. resolveRootAlias). */
@@ -526,26 +565,34 @@ class UserDriveService extends GoogleUserApiService
      * introuvable, et les inclure sans le dire faisait conclure au modèle qu'il
      * n'y avait rien à en tirer.
      *
-     * Retour : liste `{id, nom, type, modifie, taille, lisible, dossier}` triée
+     * Retour : liste `{id, nom, type, modifie, taille, lisible, dossier}` (+
+     * propriétaire, dernier modificateur, lien quand Google les donne) triée
      * par pertinence puis par date de modification décroissante.
+     *
+     * `$filterClause` = filtres déjà écrits dans le langage de l'API
+     * (DriveSearchFilters::restClauses) : période, nature, propriétaire… Avec
+     * des filtres ou un dossier, la requête peut être VIDE : « les PDF
+     * modifiés cette semaine » ne porte aucun mot-clé.
      * Throw RuntimeException à message FR.
      */
-    public function search(string $query, int $limit = 10, string $dansDossier = '', string $type = ''): array
+    public function search(string $query, int $limit = 10, string $dansDossier = '', string $type = '', string $filterClause = ''): array
     {
-        $query = trim($query);
-        if ($query === '') {
+        $query        = trim($query);
+        $filterClause = trim($filterClause);
+        $this->lastSearchIncomplete = false;
+        if ($query === '' && $filterClause === '' && trim($dansDossier) === '') {
             throw new \RuntimeException('Requête de recherche vide.');
         }
         $limit  = max(1, min(20, $limit));
-        $tokens = self::searchTokens($query);
-        if ($tokens === []) {
+        $tokens = $query === '' ? [] : self::searchTokens($query);
+        if ($tokens === [] && $query !== '') {
             // Requête réduite à des mots vides ou à de la ponctuation : on
             // retombe sur la chaîne brute plutôt que de ne rien chercher.
             $tokens = [['brut' => $query, 'norme' => self::normalizeForSearch($query)]];
         }
 
         $vise  = $limit * 3; // marge pour le tri par pertinence avant découpe
-        $extra = self::typeClause($type);
+        $extra = implode(' and ', array_filter([self::typeClause($type), $filterClause], static fn(string $c): bool => $c !== ''));
 
         // Périmètre demandé : on ne cherche PLUS dans tout le Drive. Un point
         // d'entrée donné par l'utilisateur est une information plus sûre que
@@ -554,6 +601,13 @@ class UserDriveService extends GoogleUserApiService
         // connu.
         if (trim($dansDossier) !== '') {
             return $this->searchInFolder($tokens, trim($dansDossier), $limit, $vise, $extra);
+        }
+
+        // Filtres seuls, sans mot-clé : la liste des fichiers qui y répondent,
+        // les plus récemment modifiés d'abord. Ni passe « contenu » (même
+        // requête), ni balayage par nom (il n'y a pas de nom à chercher).
+        if ($tokens === []) {
+            return self::describeAll($this->listFiles(self::buildTokenQuery([], true, $extra), $limit), $limit);
         }
 
         // PASSE NOM, toujours jouée et fusionnée EN PREMIER.
@@ -576,7 +630,10 @@ class UserDriveService extends GoogleUserApiService
             $rows = self::mergeById($rows, $this->listFiles(self::buildTokenQuery($tokens, false, $extra), self::CONTENT_PAGE));
         }
 
-        if ($rows === []) {
+        // Le balayage local ne sait filtrer que par nom : avec des filtres
+        // (période, propriétaire…), il rendrait des fichiers qui n'y répondent
+        // pas. Le modèle est invité à les desserrer plutôt.
+        if ($rows === [] && $filterClause === '') {
             $rows = $this->scanFiles($tokens, self::scanMime($type), $type === 'fichier', $vise);
         }
         // Rien trouvé, ET la lecture n'est pas accordée : le Drive n'est pas
@@ -658,7 +715,9 @@ class UserDriveService extends GoogleUserApiService
             // Nom d'abord ici aussi : dans un dossier de projet, tout le monde
             // « mentionne » le sujet, seul le nom désigne.
             $rows = $this->listFiles(self::buildTokenQuery($tokens, true, $clause, true), $vise);
-            $rows = self::mergeById($rows, $this->listFiles(self::buildTokenQuery($tokens, true, $clause), $vise));
+            if ($tokens !== []) {
+                $rows = self::mergeById($rows, $this->listFiles(self::buildTokenQuery($tokens, true, $clause), $vise));
+            }
             if ($rows === [] && count($tokens) > 1) {
                 $rows = $this->listFiles(self::buildTokenQuery($tokens, false, $clause), $vise);
             }
@@ -706,6 +765,24 @@ class UserDriveService extends GoogleUserApiService
             $out[] = self::describeFile($f);
         }
         return $out;
+    }
+
+    /**
+     * Fichiers récents de l'utilisateur (« le document d'hier », « ce que j'ai
+     * modifié ce matin ») : aucun mot-clé ne les désigne, seule la date. Ordre
+     * = clé de RECENT_ORDER_BY. Les dossiers sont écartés.
+     *
+     * @return list<array>
+     */
+    public function recentFiles(int $limit = 10, string $order = 'consultes'): array
+    {
+        $limit = max(1, min(20, $limit));
+        $rows  = $this->listFiles(
+            "trashed=false and mimeType!='" . self::MIME_FOLDER . "'",
+            $limit,
+            self::RECENT_ORDER_BY[$order] ?? self::RECENT_ORDER_BY['consultes']
+        );
+        return self::describeAll($rows, $limit);
     }
 
     /**
@@ -951,9 +1028,28 @@ class UserDriveService extends GoogleUserApiService
             'modifie' => (string)($f['modifiedTime'] ?? ''),
             'taille'  => isset($f['size']) ? (int)$f['size'] : null,
             'dossier' => $isFolder,
-            'lisible' => !$isFolder && (isset(self::EXPORT_MAP[$mime])
-                || self::readMime($mime, (string)($f['name'] ?? '')) !== null),
+            'lisible' => !$isFolder && self::isReadableFile($mime, (string)($f['name'] ?? '')),
+        ] + self::describeExtras($f);
+    }
+
+    /**
+     * Ce que la recherche demande EN PLUS du nom (cf. SEARCH_FIELDS) :
+     * propriétaire, dernier modificateur, lien, dernière consultation —
+     * de quoi choisir entre deux fichiers proches sans les ouvrir. Clés vides
+     * omises : le listing d'un dossier, qui ne les demande pas, reste léger.
+     */
+    private static function describeExtras(array $f): array
+    {
+        $owner = is_array($f['owners'][0] ?? null) ? $f['owners'][0] : [];
+        $extra = [
+            'proprietaire' => trim((string)($owner['displayName'] ?? '')) !== ''
+                ? trim((string)$owner['displayName'])
+                : trim((string)($owner['emailAddress'] ?? '')),
+            'modifie_par'  => trim((string)($f['lastModifyingUser']['displayName'] ?? '')),
+            'consulte'     => (string)($f['viewedByMeTime'] ?? ''),
+            'lien'         => preg_match('#^https://[^\s"<>]+$#', (string)($f['webViewLink'] ?? '')) === 1 ? (string)$f['webViewLink'] : '',
         ];
+        return array_filter($extra, static fn(string $v): bool => $v !== '');
     }
 
     /**
@@ -1001,10 +1097,16 @@ class UserDriveService extends GoogleUserApiService
             'corpora'  => 'allDrives',
             'includeItemsFromAllDrives' => 'true',
             'supportsAllDrives'         => 'true',
-            'fields'   => 'files(id,name,mimeType,modifiedTime,size)',
+            // `incompleteSearch` n'est renvoyé que s'il est DEMANDÉ : sans lui,
+            // une recherche tronquée sur de nombreux Drive partagés se lisait
+            // comme une recherche complète.
+            'fields'   => 'incompleteSearch,files(' . self::SEARCH_FIELDS . ')',
             'orderBy'  => $orderBy,
             'pageSize' => (string)max(1, min(1000, $limit)),
         ]);
+        if (!empty($data['incompleteSearch'])) {
+            $this->lastSearchIncomplete = true;
+        }
         return array_values(array_filter(
             (array)($data['files'] ?? []),
             static fn($f): bool => is_array($f)
@@ -2814,8 +2916,8 @@ class UserDriveService extends GoogleUserApiService
         return null;
     }
 
-    /** Libellé FR court d'un MIME pour le LLM et les messages d'erreur. */
-    private static function humanType(string $mime): string
+    /** Libellé FR court d'un MIME pour le LLM et les messages d'erreur (partagé avec DriveMcp). */
+    public static function humanType(string $mime): string
     {
         return match (true) {
             $mime === 'application/vnd.google-apps.document'     => 'Google Docs',

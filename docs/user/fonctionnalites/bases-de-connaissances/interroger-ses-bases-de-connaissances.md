@@ -32,8 +32,11 @@ Pendant la réponse, l'étape **Recherche dans les bases de connaissances…** s
 ligne reste au-dessus de la réponse : elle nomme les bases interrogées, en distinguant celles que vous
 avez ajoutées de celles de l'assistant.
 
-MIA fonde sa réponse sur les extraits les plus proches de votre question, et peut citer le document
-d'où ils viennent.
+MIA fonde sa réponse sur les extraits les plus proches de votre question — seulement ceux qui s'en
+approchent vraiment, pas un lot fixe par base — et indique de quel document vient une information
+importante. Si les bases ne contiennent pas la réponse, elle le dit au lieu de compléter de mémoire.
+Une question courte comme « et la durée ? » est cherchée avec votre question précédente, pour retrouver
+les passages du bon document. Un simple « merci » ou « ok » ne déclenche aucune recherche.
 
 ## Ce qu'il faut savoir
 

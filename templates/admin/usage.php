@@ -181,12 +181,21 @@
         <div class="usage-kpi" title="<?= te("Temps entre l'envoi et la fin de la réponse, réponses abouties") ?>">
             <span class="usage-kpi-label"><?= te('Temps de réponse') ?></span>
             <span class="usage-kpi-value"><?= htmlspecialchars($ms($ov['median_ms'])) ?></span>
-            <span class="usage-kpi-sub"><?= $ov['p90_ms'] !== null ? te('9 sur 10 sous {temps}', ['temps' => $ms($ov['p90_ms'])]) : te('médiane') ?></span>
+            <span class="usage-kpi-sub"><?= ($ov['first_median_ms'] ?? null) !== null
+                ? te('premier mot en {temps}', ['temps' => $ms($ov['first_median_ms'])])
+                : ($ov['p90_ms'] !== null ? te('9 sur 10 sous {temps}', ['temps' => $ms($ov['p90_ms'])]) : te('médiane')) ?></span>
         </div>
         <div class="usage-kpi<?= ($ov['regen_rate'] ?? 0) >= 10 ? ' is-warn' : '' ?>" title="<?= te("Régénérations ÷ réponses : une réponse relancée est souvent une réponse qui n'a pas convenu") ?>">
             <span class="usage-kpi-label"><?= te('Réponses relancées') ?></span>
             <span class="usage-kpi-value"><?= htmlspecialchars($pct($ov['regen_rate'])) ?></span>
             <span class="usage-kpi-sub"><?= te('par « Regénérer »') ?></span>
+        </div>
+        <div class="usage-kpi" title="<?= te("Part de l'entrée des réponses relue en cache chez le fournisseur : facturée bien moins cher et servie plus vite") ?>">
+            <span class="usage-kpi-label"><?= te('Entrée relue en cache') ?></span>
+            <span class="usage-kpi-value"><?= htmlspecialchars($pct($ov['cache_rate'] ?? null)) ?></span>
+            <span class="usage-kpi-sub"><?= ($ov['input_avg'] ?? null) !== null
+                ? te('{n} jetons par réponse', ['n' => Format::tokens((int)$ov['input_avg'])])
+                : te('sur la période') ?></span>
         </div>
         <div class="usage-kpi<?= ($ov['error_rate'] ?? 0) >= 5 ? ' is-warn' : '' ?>" title="<?= te("Réponses terminées par un encadré d'erreur (fournisseur saturé, crédit épuisé, contexte trop long…)") ?>">
             <span class="usage-kpi-label"><?= te('Réponses en erreur') ?></span>

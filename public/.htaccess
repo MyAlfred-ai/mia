@@ -11,6 +11,17 @@ Options -Indexes
     # Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
 </IfModule>
 
+# SVG servis tels quels (logos, icônes, avatars) : ouvert directement à son
+# adresse, un SVG est un DOCUMENT et exécuterait son script dans l'origine de
+# MIA (logo déposé, archive de sauvegarde retouchée). En bac à sable, même
+# politique que les captures d'aide (HelpImageController) ; une image affichée
+# par <img> ou en masque CSS n'en est pas affectée.
+<IfModule mod_headers.c>
+    <FilesMatch "\.svgz?$">
+        Header set Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+    </FilesMatch>
+</IfModule>
+
 # Bloquer l'accès aux fichiers sensibles dans public/
 <FilesMatch "\.(env|sql|log|sqlite)$">
     Order deny,allow
@@ -55,6 +66,12 @@ RewriteEngine On
 # PHP, Apache ne le transmet pas : il passe par une variable d'environnement.
 RewriteCond %{HTTP:Authorization} .
 RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+# Aucun script dans les dossiers de fichiers (avatars, logos, médias…) :
+# Apache sert un fichier existant sans passer par l'application, et un `.php`
+# déposé là (archive de sauvegarde piégée, envoi détourné) serait exécuté.
+# Refusé AVANT toute autre règle — seul public/index.php s'exécute.
+RewriteRule ^(assets|downloads)/.*\.(php[0-9]?|phtml|pht|phar|phps)(/|$) - [F,L,NC]
 
 # Médias générés (images/vidéos) : servis sous contrôle d'accès par
 # MediaController, JAMAIS en statique. Cette règle passe AVANT la condition

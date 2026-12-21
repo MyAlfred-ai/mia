@@ -22,7 +22,7 @@ dans le chat ; vous l'éteignez ou le rallumez ensuite selon vos besoins :
 2. Sur la carte du service, cliquez **Connecter mon Google Drive** — ou **Connecter mon Gmail**,
    **Connecter mon Google Agenda**, **Connecter mes tâches Google**, **Connecter mon Outlook**,
    **Connecter mon calendrier Outlook**, **Connecter Microsoft To Do**, **Connecter Microsoft Teams**,
-   **Connecter mon Slack**.
+   **Connecter SharePoint**, **Connecter mon Slack**.
 3. Choisissez votre compte sur l'écran de Google, de Microsoft ou de Slack.
 4. **Laissez toutes les cases cochées** sur l'écran de consentement. Elles se décochent une à une, et
    chaque case oubliée retire en silence une capacité. Côté Microsoft, cet écran n'apparaît pas si
@@ -45,6 +45,7 @@ accordé :
 | Outlook | **Lecture**, **Brouillons**, **Envoi** |
 | Microsoft To Do | **Lecture**, **Création et modification de tâches** |
 | Microsoft Teams | **Conversations**, **Canaux**, **Publication de messages** |
+| SharePoint | **Recherche et lecture**, **Modifications et suppressions approuvées** |
 | Slack | **Recherche**, **Lecture**, **Publication**, **Message direct**, **Fichiers joints** |
 
 Un badge avec un tiret à la place du ✓ signale une autorisation manquante : **Reconnecter et
@@ -55,7 +56,7 @@ MIA peut s'en servir dès votre prochain message. Vous pouvez l'éteindre ; il r
 une nouvelle connexion le rallume. Si le modèle de la conversation ne sait pas se servir des
 connecteurs, il s'allume dès que vous revenez à un modèle qui le sait.
 
-**Outlook, le calendrier Outlook, Microsoft To Do et OneDrive** peuvent aussi l'exiger, selon les
+**Outlook, le calendrier Outlook, Microsoft To Do, SharePoint et OneDrive** peuvent aussi l'exiger, selon les
 règles de votre organisation. Si Microsoft affiche « Approbation de l'administrateur requise »,
 transmettez la demande à votre administrateur ; une fois son accord donné pour toute l'organisation,
 relancez **Connecter mon…** : la connexion se fait sans écran d'autorisation.
@@ -90,7 +91,7 @@ administrateur Slack doit valider MIA avant que la connexion aboutisse.
 l'autorisation est en plus retirée côté Slack ; pour Microsoft, elle se retire depuis
 myaccount.microsoft.com.
 
-- Pour Outlook, le calendrier Outlook, Microsoft To Do et Microsoft Teams, Microsoft ne permet pas de révoquer l'autorisation depuis
+- Pour Outlook, le calendrier Outlook, Microsoft To Do, Microsoft Teams et SharePoint, Microsoft ne permet pas de révoquer l'autorisation depuis
   MIA : la page vous indique où le faire dans votre compte Microsoft.
 - Si une base de connaissances se synchronise **via votre connexion Google Drive**, elle cessera de
   se mettre à jour.

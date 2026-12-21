@@ -212,10 +212,9 @@ final class UsageLedgerTest extends DatabaseTestCase
         $this->assertFalse($u['priced']);
         $this->assertSame(1, $u['total_credits']);
 
-        // Recherche intégrée de DeepSeek (13/11/2026) : 0,75 $ les 1 000.
-        $d = CreditService::computeWebSearchCredits('deepseek::deepseek-flash', 4);
-        $this->assertTrue($d['priced']);
-        $this->assertEqualsWithDelta(4 * 0.75 / 1000 / self::FX, $d['cost_eur'], 0.0001);
+        // Recherche intégrée de DeepSeek : plus facturée depuis le 18/11/2026,
+        // aucun tarif au catalogue — et l'adaptateur n'en rapporte plus.
+        $this->assertNull(LlmCatalog::webSearchPricingUsdPer1k('deepseek', 'deepseek-flash'));
     }
 
     public function testOutilConfigureEtOutilSansTarif(): void

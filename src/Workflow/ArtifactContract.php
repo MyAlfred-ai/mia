@@ -237,8 +237,9 @@ final class ArtifactContract
             return self::fail("la réponse est vide ou en erreur");
         }
         if (WorkflowSpec::isCreationForm((string)$piece['form'])) {
-            // La demande d'une création (étape) : un texte, sans image collée ni enveloppe.
-            $brief = trim((string)preg_replace('/!\[[^\]]*\]\([^)]*\)/u', '', self::stripOuterFence($reply)));
+            // La demande d'une création (étape) : un texte, sans image collée ni enveloppe,
+            // ni les sources d'une recherche Internet (bloc « Sources: », numéros de Claude).
+            $brief = trim((string)preg_replace('/!\[[^\]]*\]\([^)]*\)/u', '', self::stripOuterFence(SourceList::stripBlock($reply, true))));
             return $brief === ''
                 ? self::fail("la réponse ne contient pas la demande à transmettre à l'outil de création")
                 : self::ok(['text' => mb_substr($brief, 0, $piece['form'] === 'image' ? self::BRIEF_IMAGE_CHARS : self::BRIEF_CHARS)]);
@@ -288,8 +289,10 @@ final class ArtifactContract
                 $format = (string)($piece['format'] ?? 'docx');
                 $raw = self::isRawFile($format);
                 if ($block === null && $raw) {
-                    // Un fichier brut sans nom de bloc : son seul bloc de code, sinon la réponse entière.
-                    $block = self::singleBlock($reply) ?? ['language' => '', 'source' => self::stripOuterFence($reply)];
+                    // Un fichier brut sans nom de bloc : son seul bloc de code, sinon la réponse
+                    // entière — sans le bloc « Sources: » d'une recherche Internet.
+                    $sans = SourceList::stripBlock($reply);
+                    $block = self::singleBlock($sans) ?? ['language' => '', 'source' => self::stripOuterFence($sans)];
                 }
                 if ($block === null) {
                     // Tolérance : une réponse sans bloc mais substantielle est le document.
@@ -435,11 +438,18 @@ final class ArtifactContract
     // Lecture de la réponse
     // ------------------------------------------------------------------
 
-    /** @return list<string> */
+    /**
+     * Éléments d'une liste (« - … », « 1. … »). Le bloc « Sources: » d'une
+     * réponse qui a cherché sur Internet et les numéros [n](adresse) que MIA
+     * pose après une phrase citée par Claude n'en sont pas : une boucle les
+     * paierait comme autant d'éléments.
+     *
+     * @return list<string>
+     */
     public static function listItems(string $reply): array
     {
         $items = [];
-        foreach (explode("\n", $reply) as $line) {
+        foreach (explode("\n", SourceList::stripBlock(str_replace(["\r\n", "\r"], "\n", $reply), true)) as $line) {
             if (preg_match('/^\s*(?:[-*•+]|\d+[.)])\s+(.+)$/u', $line, $m)) {
                 $item = trim(str_replace(['**', '__'], '', $m[1]));
                 if ($item !== '') {

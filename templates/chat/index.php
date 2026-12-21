@@ -15,6 +15,10 @@
     <link rel="stylesheet" href="/assets/css/files.css?v=<?= (int)$filesCssVersion ?>">
     <?php $choicesCssVersion = @filemtime(ROOT . '/public/assets/css/choices.css') ?: time(); ?>
     <link rel="stylesheet" href="/assets/css/choices.css?v=<?= (int)$choicesCssVersion ?>">
+    <?php $webSourcesCssVersion = @filemtime(ROOT . '/public/assets/css/web-sources.css') ?: time(); ?>
+    <link rel="stylesheet" href="/assets/css/web-sources.css?v=<?= (int)$webSourcesCssVersion ?>">
+    <?php $webFicheCssVersion = @filemtime(ROOT . '/public/assets/css/web-fiche.css') ?: time(); ?>
+    <link rel="stylesheet" href="/assets/css/web-fiche.css?v=<?= (int)$webFicheCssVersion ?>">
     <?php $workTablesCssVersion = @filemtime(ROOT . '/public/assets/css/work-tables.css') ?: time(); ?>
     <link rel="stylesheet" href="/assets/css/work-tables.css?v=<?= (int)$workTablesCssVersion ?>">
     <?php if (Workflow::canUse(Session::currentUser())): ?>
@@ -85,6 +89,14 @@
          un tiroir vide en permanence serait du bruit. Alimenté par
          GET /jobs/active, donc il voit AUSSI les générations lancées depuis un
          autre onglet ou un autre appareil. -->
+    <!-- Ce qui attend votre décision (favicon d'état orange) : lien vers la
+         conversation de la carte, ou l'exécution du workflow. Rempli par
+         chat.js depuis l'évènement mia:activity de favicon-status.js. -->
+    <a class="jobs-waiting" id="jobsWaiting" href="#" hidden>
+        <span class="jobs-waiting-dot" aria-hidden="true"></span>
+        <span class="jobs-waiting-label" id="jobsWaitingLabel"></span>
+        <span class="jobs-waiting-go"><?= te('Voir') ?></span>
+    </a>
     <div class="jobs-tray" id="jobsTray" hidden>
         <button type="button" class="jobs-tray-toggle" id="jobsTrayToggle"
                 aria-expanded="false" aria-controls="jobsTrayPanel">
@@ -853,6 +865,19 @@
                                             'connected' => !empty($teamsConnected),
                                         ];
                                     }
+                                    if (!empty($sharepointFeatureEnabled)) {
+                                        $connectorRows[] = [
+                                            'key'       => 'sharepoint',
+                                            'id'        => 'plusMenuSharePointRow',
+                                            'toggle'    => 'sharepointAccessToggle',
+                                            'label'     => t('Fichiers SharePoint'),
+                                            'icon'      => '<img src="/assets/img/sharepoint.svg" width="15" height="15" alt="">',
+                                            'hint'      => t('Recherche, lit et range vos fichiers et listes SharePoint'),
+                                            'title'     => t('Autoriser l\'assistant à rechercher et lire vos fichiers SharePoint'),
+                                            'connect'   => t('Connectez SharePoint (Réglages → Comptes connectés) pour activer cette option'),
+                                            'connected' => !empty($sharepointConnected),
+                                        ];
+                                    }
                                     if (!empty($slackFeatureEnabled)) {
                                         $connectorRows[] = [
                                             'key'       => 'slack',
@@ -866,6 +891,28 @@
                                             'connected' => !empty($slackConnected),
                                         ];
                                     }
+                                    // Connecteurs MCP personnalisés (déclarés par un administrateur) :
+                                    // reliés d'office (clé de l'organisation), ou par la personne
+                                    // (OAuth : à relier, ou à reconnecter). Nom et description =
+                                    // contenu d'instance, jamais traduits.
+                                    foreach (($mcpConnectorRows ?? []) as $mc) {
+                                        $mcId    = (int)$mc['id'];
+                                        $mcDesc  = trim((string)($mc['description'] ?? ''));
+                                        $mcColor = preg_match('/^#[0-9a-fA-F]{6}$/', (string)($mc['color'] ?? '')) === 1 ? (string)$mc['color'] : '#6366f1';
+                                        $connectorRows[] = [
+                                            'key'       => McpConnector::provider($mcId),
+                                            'id'        => 'plusMenuMcpRow' . $mcId,
+                                            'toggle'    => 'mcpAccessToggle' . $mcId,
+                                            'label'     => (string)$mc['name'],
+                                            'icon'      => '<span class="plus-menu-mcp" style="--mcp-c:' . $mcColor . '"><img src="/assets/img/mcp.svg" width="12" height="12" alt=""></span>',
+                                            'hint'      => $mcDesc !== '' ? mb_strimwidth($mcDesc, 0, 80, '…') : t('Connecteur MCP'),
+                                            'title'     => $mcDesc !== '' ? $mcDesc : (string)$mc['name'],
+                                            'connect'   => t('À relier dans Réglages → Comptes connectés'),
+                                            'connected' => !empty($mc['connected']),
+                                            'expired'   => !empty($mc['expired']),
+                                            'mcp_id'    => $mcId,
+                                        ];
+                                    }
                                 ?>
                                 <?php
                                     // Volet « Connecteurs », replié à chaque ouverture du menu (seule
@@ -877,13 +924,13 @@
                                     $foldRows = [];
                                     $linkRows = [];
                                     foreach ($connectorRows as $c) {
-                                        $expired = empty($c['connected']) && in_array($c['key'], $connectorsToReconnect ?? [], true);
+                                        $expired = empty($c['connected']) && (!empty($c['expired']) || in_array($c['key'], $connectorsToReconnect ?? [], true));
                                         if (!empty($c['connected']) || $expired) { $foldRows[] = $c; } else { $linkRows[] = $c; }
                                     }
                                     $foldExpired = count($foldRows) - count(array_filter($foldRows, static fn(array $c): bool => !empty($c['connected'])));
                                     $renderLinkRow = static function (array $rows): void {
                                         if ($rows === []) { return; }
-                                        $names = array_map(static fn(array $c): string => t(ConnectorRegistry::label($c['key'])), $rows);
+                                        $names = array_map(static fn(array $c): string => isset($c['mcp_id']) ? $c['label'] : t(ConnectorRegistry::label($c['key'])), $rows);
                                         ?>
                                 <li class="plus-menu-link-item" role="none">
                                     <a class="plus-menu-row plus-menu-link" id="plusMenuLinkRow" href="/settings/connections"
@@ -900,6 +947,8 @@
                                     // RELIÉS mais éteints deviennent activables par MIA elle-même, au
                                     // besoin. Ligne rendue seulement si l'administrateur le permet et
                                     // qu'au moins un connecteur est relié — sinon elle ne ferait rien.
+                                    // Un connecteur MCP de l'organisation compte aussi : MIA l'active
+                                    // à la demande, d'après ce qu'il couvre (ChatController::mcpAutoConnectors).
                                     $autoRowUseful = ConnectorRegistry::isAutoModeEnabled()
                                         && array_filter($connectorRows, static fn(array $c): bool => !empty($c['connected'])) !== [];
                                 ?>
@@ -954,8 +1003,8 @@
                                     // (data-reason="reconnect") : la ligne reste grisée comme pour un
                                     // compte jamais relié, mais elle dit POURQUOI — pastille ambre,
                                     // mention — et mène droit à la carte à reconnecter (chat.js).
-                                    $reconnect = $notConnected && in_array($c['key'], $connectorsToReconnect ?? [], true);
-                                    $service   = t(ConnectorRegistry::label($c['key']));
+                                    $reconnect = $notConnected && (!empty($c['expired']) || in_array($c['key'], $connectorsToReconnect ?? [], true));
+                                    $service   = isset($c['mcp_id']) ? $c['label'] : t(ConnectorRegistry::label($c['key']));
                                 ?>
                                 <li class="plus-menu-row <?= $notConnected ? 'is-disabled' : '' ?><?= $reconnect ? ' needs-reconnect' : '' ?>" id="<?= $c['id'] ?>"
                                     data-connector="<?= htmlspecialchars($c['key']) ?>"
@@ -970,7 +1019,7 @@
                                         <span class="plus-menu-hint"><?= htmlspecialchars($reconnect ? t('Connexion expirée — cliquer pour reconnecter') : ($notConnected ? t('À connecter dans Réglages → Comptes connectés') : $c['hint'])) ?></span>
                                     </span>
                                     <label class="ios-switch">
-                                        <input type="checkbox" id="<?= $c['toggle'] ?>" <?= $notConnected ? 'disabled' : '' ?>>
+                                        <input type="checkbox" id="<?= $c['toggle'] ?>" <?= $notConnected ? 'disabled' : '' ?><?= isset($c['mcp_id']) ? ' data-mcp-id="' . (int)$c['mcp_id'] . '"' : '' ?>>
                                         <span class="ios-switch-slider"></span>
                                     </label>
                                 </li>
@@ -1736,6 +1785,12 @@ window.FILE_UPLOAD_LIMITS = <?= json_encode(FileExtractor::clientUploadLimits(),
 <?php // Choix proposés en boutons : langages de bloc et bornes du contrat
       // (ChoiceButtons) — choice-buttons.js n'en recopie aucun. ?>
 window.CHOICE_BUTTONS = <?= json_encode(ChoiceButtons::clientConfig(), JSON_UNESCAPED_UNICODE) ?>;
+<?php // Sources web sous une réponse (pastille, bulle des numéros) : libellés
+      // traduits — web-sources.js n'en porte aucun. ?>
+window.WEB_SOURCES = <?= json_encode(SourceList::clientConfig(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+<?php // Fiche illustrée en tête d'une réponse web : textes traduits — web-fiche.js
+      // n'en porte aucun. ?>
+window.WEB_FICHE = <?= json_encode(RichResults::clientConfig(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 <?php // « Version soignée › Par Gamma » des cartes de présentation : un outil Gamma
       // est ouvert à ce compte (le serveur re-choisit l'outil au clic). ?>
 window.FILE_GAMMA = <?= !empty($gammaForFiles) ? 'true' : 'false' ?>;
@@ -1764,6 +1819,14 @@ window.CREDIT_QUOTA_STATUS = <?= json_encode($creditQuotaStatus, JSON_UNESCAPED_
       // AVANT chat.js (qui rend les messages dès son chargement). ?>
 <?php $choicesJsVersion = @filemtime(ROOT . '/public/assets/js/choice-buttons.js') ?: time(); ?>
 <script src="/assets/js/choice-buttons.js?v=<?= (int)$choicesJsVersion ?>"></script>
+<?php // Sources web en pastille sous une réponse : AVANT chat.js, qui rend les
+      // messages dès son chargement. ?>
+<?php $webSourcesJsVersion = @filemtime(ROOT . '/public/assets/js/web-sources.js') ?: time(); ?>
+<script src="/assets/js/web-sources.js?v=<?= (int)$webSourcesJsVersion ?>"></script>
+<?php // Fiche illustrée (bloc « fiche ») : APRÈS web-sources.js, dont le relu pose
+      // ses images, AVANT chat.js (qui rend les messages dès son chargement). ?>
+<?php $webFicheJsVersion = @filemtime(ROOT . '/public/assets/js/web-fiche.js') ?: time(); ?>
+<script src="/assets/js/web-fiche.js?v=<?= (int)$webFicheJsVersion ?>"></script>
 <?php $userMenuJsVersion = @filemtime(ROOT . '/public/assets/js/user-menu.js') ?: time(); ?>
 <script src="/assets/js/user-menu.js?v=<?= (int)$userMenuJsVersion ?>"></script>
 <?php // Info-bulles des pastilles (nouveautés, points à régler, reconnexion) : le texte n'est jamais affiché en permanence. ?>
@@ -1785,6 +1848,10 @@ window.CREDIT_QUOTA_STATUS = <?= json_encode($creditQuotaStatus, JSON_UNESCAPED_
 <script src="/assets/js/workflows.js?v=<?= (int)$wfJsVersion ?>"></script>
 <?php endif; ?>
 <?php // Avant chat.js : écriture fluide d'une réponse. ?>
+<?php // Interrupteurs des connecteurs : règle par défaut (MCP allumé) et
+      // rangement — module pur, avant chat.js qui s'en sert. ?>
+<?php $connectorPrefsJsVersion = @filemtime(ROOT . '/public/assets/js/connector-prefs.js') ?: time(); ?>
+<script src="/assets/js/connector-prefs.js?v=<?= (int)$connectorPrefsJsVersion ?>"></script>
 <?php $streamJsVersion = @filemtime(ROOT . '/public/assets/js/stream-render.js') ?: time(); ?>
 <script src="/assets/js/stream-render.js?v=<?= (int)$streamJsVersion ?>"></script>
 <?php $chatJsVersion = @filemtime(ROOT . '/public/assets/js/chat.js') ?: time(); ?>
@@ -1989,33 +2056,6 @@ window.CREDIT_QUOTA_STATUS = <?= json_encode($creditQuotaStatus, JSON_UNESCAPED_
         <video id="videoViewerPlayer" class="video-viewer-player" controls playsinline></video>
         <div id="videoViewerMeta" class="video-viewer-meta"></div>
     </div>
-</div>
-
-<!-- Viewer sources Sonar Pro (panneau droit) -->
-<div id="sourcesViewer" class="sources-viewer" aria-live="polite">
-    <div class="sources-viewer-bar">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;color:#22c55e">
-            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 1 0 7.07 7.07l1.71-1.71"/>
-        </svg>
-        <span class="sources-viewer-title"><?= te('Sources Sonar Pro') ?></span>
-        <span class="sources-viewer-count" id="sourcesViewerCount">0</span>
-        <div style="margin-left:auto;display:flex;gap:2px;align-items:center">
-            <button id="sourcesViewerOpen" class="sources-viewer-btn" title="<?= te('Ouvrir la source sélectionnée dans un nouvel onglet') ?>" disabled>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-            </button>
-            <button id="sourcesViewerCopy" class="sources-viewer-btn" title="<?= te('Copier toutes les URL des sources') ?>" disabled>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-            </button>
-            <button id="sourcesViewerClose" class="sources-viewer-btn" title="<?= te('Fermer le panneau') ?>">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
-        </div>
-    </div>
-    <div id="sourcesViewerEmpty" class="sources-viewer-empty">
-        <?= te('Aucune source détectée pour ce message.') ?>
-    </div>
-    <div id="sourcesViewerList" class="sources-viewer-list" style="display:none"></div>
 </div>
 
 <!--

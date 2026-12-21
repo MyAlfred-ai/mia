@@ -13,6 +13,30 @@ declare(strict_types=1);
  */
 final class BackupContractTest extends DatabaseTestCase
 {
+    private string $tmp = '';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Fichiers et archives du serveur dans un dossier temporaire : une
+        // restauration ne touche jamais aux dossiers du dépôt.
+        $this->tmp = sys_get_temp_dir() . '/mia-backup-contract-' . bin2hex(random_bytes(4));
+        mkdir($this->tmp . '/racine', 0775, true);
+        mkdir($this->tmp . '/archives', 0770, true);
+        BackupService::overrideRoot($this->tmp . '/racine');
+        BackupStore::overrideDir($this->tmp . '/archives');
+    }
+
+    protected function tearDown(): void
+    {
+        BackupService::overrideRoot(null);
+        BackupStore::overrideDir(null);
+        if ($this->tmp !== '') {
+            exec('rm -rf ' . escapeshellarg($this->tmp));
+        }
+        parent::tearDown();
+    }
+
     public function testLesExclusionsPointentDesTablesExistantes(): void
     {
         $tables = Database::getInstance()->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);

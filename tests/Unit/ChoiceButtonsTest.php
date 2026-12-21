@@ -211,7 +211,8 @@ final class ChoiceButtonsTest extends TestCase
     public function testLeFragmentNestPasEnvoyeSansPersonneDevantLEcran(): void
     {
         $code = self::lire('src/Controllers/ChatController.php');
-        $this->assertSame(2, substr_count($code, 'ChoiceButtons::promptFragment()'));
+        // runSend seul : la régénération rejoue le même tour.
+        $this->assertSame(1, substr_count($code, 'ChoiceButtons::promptFragment()'));
         $this->assertMatchesRegularExpression('/if \(!\$unattended && !\$voiceMode\) \{\s*\$systemPrompt \.= ChoiceButtons::promptFragment\(\);/', $code);
     }
 

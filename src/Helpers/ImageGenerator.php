@@ -8,6 +8,13 @@ declare(strict_types=1);
 class ImageGenerator
 {
     /**
+     * Délai d'un GIF animé (l'image fixe : 120 à 180 s). Mesuré le 2026-12-09
+     * sur GPT Image 2.6 Flare : 10 s en qualité basse, 22 s en automatique ;
+     * la marge couvre une demande complexe ou une API lente.
+     */
+    private const GIF_TIMEOUT_SEC = 360;
+
+    /**
      * Images source au plus par appel : l'image de départ et quatre
      * références (ReferenceImages::MAX_PER_GENERATION). Bien en deçà de ce
      * qu'acceptent les fournisseurs — 16 pour les modèles GPT Image
@@ -96,12 +103,46 @@ class ImageGenerator
             if (!str_starts_with($mime, 'image/')) {
                 $mime = 'image/png';
             }
+            // Un GIF (animé, souvent : celui que MIA vient de produire) part
+            // en PNG de sa première image — les API de retouche ne prennent
+            // que PNG, JPEG ou WebP. Sans GD, il part tel quel.
+            if ($mime === 'image/gif') {
+                $png = self::gifToPng($b64);
+                if ($png !== null) {
+                    [$b64, $mime] = [$png, 'image/png'];
+                }
+            }
             $out[] = ['b64' => $b64, 'mime' => $mime];
             if (count($out) >= self::MAX_SOURCE_IMAGES) {
                 break;
             }
         }
         return $out;
+    }
+
+    /** Première image d'un GIF (base64) en PNG (base64) ; null si GD manque ou l'image est illisible. */
+    private static function gifToPng(string $b64): ?string
+    {
+        if (!function_exists('imagecreatefromstring') || !function_exists('imagepng')) {
+            return null;
+        }
+        $bytes = base64_decode($b64, true);
+        if ($bytes === false || $bytes === '') {
+            return null;
+        }
+        $size = @getimagesizefromstring($bytes);
+        if (is_array($size) && !ImageBytes::decodable((int)($size[0] ?? 0), (int)($size[1] ?? 0))) {
+            return null;
+        }
+        $im = @imagecreatefromstring($bytes);
+        if ($im === false) {
+            return null;
+        }
+        imagesavealpha($im, true);
+        ob_start();
+        $ok = imagepng($im);
+        $png = (string)ob_get_clean();
+        return $ok && $png !== '' ? base64_encode($png) : null;
     }
 
     /**
@@ -259,21 +300,17 @@ class ImageGenerator
         // accepte (ImageOptions::resolve) ; rien = le défaut d'OpenAI.
         $payloadArr += self::outputFields($config);
         $payload = json_encode($payloadArr);
-
-        $ctx = stream_context_create(['http' => [
-            'method'        => 'POST',
-            'header'        => implode("\r\n", [
-                'Content-Type: application/json',
-                'Authorization: Bearer ' . $apiKey,
-            ]),
-            'content'       => $payload,
-            'timeout'       => 120,
-            'ignore_errors' => true,
-        ]]);
+        $gif = ($payloadArr['output_format'] ?? '') === ImageOptions::ANIMATED_FORMAT;
 
         $url = ToolCatalog::endpoint('image', 'openai', 'images_generations')
             ?? 'https://api.openai.com/v1/images/generations';
-        $res = file_get_contents($url, false, $ctx);
+        [$res, $status, $stopped] = self::postImagesApi($url, [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $apiKey,
+        ], (string)$payload, $gif ? self::GIF_TIMEOUT_SEC : 120);
+        if ($stopped) {
+            return ['error' => 'Génération arrêtée.'];
+        }
         if ($res === false) {
             error_log('[ImageGenerator] DALL-E — impossible de contacter l\'API. model=' . $model);
             return ['error' => 'Impossible de contacter l\'API OpenAI (timeout ou réseau).'];
@@ -281,9 +318,8 @@ class ImageGenerator
 
         $data = json_decode($res, true);
         if (isset($data['error'])) {
-            $httpStatus = $http_response_header[0] ?? '?';
-            error_log('[ImageGenerator] DALL-E — erreur API. model=' . $model . ' | status=' . $httpStatus . ' | réponse=' . $res);
-            return self::apiError($data['error'], 'OpenAI', LlmAdapterHelpers::extractHttpStatus($http_response_header ?? null));
+            error_log('[ImageGenerator] DALL-E — erreur API. model=' . $model . ' | status=' . ($status ?? '?') . ' | réponse=' . $res);
+            return self::gifRefusal(self::apiError($data['error'], 'OpenAI', $status), $gif, $status);
         }
 
         // Selon le modèle : b64_json (gpt-image-*) ou url (dall-e-2/3, défaut sans response_format).
@@ -410,20 +446,16 @@ class ImageGenerator
         }
         $body .= "--{$boundary}--\r\n";
 
-        $ctx = stream_context_create(['http' => [
-            'method'        => 'POST',
-            'header'        => implode("\r\n", [
-                'Content-Type: multipart/form-data; boundary=' . $boundary,
-                'Authorization: Bearer ' . $apiKey,
-            ]),
-            'content'       => $body,
-            'timeout'       => 180,
-            'ignore_errors' => true,
-        ]]);
-
+        $gif = ($fields['output_format'] ?? '') === ImageOptions::ANIMATED_FORMAT;
         $url = ToolCatalog::endpoint('image', 'openai', 'images_edits')
             ?? 'https://api.openai.com/v1/images/edits';
-        $res = file_get_contents($url, false, $ctx);
+        [$res, $status, $stopped] = self::postImagesApi($url, [
+            'Content-Type: multipart/form-data; boundary=' . $boundary,
+            'Authorization: Bearer ' . $apiKey,
+        ], $body, $gif ? self::GIF_TIMEOUT_SEC : 180);
+        if ($stopped) {
+            return ['error' => 'Génération arrêtée.'];
+        }
         if ($res === false) {
             error_log('[ImageGenerator] images/edits — impossible de contacter l\'API. model=' . $model);
             return ['error' => 'Impossible de contacter l\'API OpenAI (timeout ou réseau).'];
@@ -431,9 +463,8 @@ class ImageGenerator
 
         $data = json_decode($res, true);
         if (isset($data['error'])) {
-            $httpStatus = $http_response_header[0] ?? '?';
-            error_log('[ImageGenerator] images/edits — erreur API. model=' . $model . ' | status=' . $httpStatus . ' | réponse=' . $res);
-            return self::apiError($data['error'], 'OpenAI', LlmAdapterHelpers::extractHttpStatus($http_response_header ?? null));
+            error_log('[ImageGenerator] images/edits — erreur API. model=' . $model . ' | status=' . ($status ?? '?') . ' | réponse=' . $res);
+            return self::gifRefusal(self::apiError($data['error'], 'OpenAI', $status), $gif, $status);
         }
 
         $item = $data['data'][0] ?? [];
@@ -896,7 +927,7 @@ class ImageGenerator
             }
             return self::generateImagen($apiKey, $model, $prompt, $config);
         }
-        return self::generateGeminiContent($apiKey, $model, $prompt, $sources, (string)($config['aspect_ratio'] ?? ''));
+        return self::generateGeminiContent($apiKey, $model, $prompt, $sources, (string)($config['aspect_ratio'] ?? ''), (string)($config['background'] ?? ''));
     }
 
     /**
@@ -906,7 +937,7 @@ class ImageGenerator
      *
      * @param list<array{b64:string, mime:string}> $sources
      */
-    private static function generateGeminiContent(string $apiKey, string $model, string $prompt, array $sources = [], string $aspectRatio = ''): array
+    private static function generateGeminiContent(string $apiKey, string $model, string $prompt, array $sources = [], string $aspectRatio = '', string $background = ''): array
     {
         $parts = [['text' => $prompt]];
         foreach ($sources as $src) {
@@ -920,7 +951,7 @@ class ImageGenerator
 
         $payload = json_encode([
             'contents'         => [['parts' => $parts]],
-            'generationConfig' => self::geminiGenerationConfig($model, $aspectRatio),
+            'generationConfig' => self::geminiGenerationConfig($model, $aspectRatio, $background),
             // Requête non conservée chez Google (même règle que GeminiAdapter :
             // un projet payant récent la garderait 55 jours par défaut).
             'store'            => false,
@@ -951,18 +982,16 @@ class ImageGenerator
             return self::apiError($data['error'], 'Gemini', LlmAdapterHelpers::extractHttpStatus($http_response_header ?? null));
         }
 
-        $parts = $data['candidates'][0]['content']['parts'] ?? [];
-        foreach ($parts as $part) {
-            if (isset($part['inlineData'])) {
-                $mime     = $part['inlineData']['mimeType'] ?? 'image/png';
-                $ext      = explode('/', $mime)[1] ?? 'png';
-                $filename = self::saveImage(base64_decode($part['inlineData']['data']), $ext);
-                return [
-                    'ok' => true,
-                    'image_url' => '/assets/img/generated/' . $filename,
-                    'model' => $model,
-                ];
-            }
+        $part = self::geminiFinalImagePart($data['candidates'][0]['content']['parts'] ?? []);
+        if ($part !== null) {
+            $mime     = $part['inlineData']['mimeType'] ?? 'image/png';
+            $ext      = explode('/', $mime)[1] ?? 'png';
+            $filename = self::saveImage(base64_decode($part['inlineData']['data']), $ext);
+            return [
+                'ok' => true,
+                'image_url' => '/assets/img/generated/' . $filename,
+                'model' => $model,
+            ];
         }
 
         error_log('[ImageGenerator] Gemini generateContent — aucune image dans la réponse. model=' . $model . ' | réponse=' . $res);
@@ -973,16 +1002,129 @@ class ImageGenerator
      * `generationConfig` d'un appel Nano Banana : l'orientation passe par
      * `imageConfig.aspectRatio` (référence generateContent, relue le
      * 2026-11-03) — seulement un rapport que le modèle accepte au catalogue :
-     * l'API refuse le bloc entier sinon. Ni fond ni format de fichier chez
-     * Gemini. Pure.
+     * l'API refuse le bloc entier sinon (« An error will be returned if this
+     * field is set for models that don't support these config options »).
+     * Fond transparent : `imageConfig.background = TRANSPARENT` (référence
+     * relue le 2026-12-09), seulement pour un modèle qui le déclare au
+     * catalogue (Nano Banana 3) ; aucun type MIME de sortie envoyé — non
+     * précisé, Google rend un PNG. Pure.
      */
-    public static function geminiGenerationConfig(string $model, string $aspectRatio): array
+    public static function geminiGenerationConfig(string $model, string $aspectRatio, string $background = ''): array
     {
         $cfg = ['responseModalities' => ['TEXT', 'IMAGE']];
+        $image = [];
         if ($aspectRatio !== '' && in_array($aspectRatio, ToolCatalog::modelOptions('image', 'gemini', $model, 'aspect_ratios'), true)) {
-            $cfg['imageConfig'] = ['aspectRatio' => $aspectRatio];
+            $image['aspectRatio'] = $aspectRatio;
+        }
+        if ($background === 'transparent' && in_array('transparent', ToolCatalog::modelOptions('image', 'gemini', $model, 'backgrounds'), true)) {
+            $image['background'] = 'TRANSPARENT';
+        }
+        if ($image !== []) {
+            $cfg['imageConfig'] = $image;
         }
         return $cfg;
+    }
+
+    /**
+     * L'image FINALE d'une réponse generateContent : la première partie
+     * image qui n'est pas une pensée. Un modèle qui réfléchit (Nano Banana
+     * Pro, Nano Banana 3) peut produire des « images de réflexion »
+     * intermédiaires, marquées `thought: true` (Part.thought, référence
+     * generateContent) : les garder donnerait une ébauche à la place du
+     * résultat. Null si aucune. Pure.
+     */
+    public static function geminiFinalImagePart(array $parts): ?array
+    {
+        foreach ($parts as $part) {
+            if (is_array($part) && isset($part['inlineData']['data']) && empty($part['thought'])) {
+                return $part;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * POST vers l'API images d'OpenAI. curl, et non file_get_contents : une
+     * image peut prendre jusqu'à deux minutes (guide OpenAI, « Latency »), un
+     * GIF ou une retouche davantage, et un job muet plus de 120 s
+     * (JobQueue::STALE_JOB_SEC) est déclaré mort. La fonction de
+     * progression de curl bat le cœur du job et honore le Stop
+     * (LlmAdapterHelpers::clientAborted → sonde d'arrêt du job), au plus une
+     * fois par seconde. Sans l'extension curl, ou pour une adresse qui n'est
+     * pas http(s) (flux PHP d'un banc de test) : file_get_contents, comme avant.
+     *
+     * @param list<string> $headers
+     * @return array{0: string|false, 1: ?int, 2: bool} corps (false = réseau), statut HTTP, arrêt demandé
+     */
+    private static function postImagesApi(string $url, array $headers, string $body, int $timeout): array
+    {
+        if (!function_exists('curl_init') || preg_match('#^https?://#i', $url) !== 1) {
+            $ctx = stream_context_create(['http' => [
+                'method'        => 'POST',
+                'header'        => implode("\r\n", $headers),
+                'content'       => $body,
+                'timeout'       => $timeout,
+                'ignore_errors' => true,
+            ]]);
+            $res = @file_get_contents($url, false, $ctx);
+            return [$res, LlmAdapterHelpers::extractHttpStatus($http_response_header ?? null), false];
+        }
+
+        $stopped = false;
+        $lastBeat = 0.0;
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_POST             => true,
+            CURLOPT_POSTFIELDS       => $body,
+            // `Expect:` vide : sans lui, curl attend un « 100 Continue » avant
+            // d'envoyer un corps de plus de 1 Ko (une seconde perdue ailleurs).
+            CURLOPT_HTTPHEADER       => array_merge($headers, ['Expect:']),
+            CURLOPT_RETURNTRANSFER   => true,
+            CURLOPT_CONNECTTIMEOUT   => 20,
+            CURLOPT_TIMEOUT          => $timeout,
+            CURLOPT_NOPROGRESS       => false,
+            CURLOPT_XFERINFOFUNCTION => static function () use (&$stopped, &$lastBeat): int {
+                $now = microtime(true);
+                if ($now - $lastBeat < 1.0) {
+                    return 0;
+                }
+                $lastBeat = $now;
+                if (LlmAdapterHelpers::clientAborted()) {
+                    $stopped = true;
+                    return 1;
+                }
+                return 0;
+            },
+        ]);
+        $res = curl_exec($ch);
+        $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        if (!is_string($res)) {
+            if (!$stopped) {
+                error_log('[ImageGenerator] appel OpenAI en échec : ' . curl_error($ch));
+            }
+            return [false, null, $stopped];
+        }
+        return [$res, $status > 0 ? $status : null, false];
+    }
+
+    /**
+     * Refus d'un GIF animé : la sortie est « en aperçu » chez OpenAI (« Requires
+     * access to the GIF preview for the selected model ») et une organisation
+     * sans accès reçoit une erreur de requête. Sans cause nommée par le
+     * présentateur (crédit, clé…), le message le dit au lieu d'un détail en
+     * anglais. Pure.
+     *
+     * @param array{error:string, error_payload?:array} $error
+     * @return array{error:string, error_payload?:array}
+     */
+    public static function gifRefusal(array $error, bool $gif, ?int $status): array
+    {
+        if (!$gif || isset($error['error_payload']) || !in_array($status, [400, 403, 404, null], true)) {
+            return $error;
+        }
+        $detail = trim((string)($error['error'] ?? ''));
+        return ['error' => t('OpenAI n’a pas rendu le GIF animé. Cette sortie est en aperçu chez OpenAI, ouverte aux seules organisations qui y ont accès : demandez l’accès à OpenAI, ou générez une image fixe.')
+            . ($detail !== '' ? ' (' . $detail . ')' : '')];
     }
 
     /**

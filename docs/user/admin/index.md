@@ -57,7 +57,7 @@ Le menu signale de lui-même ce qui reste à configurer, ou ce qui ne marche plu
 apparaît sur l'entrée où l'on corrige, et sur la rubrique qui la contient — dépliez-la pour trouver
 l'entrée marquée. Passez la souris sur l'entrée : une **info-bulle** au-dessus de la pastille dit le
 problème et la marche à suivre. Sur téléphone, touchez la pastille pour lire sa bulle ; le bouton
-**☰** porte lui aussi une pastille.
+**☰** porte lui aussi une pastille, et le toucher ouvre le menu.
 
 Sur la page, la pastille va **jusqu'à l'élément concerné** : la carte de l'outil, la ligne du modèle
 ou du compte, la carte du groupe, du connecteur ou de la base, la section Google ou Microsoft porte la

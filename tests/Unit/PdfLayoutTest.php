@@ -37,7 +37,7 @@ final class PdfLayoutTest extends TestCase
 
         $this->assertMatchesRegularExpression('/@page \{ margin: 20mm 16mm 18mm 16mm; \}/', $service);
         $this->assertStringNotContainsString('html, body {', $service, 'Dompdf prend les marges de `html` pour celles de la page.');
-        $this->assertStringContainsString("\$dompdf->setPaper('A4', \$orientation === 'landscape' ? 'landscape' : 'portrait');", $service);
+        $this->assertStringContainsString("\$dompdf->setPaper('A4', \$landscape ? 'landscape' : 'portrait');", $service);
     }
 
     public function testCoupuresEtSautsDePage(): void

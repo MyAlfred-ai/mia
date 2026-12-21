@@ -59,6 +59,7 @@ final class Scheduler
         'mscalendar' => 'mscalendar_access',
         'mstodo'     => 'mstodo_access',
         'teams'      => 'teams_access',
+        'sharepoint' => 'sharepoint_access',
         'slack'      => 'slack_access',
     ];
 
@@ -602,6 +603,16 @@ final class Scheduler
         // Une table permanente est une connaissance PARTAGÉE : elle n'est
         // jamais réécrite sans qu'une personne ait vu le changement.
         if ($action === WorkTableTools::PERM_WRITE) {
+            return false;
+        }
+        // Outil d'un serveur MCP déclaré à la main : jamais exécuté sans
+        // qu'une personne ait vu sa carte.
+        if ($action === McpConnectorTools::QUEUED_TOOL) {
+            return false;
+        }
+        // Une suppression SharePoint (fichier, dossier, élément de liste)
+        // touche un contenu PARTAGÉ : elle passe toujours par une carte.
+        if (in_array($action, UserSharePointService::DELETE_TOOLS, true)) {
             return false;
         }
         if (!isset(ScheduledTask::ACTING_TOOL_ACTIONS[$action])) {

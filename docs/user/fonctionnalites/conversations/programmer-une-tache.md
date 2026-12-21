@@ -11,6 +11,8 @@ La réponse vous attend dans la conversation de la tâche, signalée par une pas
 La tâche s'exécute **sur le serveur** : inutile de garder MIA ouverte, votre navigateur peut être
 fermé et votre ordinateur éteint.
 
+Avec Gemini, les tâches programmées et les workflows ne cherchent pas sur Internet. Pour une revue de presse ou une veille, choisissez un autre modèle : le formulaire vous le signale sous la source Internet.
+
 ## Avant de commencer
 
 - Les tâches programmées sont proposées par défaut ; votre administrateur peut les désactiver. Si
@@ -82,7 +84,8 @@ le formulaire. Au clic sur **Approuver**, vos droits sont vérifiés de nouveau.
 
 1. La tuile **Tâches** de la barre latérale → **Nouvelle tâche**.
 2. **Quoi** — la **consigne**, le cœur de la tâche : la demande, écrite comme dans le chat, que
-   l'assistant reçoit telle quelle à chaque exécution. Le bloc est mis en avant ; sous le champ,
+   l'assistant reçoit telle quelle à chaque exécution. Le bloc est mis en avant, et le champ
+   s'agrandit avec la consigne pour qu'elle se relise en entier ; sous le champ,
    **Par exemple** propose quelques consignes types (**Point du lundi**, **Veille quotidienne**,
    **Bilan du mois**, **Relances du vendredi**) : un clic pose l'exemple dans le champ — et le nom de
    la tâche, s'il est encore vide — pour le retoucher ; si vous aviez déjà écrit autre chose, MIA

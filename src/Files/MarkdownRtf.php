@@ -356,28 +356,34 @@ final class MarkdownRtf
     }
 
     /**
-     * Bords droits des colonnes (twips), proportionnels au plus long contenu de
-     * chacune — borné, pour qu'une cellule bavarde n'écrase pas ses voisines.
+     * Bords droits des colonnes (twips), mesurés par la règle des autres
+     * formats (MarkdownHtml::columnWidths) : chaque colonne reçoit au moins son
+     * mot le plus long (sa cellule entière si elle est courte), le reste va
+     * aux colonnes longues. Proportionnelles au texte le plus long, les
+     * colonnes courtes (« Réf », un montant) tombaient à quelques millimètres
+     * et leur en-tête s'écrivait lettre par lettre.
      *
      * @return list<int>
      */
     private static function columnEdges(array $header, array $rows, int $total): array
     {
-        $weights = [];
-        foreach (array_merge([$header], $rows) as $row) {
-            foreach ($row as $c => $runs) {
-                $len         = mb_strlen(MarkdownDocument::plainText($runs), 'UTF-8');
-                $weights[$c] = max($weights[$c] ?? 0, min(40, max(4, $len)));
-            }
-        }
-        $weights = array_slice(array_pad($weights, count($header), 4), 0, count($header));
-        $sum     = array_sum($weights) ?: 1;
+        $plain  = static fn (array $row): array => array_map(
+            static fn (mixed $runs): string => is_array($runs) ? MarkdownDocument::plainText($runs) : '',
+            $row
+        );
+        $heads  = $plain($header);
+        $cells  = array_map($plain, $rows);
+        $count  = count($header);
+        // Texte des cellules en 10 pt : environ 100 twips par caractère.
+        $widths = $count === 1 ? [100.0] : MarkdownHtml::columnWidths($heads, $cells, max(10, intdiv($total, 100)));
+        $widths = array_slice(array_pad($widths, $count, 0.0), 0, $count);
+        $sum    = array_sum($widths) ?: 1;
 
         $edges = [];
-        $pos   = 0;
-        foreach ($weights as $weight) {
-            $pos    += (int)round($total * $weight / $sum);
-            $edges[] = $pos;
+        $cum   = 0.0;
+        foreach ($widths as $width) {
+            $cum    += $width;
+            $edges[] = (int)round($total * $cum / $sum);
         }
         // L'arrondi ne doit pas faire déborder la dernière colonne de la page.
         if ($edges !== []) {

@@ -140,9 +140,15 @@ final class ImageTools extends AbstractToolProvider
                     }
                 }
 
+                // GIF animé : seulement si l'outil sait le rendre (le paramètre
+                // n'est déclaré qu'alors) — un modèle qui le passe quand même
+                // à un autre outil obtient une image fixe, jamais une erreur.
+                $animate = ImageOptions::supportsAnimation($this->tool)
+                    && array_key_exists('animation', $args)
+                    && filter_var($args['animation'], FILTER_VALIDATE_BOOLEAN);
                 $this->sseEmit(['phase' => 'generating_image']);
                 $result = ($this->generate)(
-                    $this->tool,
+                    $animate ? ImageOptions::animatedTool($this->tool) : $this->tool,
                     $prompt,
                     $images === [] ? null : $images,
                     $this->instructions
@@ -158,6 +164,9 @@ final class ImageTools extends AbstractToolProvider
                 }
                 $this->sseEmit(['tool_image' => ['url' => $url]]);
                 $out = ['ok' => true, 'image_url' => $url];
+                if ($animate) {
+                    $out['animation'] = true;
+                }
                 if ($refs !== []) {
                     $out['references'] = array_map(static fn(array $e): string => (string)$e['key'], $refs);
                 }
@@ -242,6 +251,14 @@ final class ImageTools extends AbstractToolProvider
             ],
         ];
         $required = ['prompt'];
+        if (ImageOptions::supportsAnimation($this->tool)) {
+            $properties['animation'] = [
+                'type'        => 'boolean',
+                'description' => "true pour un GIF ANIMÉ (quelques images en boucle) — seulement si l'utilisateur "
+                    . "demande un GIF, une image animée ou quelque chose qui bouge, jamais pour un style « dessin "
+                    . "animé ». Le `prompt` décrit alors le sujet, le mouvement et la boucle. false ou omis : image fixe.",
+            ];
+        }
 
         // Modèle incapable d'image-to-image (DALL-E, Imagen) : le paramètre
         // n'a pas d'objet, on ne l'expose pas du tout.
@@ -346,6 +363,9 @@ final class ImageTools extends AbstractToolProvider
             . "rappelle explicitement les éléments déjà validés dans l'échange (sujet, personnages, style, "
             . "contraintes, palette).";
 
+        $guidance .= ImageOptions::supportsAnimation($this->tool)
+            ? "\nPour un GIF animé demandé par l'utilisateur, passe `animation: true`."
+            : "\nCe modèle image ne fait pas de GIF animé : si on t'en demande un, dis-le au lieu de produire une image fixe.";
         if (!$canEdit) {
             $guidance .= "\nCe modèle image ne sait pas partir d'une image existante : décris toujours "
                 . "l'image complète.";

@@ -114,6 +114,7 @@ require ROOT . '/src/Workflow/LoopRunner.php';
 require ROOT . '/src/Workflow/WorkflowEventFiles.php';
 require ROOT . '/src/Models/Workflow.php';
 require ROOT . '/src/Models/WorkflowRun.php';
+require ROOT . '/src/Models/WorkflowImprovement.php';
 require ROOT . '/src/Workflow/WorkflowPrompt.php';
 require ROOT . '/src/Workflow/WorkflowChat.php';
 require ROOT . '/src/Workflow/WorkflowAi.php';
@@ -134,6 +135,7 @@ require ROOT . '/src/Workflow/WorkflowPreflightException.php';
 require ROOT . '/src/Workflow/WorkflowEngine.php';
 require ROOT . '/src/Workflow/WorkflowCatalog.php';
 require ROOT . '/src/Workflow/WorkflowCover.php';
+require ROOT . '/src/Workflow/WorkflowImproveFacts.php';
 require ROOT . '/src/Workflow/WorkflowFit.php';
 require ROOT . '/src/Workflow/WorkflowJournal.php';
 require ROOT . '/src/Workflow/WorkflowProgress.php';
@@ -141,6 +143,17 @@ require ROOT . '/src/Workflow/WorkflowContentView.php';
 require ROOT . '/src/Workflow/WorkflowInserts.php';
 require ROOT . '/src/Workflow/WorkflowTemplates.php';
 require ROOT . '/src/Workflow/WorkflowDraft.php';
+// « Améliorer avec MIA » : garde du contrôle humain, changements de structure, puis l'application.
+require ROOT . '/src/Workflow/WorkflowImproveGuard.php';
+require ROOT . '/src/Workflow/WorkflowImproveStructure.php';
+require ROOT . '/src/Workflow/WorkflowImproveCitations.php';
+require ROOT . '/src/Workflow/WorkflowImproveOps.php';
+// « Améliorer avec MIA » : demande, description du brouillon, consigne de l'analyse, lecture de la réponse.
+require ROOT . '/src/Workflow/WorkflowImprove.php';
+require ROOT . '/src/Workflow/WorkflowImproveView.php';
+require ROOT . '/src/Workflow/WorkflowImproveRun.php';
+require ROOT . '/src/Workflow/WorkflowImproveRefusal.php';
+require ROOT . '/src/Workflow/WorkflowImproveActions.php';
 require ROOT . '/src/Tools/ToolCatalog.php';
 require ROOT . '/src/Tools/ImageOptions.php';
 require ROOT . '/src/Tools/ToolPrompts.php';
@@ -153,6 +166,8 @@ require ROOT . '/src/Assistants/AssistantDraft.php';
 require ROOT . '/src/Helpers/ImageGenerator.php';
 // Images de référence (documents de l'assistant, images des bases) envoyées au modèle image.
 require ROOT . '/src/Helpers/ReferenceImages.php';
+// Ce que l'outil Image prend en compte d'une demande (conversation, documents, images).
+require ROOT . '/src/Helpers/ImageRequestContext.php';
 require ROOT . '/src/Helpers/VideoGenerator.php';
 // Conversation vocale : synthèse des réponses (lit Settings ; aucune dépendance vendor/).
 require ROOT . '/src/Helpers/SpeechSynthesisException.php';
@@ -227,6 +242,7 @@ require ROOT . '/src/Files/SpreadsheetCell.php';
 require ROOT . '/src/Files/SpreadsheetFormula.php';
 require ROOT . '/src/Files/MarkdownDocument.php';
 require ROOT . '/src/Files/MarkdownHtml.php';
+require ROOT . '/src/Files/HtmlTables.php';
 require ROOT . '/src/Files/MarkdownPlain.php';
 require ROOT . '/src/Files/MarkdownRtf.php';
 require ROOT . '/src/Files/MarkdownDeck.php';
@@ -236,6 +252,7 @@ require ROOT . '/src/Files/CsvFileBuilder.php';
 require ROOT . '/src/Files/XlsxFileBuilder.php';
 require ROOT . '/src/Files/OfficeTemplateException.php';
 require ROOT . '/src/Files/OfficePackage.php';
+require ROOT . '/src/Files/DocxTables.php';
 require ROOT . '/src/Files/DocxTemplate.php';
 require ROOT . '/src/Files/CompanyDocx.php';
 require ROOT . '/src/Files/DocxFileBuilder.php';
@@ -281,6 +298,7 @@ require_once ROOT . '/src/Auth/MicrosoftOutlookOAuth.php';
 require_once ROOT . '/src/Auth/MicrosoftCalendarOAuth.php';
 require_once ROOT . '/src/Auth/MicrosoftTodoOAuth.php';
 require_once ROOT . '/src/Auth/MicrosoftTeamsOAuth.php';
+require_once ROOT . '/src/Auth/MicrosoftSharePointOAuth.php';
 // Famille Slack. SlackApp porte les identifiants de l'application : le socle
 // OAuth les lui demande, il doit donc précéder — et le socle, sa sous-classe.
 require_once ROOT . '/src/Slack/SlackApp.php';
@@ -313,6 +331,7 @@ require ROOT . '/src/Helpers/AdminBreadcrumb.php';
 require ROOT . '/src/Helpers/AdminContacts.php';
 require ROOT . '/src/Controllers/HealthController.php';
 require ROOT . '/src/Controllers/MediaController.php';
+require ROOT . '/src/Controllers/WebResultsController.php';
 require ROOT . '/src/Controllers/FileController.php';
 require ROOT . '/src/Controllers/WorkTableController.php';
 require ROOT . '/src/Controllers/KbTableController.php';
@@ -333,8 +352,12 @@ require ROOT . '/src/Jobs/NativeDeckJob.php';
 require ROOT . '/src/Jobs/MyBrainFeedJob.php';
 require ROOT . '/src/Jobs/TableMissionJob.php';
 require ROOT . '/src/Jobs/WorkflowJob.php';
+// Sources web : icône et extrait des pages citées, lus en tâche de fond (PageMeta).
+require ROOT . '/src/Jobs/WebMetaJob.php';
 require ROOT . '/src/Jobs/JobQueue.php';
+require ROOT . '/src/Jobs/ActivityStatus.php';
 require ROOT . '/src/Backup/BackupService.php';
+require ROOT . '/src/Backup/BackupStore.php';
 require ROOT . '/src/Controllers/AdminController.php';
 // Utilisateurs → Rôles : administrateurs seuls (Permissions::ADMIN_ONLY).
 require ROOT . '/src/Controllers/RoleController.php';
@@ -354,10 +377,15 @@ require ROOT . '/src/Controllers/FeatureNewsController.php';
 require ROOT . '/src/Controllers/ScheduledTaskController.php';
 require ROOT . '/src/Controllers/WorkflowController.php';
 require ROOT . '/src/Controllers/WorkflowHookController.php';
+require ROOT . '/src/Controllers/WorkflowImproveController.php';
 require ROOT . '/src/Controllers/MailPushHookController.php';
 // Claude dans Office : passerelle Anthropic (avant la session) et ses écrans.
 require ROOT . '/src/Controllers/OfficeGatewayController.php';
 require ROOT . '/src/Controllers/OfficeAddinController.php';
+// Recherche Google Drive : moteur (serveur MCP de Google ou API) et son essai.
+require ROOT . '/src/Controllers/GoogleMcpController.php';
+require ROOT . '/src/Controllers/McpConnectorController.php';
+require ROOT . '/src/Controllers/McpConnectionController.php';
 require ROOT . '/src/Controllers/PushController.php';
 require ROOT . '/src/Controllers/PwaController.php';
 require ROOT . '/src/Controllers/MobileAppController.php';
@@ -392,11 +420,13 @@ require ROOT . '/src/LLM/MoonshotAdapter.php';
 require ROOT . '/src/LLM/ZaiAdapter.php';
 require ROOT . '/src/LLM/LocalAdapter.php';
 require ROOT . '/src/LLM/LLMFactory.php';
+require ROOT . '/src/LLM/HelperModel.php';
 require ROOT . '/src/RAG/QdrantStore.php';
 require ROOT . '/src/RAG/QdrantHealth.php';
 require ROOT . '/src/RAG/EmbeddingService.php';
 require ROOT . '/src/RAG/SemanticChunker.php';
 require ROOT . '/src/RAG/KbVisionDescriber.php';
+require ROOT . '/src/RAG/RagSelection.php';
 require ROOT . '/src/Sync/RemoteFolderProvider.php';
 require ROOT . '/src/Sync/BrowsableFolderProvider.php';
 require ROOT . '/src/Sync/GoogleDriveProvider.php';
@@ -424,9 +454,26 @@ require ROOT . '/src/Connectors/SlackUserApiService.php';
 require ROOT . '/src/Drive/DocsFormat.php';
 require ROOT . '/src/Drive/SheetsFormat.php';
 require ROOT . '/src/Drive/UserDriveService.php';
+// Serveurs MCP de Google Workspace : client MCP générique, socle commun
+// (Drive, Gmail, Agenda), recherche Drive (filtres, aiguillage avec repli).
+require ROOT . '/src/Connectors/McpException.php';
+require ROOT . '/src/Connectors/McpHttpClient.php';
+require ROOT . '/src/Connectors/GoogleMcp.php';
+require ROOT . '/src/Mcp/McpToolPolicy.php';
+require ROOT . '/src/Mcp/McpSuite.php';
+require ROOT . '/src/Mcp/McpConnector.php';
+require ROOT . '/src/Mcp/McpConnectorService.php';
+require ROOT . '/src/Mcp/McpToolsRefresh.php';
+require ROOT . '/src/Mcp/McpOAuth.php';
+require ROOT . '/src/Mcp/McpUserConnection.php';
+require ROOT . '/src/Drive/DriveSearchFilters.php';
+require ROOT . '/src/Drive/DriveMcp.php';
+require ROOT . '/src/Drive/DriveSearch.php';
 require ROOT . '/src/Drive/UserOneDriveService.php';
 require ROOT . '/src/Gmail/UserGmailService.php';
+require ROOT . '/src/Gmail/GmailMcp.php';
 require ROOT . '/src/Calendar/UserCalendarService.php';
+require ROOT . '/src/Calendar/CalendarMcp.php';
 require ROOT . '/src/Calendar/FreeSlots.php';
 require ROOT . '/src/Tasks/UserTasksService.php';
 require ROOT . '/src/Outlook/UserOutlookService.php';
@@ -441,6 +488,10 @@ require ROOT . '/src/Todo/UserMicrosoftTodoService.php';
 // Microsoft Teams : même réutilisation (conversion HTML → texte, comparaison
 // sans accents, fuseau validé) ; MailHtml n'est appelé qu'à la publication.
 require ROOT . '/src/Teams/UserTeamsService.php';
+// SharePoint (connecteur du chat) : réutilise la lecture des pièces jointes
+// (MailAttachments), la fabrique de fichiers (FileFactory) et le partage
+// d'adresse de SharePointProvider — tous chargés avant.
+require ROOT . '/src/SharePoint/UserSharePointService.php';
 // Slack : la traduction mrkdwn ↔ Markdown est une statique pure utilisée par le
 // service (lecture ET écriture), elle doit précéder.
 require ROOT . '/src/Slack/SlackMrkdwn.php';
@@ -453,6 +504,9 @@ require ROOT . '/src/Connectors/MailHtml.php';
 // Relecture d'un brouillon d'email (carte d'approbation mail) : rend le corps
 // par MailHtml, donc après lui.
 require ROOT . '/src/Connectors/MailDraftReview.php';
+// Relecture d'un message Slack avant publication (même carte que l'email,
+// mêmes préréglages d'amélioration) : après MailDraftReview, qu'elle appelle.
+require ROOT . '/src/Slack/SlackDraftReview.php';
 require ROOT . '/src/Connectors/MailAttachments.php';
 require ROOT . '/src/Connectors/OutgoingAttachments.php';
 // Registre d'outils du chat (src/Agent/) : l'interface et le socle AVANT les
@@ -482,6 +536,7 @@ require ROOT . '/src/Agent/Tools/SlackTools.php';
 require ROOT . '/src/Agent/Tools/TasksTools.php';
 require ROOT . '/src/Agent/Tools/MicrosoftTodoTools.php';
 require ROOT . '/src/Agent/Tools/TeamsTools.php';
+require ROOT . '/src/Agent/Tools/SharePointTools.php';
 require ROOT . '/src/Agent/Tools/N8nTools.php';
 require ROOT . '/src/Agent/Tools/GammaTools.php';
 require ROOT . '/src/Agent/Tools/MyBrainTools.php';
@@ -492,6 +547,7 @@ require ROOT . '/src/Agent/Tools/ScheduleTools.php';
 require ROOT . '/src/Agent/Tools/AssistantTools.php';
 require ROOT . '/src/Agent/Tools/WorkflowTools.php';
 require ROOT . '/src/Agent/Tools/WorkflowPieceTools.php';
+require ROOT . '/src/Agent/Tools/McpConnectorTools.php';
 require ROOT . '/src/Agent/Tools/ConversationTools.php';
 require ROOT . '/src/Agent/Tools/IntentTools.php';
 // Tables de travail (src/Tables/) : collecte exhaustive, croisement, export.
@@ -523,5 +579,13 @@ require ROOT . '/src/Helpers/ArchiveReader.php';
 require ROOT . '/src/Helpers/FileExtractor.php';
 require ROOT . '/src/Helpers/WebSearch.php';
 require ROOT . '/src/Helpers/WebPageReader.php';
+// Résultats web : forme commune d'une source et règles de recherche par fournisseur.
+require ROOT . '/src/Web/SourceList.php';
+require ROOT . '/src/Web/WebSearchPolicy.php';
+require ROOT . '/src/Web/RichResults.php';
+// Photos libres de Wikimedia Commons pour la fiche illustrée (adresse de la recherche, lecture de la réponse).
+require ROOT . '/src/Web/CommonsPhotos.php';
+// En-tête des pages citées (titre, extrait, icône), lu en tâche de fond à travers WebPageReader.
+require ROOT . '/src/Web/PageMeta.php';
 require ROOT . '/src/Security/Csrf.php';
 require ROOT . '/src/Security/LoginRateLimit.php';

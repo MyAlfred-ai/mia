@@ -17,6 +17,8 @@ class MistralAdapter implements LLMInterface
     private string $model;
     /** @var array<string, string> */
     private array $signedUrlCache = [];
+    /** @var list<array{url:string,title:string}> pages de la recherche Internet, montrées en direct seulement (jamais écrites ni stockées) */
+    private array $liveSources = [];
     private bool $disableFilesApi = false;
 
     public function __construct(?string $modelOverride = null)
@@ -247,6 +249,53 @@ class MistralAdapter implements LLMInterface
         ];
     }
 
+    /**
+     * Les pages de la recherche partent dans le jeton `web_live` : montrées
+     * pendant la réponse, jamais écrites dans le texte (conditions de Mistral,
+     * art. 8 : ni stockage ni mise en cache des liens, titres, extraits).
+     */
+    private function withLiveSources(array $tokens): array
+    {
+        if ($this->liveSources !== []) {
+            $tokens['web_live'] = ['sources' => $this->liveSources, 'google' => ''];
+        }
+        return $tokens;
+    }
+
+    /**
+     * Page d'une partie `tool_reference` : adresse et titre (repli : nom de la
+     * source, puis domaine) — pure. null si l'adresse n'est pas utilisable.
+     *
+     * @return array{url:string,title:string}|null
+     */
+    public static function referenceSource(array $part): ?array
+    {
+        $url = trim((string)($part['url'] ?? ($part['source'] ?? '')));
+        if (!SourceList::isUsableUrl($url)) {
+            return null;
+        }
+        $title = trim((string)($part['title'] ?? ($part['source_name'] ?? '')));
+        if ($title === '') {
+            $title = SourceList::siteOf($url);
+        }
+        return ['url' => $url, 'title' => $title];
+    }
+
+    /** Retient une page citée, sans doublon, dans la limite commune. */
+    private function noteLiveSource(array $part): void
+    {
+        $src = self::referenceSource($part);
+        if ($src === null || count($this->liveSources) >= SourceList::MAX) {
+            return;
+        }
+        foreach ($this->liveSources as $known) {
+            if ($known['url'] === $src['url']) {
+                return;
+            }
+        }
+        $this->liveSources[] = $src;
+    }
+
     /** Réduit le tableau interne (avec retry_with_fallback) au contrat public. */
     private static function projectTokens(array $r): array
     {
@@ -323,10 +372,10 @@ class MistralAdapter implements LLMInterface
                 $this->webSearchToolName(false),
                 false
             );
-            return self::projectTokens($fallback);
+            return $this->withLiveSources(self::projectTokens($fallback));
         }
 
-        return self::projectTokens($primary);
+        return $this->withLiveSources(self::projectTokens($primary));
     }
 
     /**
@@ -340,6 +389,7 @@ class MistralAdapter implements LLMInterface
         string $toolType,
         bool $suppressToolErrors
     ): array {
+        $this->liveSources = [];
         $payload = [
             'model'           => $this->model,
             'stream'          => true,
@@ -753,10 +803,11 @@ class MistralAdapter implements LLMInterface
     {
         $type = strtolower((string)($part['type'] ?? ''));
 
-        // Référence web (citation web_search) → lien hypertexte markdown propre
-        // « [titre](url) » au lieu de laisser fuiter le titre puis l'URL brute.
+        // Référence web (citation web_search) : aucun lien dans le texte — la
+        // page est retenue pour l'affichage en direct (cf. withLiveSources).
         if ($type === 'tool_reference' || $type === 'reference' || isset($part['url'])) {
-            return $this->formatReferenceLink($part);
+            $this->noteLiveSource($part);
+            return '';
         }
 
         if ($type !== '' && !$this->isConversationTextPartType($type)) {
@@ -771,43 +822,6 @@ class MistralAdapter implements LLMInterface
         }
 
         return '';
-    }
-
-    /**
-     * Construit un lien markdown « [titre](url) » à partir d'une référence
-     * web_search Mistral (chunk `tool_reference`). Le titre devient le texte
-     * cliquable ; à défaut de titre on retombe sur le domaine. Retourne '' si
-     * l'URL est absente ou non http(s).
-     *
-     * @param array<string,mixed> $part
-     */
-    private function formatReferenceLink(array $part): string
-    {
-        $url = trim((string)($part['url'] ?? ($part['source'] ?? '')));
-        if ($url === '' || preg_match('#^https?://#i', $url) !== 1) {
-            return '';
-        }
-
-        $title = trim((string)($part['title'] ?? ($part['source_name'] ?? '')));
-        if ($title === '') {
-            $title = $this->referenceDomain($url);
-        }
-        // Neutralise les crochets qui casseraient la syntaxe du lien markdown.
-        $title = str_replace(['[', ']'], ['(', ')'], $title);
-        // Espaces et parenthèses dans l'URL → encodés (sinon markdown tronque le lien).
-        $url = str_replace([' ', '(', ')'], ['%20', '%28', '%29'], $url);
-
-        return ' [' . $title . '](' . $url . ')';
-    }
-
-    /** Domaine lisible d'une URL (sans « www. »), pour le texte du lien à défaut de titre. */
-    private function referenceDomain(string $url): string
-    {
-        $host = parse_url($url, PHP_URL_HOST);
-        if (!is_string($host) || $host === '') {
-            return $url;
-        }
-        return preg_replace('/^www\./i', '', $host) ?? $host;
     }
 
     private function isConversationTextPartType(string $type): bool

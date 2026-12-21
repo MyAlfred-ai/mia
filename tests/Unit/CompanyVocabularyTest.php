@@ -127,13 +127,13 @@ final class CompanyVocabularyTest extends TestCase
     public function testInjecteAuxTroisSites(): void
     {
         $chat = self::source('src/Controllers/ChatController.php');
-        $this->assertSame(3, substr_count($chat, 'CompanyVocabulary::promptFragment('));
+        // Envoi (la régénération y passe aussi) et présentation.
+        $this->assertSame(2, substr_count($chat, 'CompanyVocabulary::promptFragment('));
         $this->assertStringNotContainsString("Settings::get('common_vocabulary'", $chat);
         $this->assertStringContainsString("CompanyVocabulary::contextFrom(\$content, \$history, (string)(\$profile['system_prompt'] ?? ''))", $chat);
-        $this->assertStringContainsString("CompanyVocabulary::contextFrom('', \$history, (string)(\$profile['system_prompt'] ?? ''))", $chat);
 
         // Juste après l'entreprise, avant les règles communes.
-        foreach (['function runSend(', 'function regenerate('] as $method) {
+        foreach (['function runSend('] as $method) {
             $body    = substr($chat, (int)strpos($chat, $method), 60000);
             $company = strpos($body, '$systemPrompt .= CompanyProfile::promptFragment();');
             $vocab   = strpos($body, '$systemPrompt .= CompanyVocabulary::promptFragment(');

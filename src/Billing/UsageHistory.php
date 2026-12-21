@@ -96,7 +96,7 @@ final class UsageHistory
         'voice'        => ['label' => 'Voix',                            'category' => UsageSource::CAT_VOICE,       'llm' => [UsageSource::TRANSCRIBE, UsageSource::SPEECH]],
         'office'       => ['label' => 'Demandes dans Office',            'category' => UsageSource::CAT_OFFICE,      'llm' => [UsageSource::OFFICE_ADDIN]],
         'knowledge'    => ['label' => 'Bases de connaissances',          'category' => UsageSource::CAT_KNOWLEDGE,   'llm' => [UsageSource::KB_CHUNKING, UsageSource::KB_VISION, UsageSource::KB_EMBEDDING]],
-        'design'       => ['label' => 'Conception d’assistants',         'category' => UsageSource::CAT_DESIGN,      'llm' => [UsageSource::PROMPT_ASSIST, UsageSource::WORKFLOW_COMPOSE]],
+        'design'       => ['label' => 'Conception d’assistants',         'category' => UsageSource::CAT_DESIGN,      'llm' => [UsageSource::PROMPT_ASSIST, UsageSource::WORKFLOW_COMPOSE, UsageSource::WORKFLOW_IMPROVE]],
         'admin'        => ['label' => 'Administration',                  'category' => UsageSource::CAT_ADMIN,       'llm' => [UsageSource::TOOL_TEST, UsageSource::PRICE_REFRESH]],
     ];
 
@@ -120,7 +120,7 @@ final class UsageHistory
         UsageSource::MEMORY            => 'Mise à jour de la mémoire',
         UsageSource::TASK_RULES        => 'Règle d’organisation des tâches',
         UsageSource::IMAGE_PROMPT      => 'Préparation d’une image',
-        UsageSource::MAIL_ASSIST       => 'Amélioration d’un email',
+        UsageSource::MAIL_ASSIST       => 'Amélioration d’un message',
         UsageSource::KB_QUERY          => 'Recherche dans les bases',
         UsageSource::CONTEXT_SUMMARY   => 'Résumé d’une longue conversation',
         UsageSource::TOOL_CONDENSE     => 'Condensation d’un résultat',
@@ -140,6 +140,7 @@ final class UsageHistory
         UsageSource::KB_EMBEDDING      => 'Vectorisation de documents',
         UsageSource::PROMPT_ASSIST     => 'Rédaction d’un prompt',
         UsageSource::WORKFLOW_COMPOSE  => 'Composition d’un workflow',
+        UsageSource::WORKFLOW_IMPROVE  => 'Amélioration d’un workflow',
         UsageSource::TOOL_TEST         => 'Test d’outil',
         UsageSource::PRICE_REFRESH     => 'Recherche des prix',
     ];
@@ -320,7 +321,7 @@ final class UsageHistory
         if (in_array($source, UsageSource::OFFICE_SOURCES, true)) {
             return self::ORIGIN_OFFICE;
         }
-        if (in_array($source, [UsageSource::WORKFLOW_COMPOSE, UsageSource::WORKFLOW_JUDGE], true)) {
+        if (in_array($source, [UsageSource::WORKFLOW_COMPOSE, UsageSource::WORKFLOW_JUDGE, UsageSource::WORKFLOW_IMPROVE], true)) {
             return self::ORIGIN_WORKFLOW;
         }
         if (in_array($source, self::TYPES['knowledge']['llm'], true)) {

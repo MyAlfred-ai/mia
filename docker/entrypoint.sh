@@ -20,6 +20,11 @@ done
 mkdir -p /var/www/html/storage/sessions
 chown www-data:www-data /var/www/html/storage/sessions
 chmod 770 /var/www/html/storage/sessions
+# Archives de sauvegarde (volume storage_backups) : elles portent les mots de
+# passe hachés et les secrets chiffrés de l'instance — www-data seulement.
+mkdir -p /var/www/html/storage/backups
+chown www-data:www-data /var/www/html/storage/backups
+chmod 770 /var/www/html/storage/backups
 
 # Attente BORNÉE. Une boucle infinie laissait le conteneur « Up » sans jamais
 # servir une page : `docker compose ps` au vert, l'application injoignable, et
@@ -79,7 +84,8 @@ mkdir -p /var/www/html/storage/logs 2>/dev/null || true
         storage/profile_documents \
         storage/knowledge_bases \
         storage/branding \
-        storage/sessions; do
+        storage/sessions \
+        storage/backups; do
         p="/var/www/html/$d"
         if grep -q " $p " /proc/mounts 2>/dev/null; then
             mnt="volume OK"

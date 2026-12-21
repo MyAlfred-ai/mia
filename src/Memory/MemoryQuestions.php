@@ -271,15 +271,24 @@ final class MemoryQuestions
      * L'état réduit aux propositions nées d'un geste (le rythme ordinaire
      * n'est pas encore échu : ni banque, ni autre proposition).
      *
+     * `signal_only` FERME la banque : sans lui, pick() reprenait la banque
+     * sans son historique — tout lui paraissait jamais posé — et rendait sa
+     * première question chaque jour, déjà répondue ou non (constaté en
+     * recette le 2026-12-02 : « listes à puces ou tableaux ? » à chaque
+     * conversation, passé cinq souvenirs).
+     *
      * @param array<string, mixed> $state
      * @return array<string, mixed>
      */
     public static function signalOnly(array $state): array
     {
-        return ['proposals' => array_values(array_filter(
-            (array)($state['proposals'] ?? []),
-            static fn(array $p): bool => trim((string)($p['signal'] ?? '')) !== ''
-        ))];
+        return [
+            'signal_only' => true,
+            'proposals'   => array_values(array_filter(
+                (array)($state['proposals'] ?? []),
+                static fn(array $p): bool => trim((string)($p['signal'] ?? '')) !== ''
+            )),
+        ];
     }
 
     /**
@@ -311,7 +320,7 @@ final class MemoryQuestions
      * récemment.
      *
      * @param array{
-     *   intro?: bool,
+     *   intro?: bool, signal_only?: bool,
      *   proposals?: list<array{id:int, content:string, hits:int, since?:?int, signal?:string, scope?:string}>,
      *   bank?: array<string, array{answered?:bool, since?:?int}>,
      *   style_empty?: bool, has_connector?: bool, profile_empty?: bool
@@ -345,6 +354,10 @@ final class MemoryQuestions
                 }
             }
             return $picked;
+        }
+        // État réduit aux gestes (signalOnly) : la banque attend son rythme.
+        if (!empty($state['signal_only'])) {
+            return null;
         }
 
         $bank = (array)($state['bank'] ?? []);
@@ -644,6 +657,15 @@ final class MemoryQuestions
                     'signal' => (string)($row['memory_signal'] ?? ''), 'scope' => (string)($row['memory_scope'] ?? '')]);
             }
             if (!isset(self::BANK[$row['qkey']])) {
+                return null;
+            }
+            // Déjà répondue dans une autre conversation (doublon d'une carte
+            // posée deux fois) : plus rien à demander.
+            $answered = Database::getInstance()->prepare(
+                'SELECT 1 FROM user_memory_questions WHERE user_id = ? AND qkey = ? AND outcome = ? LIMIT 1'
+            );
+            $answered->execute([$userId, (string)$row['qkey'], self::OUTCOME_ANSWERED]);
+            if ($answered->fetchColumn() !== false) {
                 return null;
             }
             return self::payload(['id' => (int)$row['id'], 'kind' => self::KIND_BANK, 'key' => (string)$row['qkey'],

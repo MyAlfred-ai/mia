@@ -521,6 +521,38 @@ final class OutlookRoomBookingTest extends TestCase
         $this->assertSame('kili@ex.fr', $liste['salles'][0]['adresse']);
     }
 
+    /** Retour de Martin (2026-12-01) : une réunion unique ne part plus en « série du 4 au 4 ». */
+    public function testLeHandlerCreeUneReunionUniqueQuandLaSerieNeDonneQuUneDate(): void
+    {
+        $queued = [];
+        $turn = new AgentTurn(1, 2, [], 1000, static function (array $e): void {},
+            function (string $tool, array $args, ?array $ctx) use (&$queued): array {
+                $queued[] = [$tool, $args, $ctx];
+                return ['statut' => 'en_attente_approbation'];
+            }, 'Europe/Paris');
+        $handlers = (new OutlookCalendarTools($turn, self::service([])))->handlers();
+
+        // 2026-12-04 est un vendredi : la capture de Martin.
+        $res = $handlers[UserOutlookCalendarService::TOOL_CREATE]([
+            'titre' => 'AMZ FR - Devis', 'debut' => '2026-12-04 15:30', 'fin' => '2026-12-04 16:30',
+            'invites' => 'laure@ex.fr', 'recurrence' => 'hebdomadaire', 'recurrence_jours' => 'vendredi',
+            'recurrence_fin' => '2026-12-04',
+        ]);
+        $this->assertCount(1, $queued);
+        foreach (\UserCalendarService::RECURRENCE_ARGS as $k) {
+            $this->assertArrayNotHasKey($k, $queued[0][1], 'La carte ne garde aucune répétition : ' . $k);
+        }
+        $this->assertArrayNotHasKey('recurrence', UserOutlookCalendarService::buildEventPayload($queued[0][1]));
+        $this->assertStringContainsString('évènement UNIQUE', $res['note']);
+
+        // Une vraie série reste une série, sans note.
+        $res = $handlers[UserOutlookCalendarService::TOOL_CREATE]([
+            'titre' => 'Point', 'debut' => '2026-12-04 15:30', 'recurrence' => 'hebdomadaire', 'recurrence_fin' => '2026-12-18',
+        ]);
+        $this->assertSame('hebdomadaire', $queued[1][1]['recurrence']);
+        $this->assertArrayNotHasKey('note', $res);
+    }
+
     // ===================== Carte d'approbation =====================
 
     public function testLaCarteNeDitJamaisReserveeDOffice(): void

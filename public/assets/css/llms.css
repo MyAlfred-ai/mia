@@ -194,6 +194,20 @@
 }
 .llm-def-select option { color: var(--text); background: var(--bg-surface); }
 .llm-def-note { margin-top: 14px; max-width: 760px; }
+/* Tâches de fond sur un modèle économique (HelperModel). */
+.llm-def-helper {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    max-width: 760px;
+    cursor: pointer;
+}
+.llm-def-helper input { margin-top: 3px; flex: 0 0 auto; width: 16px; height: 16px; }
+.llm-def-helper > span { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.llm-def-helper strong { font-weight: 600; color: var(--text); }
 .llm-def-unsaved {
     display: flex;
     align-items: center;

@@ -171,6 +171,26 @@ class JobController
     }
 
     /**
+     * État résumé pour le favicon (cf. ActivityStatus) : nombres et issues,
+     * jamais de contenu. `jobs` / `runs` = ce que le navigateur voyait en cours.
+     */
+    public function status(): void
+    {
+        AuthMiddleware::requireAuth();
+        $user = Session::currentUser();
+        session_write_close();
+
+        $status = ActivityStatus::forUser(
+            (int)$user['id'],
+            ActivityStatus::ids($_GET['jobs'] ?? ''),
+            ActivityStatus::ids($_GET['runs'] ?? '')
+        );
+        header('Content-Type: application/json');
+        header('Cache-Control: no-store');
+        echo json_encode($status);
+    }
+
+    /**
      * Demande d'arrêt : un job en file est clos tout de suite, un job en cours
      * voit la demande à son prochain tick (cf. JobQueue::requestCancel).
      * `seq` (facultatif) = dernier évènement du flux que l'écran montrait au

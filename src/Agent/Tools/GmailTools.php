@@ -18,6 +18,8 @@ final class GmailTools extends AbstractToolProvider
     public function __construct(AgentTurn $turn, private readonly UserGmailService $gmail)
     {
         parent::__construct($turn);
+        // Dates des emails lus par le serveur MCP de Google : dans le fuseau du navigateur.
+        $gmail->setTimeZone($turn->timeZone);
     }
 
     public function key(): string
@@ -66,7 +68,7 @@ final class GmailTools extends AbstractToolProvider
                 return self::hintIfEmpty(['resultats' => $gmailService->search(
                     $requete !== '' ? $requete : 'in:inbox',
                     (int)($args['max_resultats'] ?? 10)
-                )], 'resultats', "Aucun email trouvé. Élargis : retire un filtre (after:, from:…), essaie d'autres mots-clés — une expression exacte entre guillemets est souvent trop stricte.");
+                )], 'resultats', self::emptySearchHint($requete));
             } catch (\RuntimeException $e) {
                 return ['error' => $e->getMessage()];
             }
@@ -131,6 +133,23 @@ final class GmailTools extends AbstractToolProvider
         return $toolHandlers;
     }
 
+    /**
+     * Conseil rendu au modèle quand une recherche ne trouve rien. Une adresse
+     * exacte est le piège courant : l'utilisateur la donne de mémoire
+     * (« p.durand@… ») et Gmail ne la rapproche pas de l'adresse réelle
+     * (« pdurand@… ») hors gmail.com — le domaine, lui, trouve. Pure.
+     */
+    public static function emptySearchHint(string $query): string
+    {
+        $hint = "Aucun email trouvé. Élargis : retire un filtre (after:, from:…), essaie d'autres mots-clés — "
+            . "une expression exacte entre guillemets est souvent trop stricte.";
+        if (preg_match('/\b(?:from|to|cc|bcc):\(?\s*"?[^\s"@()]+@([a-z0-9.-]+\.[a-z]{2,})/i', $query, $m) === 1) {
+            $hint .= ' Une adresse exacte ne trouve rien si elle s\'écrit autrement chez l\'expéditeur '
+                . '(point, initiale) : cherche par le domaine (from:' . strtolower($m[1]) . ') ou par le nom.';
+        }
+        return $hint;
+    }
+
     /** Définitions function-calling des outils Gmail (brouillon si scope compose). */
     private function gmailToolDefinitions(UserGmailService $gmail): array
     {
@@ -138,10 +157,14 @@ final class GmailTools extends AbstractToolProvider
             [
                 'name'        => 'rechercher_gmail',
                 'description' => "Recherche des emails dans la boîte Gmail PERSONNELLE de l'utilisateur. "
-                    . "Accepte la syntaxe de recherche Gmail native : from:alice@ex.fr, to:, subject:, "
-                    . "after:2026/01/15, before:, has:attachment, is:unread, label:, \"expression exacte\", "
-                    . "OR, -exclusion. Renvoie pour chaque email : id, expéditeur, objet, date et un court "
-                    . "extrait. À utiliser AVANT lire_gmail pour obtenir l'id d'un message.",
+                    . "Accepte la syntaxe de recherche Gmail native : from:alice@ex.fr ou from:ex.fr (tout le "
+                    . "domaine), to:, cc:, subject:(mots), after:2026/01/15, before: (jour exclu), "
+                    . "newer_than:7d, older_than:, has:attachment, filename:pdf, is:unread, label:, "
+                    . "in:inbox (reçus seulement — sans lui, tes envois et l'archive remontent aussi), "
+                    . "in:sent (envoyés), in:drafts (brouillons), \"expression exacte\", OR, ( ), -exclusion. "
+                    . "Renvoie pour chaque email : id, expéditeur, objet, date et un court extrait "
+                    . "(`brouillon` : true pour un brouillon). À utiliser AVANT lire_gmail pour obtenir l'id "
+                    . "d'un message.",
                 'parameters'  => [
                     'type'       => 'object',
                     'properties' => [
@@ -238,6 +261,11 @@ final class GmailTools extends AbstractToolProvider
             . "Gmail personnelle de l'utilisateur. Commence par `rechercher_gmail` (syntaxe Gmail : "
             . "from:, subject:, after:…) puis lis le bon message par son id. Cite toujours l'expéditeur "
             . "et l'objet de l'email que tu as lu. Si le contenu est marqué tronqué, signale-le. "
+            . "Pour chercher : des mots-clés courts plutôt qu'un objet recopié en entier ; « mes derniers "
+            . "emails » = `in:inbox` (sinon tes propres envois remontent aussi) ; une adresse donnée par "
+            . "l'utilisateur peut s'écrire autrement chez l'expéditeur (point, initiale) : si elle ne "
+            . "trouve rien, cherche par le domaine (from:societe.fr) ou par le nom ; combine si besoin "
+            . "OR et parenthèses, et lance plusieurs formulations avant de conclure qu'un email n'existe pas. "
             . "Quand la question porte sur un fichier joint (facture, contrat, compte rendu…), lis-le avec "
             . "`lire_piece_jointe_gmail` (numéro ou nom tels que listés dans `pieces_jointes`) plutôt que "
             . "de répondre d'après le seul corps du message. "

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="MIA retrouve une réunion MyBrief et cite sa transcription">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff4e6"/><stop offset=".5" stop-color="#f8f7fc"/><stop offset="1" stop-color="#eef2ff"/>
+    </linearGradient>
+    <linearGradient id="hub" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#3730a3"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect x="22" y="70" width="189" height="226" rx="14" fill="#fffaf3" stroke="#f6c98f"/>
+  <circle cx="50" cy="96" r="16" fill="#fff" stroke="#f38400" stroke-width="2"/>
+  <text x="50" y="101" text-anchor="middle" font-family="Lexend, Arial, sans-serif" font-size="13" font-weight="700" fill="#f38400">MB</text>
+  <text x="74" y="101" font-family="Lexend, Arial, sans-serif" font-size="16" font-weight="700" fill="#1f2937">MyBrief</text>
+  <g font-family="Lexend, Arial, sans-serif" fill="#1f2937">
+    <rect x="32" y="124" width="170" height="48" rx="10" fill="#fff" stroke="#f38400" stroke-width="2"/>
+    <rect x="32" y="124" width="4" height="48" fill="#f59e0b"/>
+    <text x="46" y="145" font-size="12.5" font-weight="600">Point client Acme</text>
+    <text x="46" y="162" font-size="10" fill="#6b7280">9 déc. · 42 min</text>
+    <rect x="148" y="116" width="48" height="16" rx="8" fill="#f38400"/>
+    <text x="172" y="128" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">14:32</text>
+    <rect x="32" y="181" width="170" height="48" rx="10" fill="#fff" stroke="#d9d9e3"/>
+    <rect x="32" y="181" width="4" height="48" fill="#8b5cf6"/>
+    <text x="46" y="202" font-size="12.5" font-weight="600">Comité projet Alpha</text>
+    <text x="46" y="219" font-size="10" fill="#6b7280">8 déc. · 1 h 05</text>
+    <rect x="32" y="238" width="170" height="48" rx="10" fill="#fff" stroke="#d9d9e3"/>
+    <rect x="32" y="238" width="4" height="48" fill="#14b8a6"/>
+    <text x="46" y="259" font-size="12.5" font-weight="600">Réunion d’équipe</text>
+    <text x="46" y="276" font-size="10" fill="#6b7280">5 déc. · 28 min</text>
+  </g>
+  <path d="M202 148 C222 148 219 192 237 192" fill="none" stroke="#f38400" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M301 192 C314 192 314 173 326 173" fill="none" stroke="#6366f1" stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="237" y="160" width="64" height="64" rx="18" fill="url(#hub)"/>
+  <text x="269" y="198" text-anchor="middle" font-family="Lexend, Arial, sans-serif" font-size="15" font-weight="700" fill="#fff">MIA</text>
+  <g font-family="Lexend, Arial, sans-serif" fill="#1f2937">
+    <rect x="356" y="70" width="262" height="46" rx="12" fill="#e7e8fd" stroke="#c7c9f7"/>
+    <text x="370" y="98" font-size="12">Qu’a-t-on décidé avec Acme la semaine dernière ?</text>
+    <rect x="326" y="126" width="292" height="164" rx="12" fill="#fff" stroke="#e5e7eb"/>
+    <text x="342" y="150" font-size="10.5" fill="#16a34a">✓ Réunions MyBrief consultées</text>
+    <rect x="342" y="160" width="260" height="34" rx="7" fill="#fff6ea"/>
+    <text x="354" y="182" font-size="12" font-weight="600">Point client Acme · 9 déc. · 42 min</text>
+    <text x="342" y="212" font-size="9.5" font-weight="700" fill="#6b7280">DÉCISIONS</text>
+    <text x="350" y="230" font-size="11.5">• Passage à la version 2 en janvier</text>
+    <text x="350" y="247" font-size="11.5">• Devis révisé envoyé avant vendredi</text>
+    <rect x="342" y="257" width="260" height="24" rx="7" fill="#ffefdc"/>
+    <rect x="348" y="262" width="40" height="14" rx="7" fill="#f38400"/>
+    <text x="368" y="273" text-anchor="middle" font-size="9" font-weight="700" fill="#fff">14:32</text>
+    <text x="396" y="273" font-size="10.5" font-style="italic">Marie : « On part sur la version 2… »</text>
+  </g>
+  <text x="320" y="330" text-anchor="middle" font-family="Lexend, Arial, sans-serif" font-size="11.5" fill="#6b7280">Lecture seule · seulement vos réunions</text>
+</svg>

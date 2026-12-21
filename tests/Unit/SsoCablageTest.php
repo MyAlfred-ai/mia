@@ -123,6 +123,91 @@ final class SsoCablageTest extends TestCase
         $this->assertStringContainsString('$passwordEnabled', $login);
     }
 
+    // ---- Arrivée depuis le portail (connexion sans clic) -------------------
+
+    /**
+     * Le départ direct vers Google est décidé par le registre (fonctions
+     * pures, cf. ConnexionSansClicTest), AVANT tout rendu, et seulement pour
+     * un visiteur non connecté. Le contrôleur ne lit lui-même ni le signal ni
+     * les réglages : c'est ce qui garantit qu'une instance sans Google, ou une
+     * visite sans signal, garde sa page de connexion.
+     */
+    public function testLArriveeDepuisLePortailEstDecideeParLeRegistreAvantLaPage(): void
+    {
+        $source = self::lire('src/Controllers/AuthController.php');
+        $debut  = strpos($source, 'public function login');
+        $fin    = strpos($source, 'public function csrf');
+        $corps  = substr($source, (int)$debut, (int)$fin - (int)$debut);
+
+        foreach ([
+            'SsoRegistry::portalSilentProvider(',
+            'SsoRegistry::isPageNavigation(',
+            'NativeApp::isNative()',
+            'SsoRegistry::usableProviders()',
+        ] as $attendu) {
+            $this->assertStringContainsString($attendu, $corps);
+        }
+
+        $depart = strpos($corps, 'GoogleOAuth::getAuthUrl(false)');
+        $this->assertIsInt($depart, 'Le départ sans clic demande à Google une URL sans `prompt`.');
+        $this->assertLessThan(
+            $depart,
+            (int)strpos($corps, 'Session::isAuthenticated()'),
+            'Une personne déjà connectée va à l\'accueil, jamais chez Google.'
+        );
+        $this->assertLessThan(
+            (int)strpos($corps, "require ROOT . '/templates/auth/login.php'"),
+            $depart,
+            'Le départ se décide avant le rendu de la page de connexion.'
+        );
+
+        // Le signal ne se lit qu'à travers le registre : aucune comparaison en
+        // dur dans le contrôleur, qui contournerait « activé ET configuré ».
+        $this->assertStringNotContainsString("\$_GET['sso']", $source);
+        $this->assertSame(
+            1,
+            substr_count($source, 'GoogleOAuth::getAuthUrl('),
+            'Un seul départ sans clic, dans login().'
+        );
+    }
+
+    public function testLeBoutonGoogleGardeLeChoixDuCompte(): void
+    {
+        // Le bouton de la page de connexion passe par GoogleSsoProvider::authUrl() :
+        // il doit continuer d'appeler getAuthUrl() SANS argument, donc avec
+        // `prompt=select_account` — c'est la seule façon de changer de compte.
+        $this->assertStringContainsString(
+            'return GoogleOAuth::getAuthUrl();',
+            self::lire('src/Auth/Sso/GoogleSsoProvider.php')
+        );
+    }
+
+    /**
+     * Pas de boucle : un refus ou un échec revient sur la page de connexion
+     * avec son message. Si une seule de ces redirections portait le signal du
+     * portail, la page repartirait chez Google, qui refuserait de nouveau.
+     */
+    public function testAucuneRedirectionVersLaPageDeConnexionNePorteLeSignal(): void
+    {
+        foreach ([
+            'src/Controllers/AuthController.php',
+            'src/Auth/AuthMiddleware.php',
+            'public/index.php',
+        ] as $fichier) {
+            // Commentaires retirés : celui de login() cite l'URL du portail.
+            $source = (string)preg_replace('#/\*.*?\*/|//[^\n]*#s', '', self::lire($fichier));
+
+            $this->assertGreaterThan(0, preg_match_all("#/auth/login[^\n]*#", $source, $lignes), $fichier);
+            foreach ($lignes[0] as $ligne) {
+                $this->assertDoesNotMatchRegularExpression(
+                    '/[?&]' . SsoRegistry::PORTAL_PARAM . '=|PORTAL_PARAM/',
+                    $ligne,
+                    $fichier . ' : une redirection vers la page de connexion ne doit jamais porter le signal du portail.'
+                );
+            }
+        }
+    }
+
     // ---- Démultiplexage du retour OAuth ------------------------------------
 
     public function testLeCallbackTraiteLesConnecteursAvantLaConnexion(): void

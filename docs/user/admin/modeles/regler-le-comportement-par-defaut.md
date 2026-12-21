@@ -69,6 +69,14 @@ raison entre parenthèses ; la liste des actions de la réponse la garde. Le sec
   de sécurité —, ni en cours de réponse ;
 - ne bascule jamais une seconde fois.
 
+**Tâches de fond sur un modèle économique** (case sous le schéma, cochée par défaut) : le titre
+des conversations, la suggestion de suite, le résumé du début d'une longue conversation, la mémoire
+et la préparation d'une image sont rédigés par le modèle économique du **même éditeur** que la
+conversation, jamais par un modèle plus cher qu'elle. La réponse elle-même et la réécriture d'un
+email restent sur le modèle de la conversation. Ces modèles n'ont pas besoin d'être activés ; ils
+apparaissent sous leur nom dans **Coûts → Consommation**. Décochez la case pour que le modèle de la
+conversation fasse tout.
+
 ## Exemples de configuration
 
 - Défaut : un modèle polyvalent et économique chez Mistral. Secours : un modèle équivalent chez

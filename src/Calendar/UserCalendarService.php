@@ -52,6 +52,13 @@ declare(strict_types=1);
  *     `forbiddenForNonOrganizer`). Qui n'organise pas (et sans
  *     `guestsCanModify`) ne règle que la visibilité et la disponibilité de
  *     son exemplaire : refus expliqué AVANT la carte.
+ *
+ *  7. **Une date sautée (EXDATE) désigne l'occurrence par son heure de
+ *     début** (RFC 5545). Changer l'heure de toute la série sans la recaler
+ *     la ferait revenir : le PATCH renvoie alors `recurrence` avec les dates
+ *     sautées (et une fin de série calée sur la dernière occurrence) à la
+ *     nouvelle heure (`shiftedRecurrence`). Vu en dépliant la règle par
+ *     python-dateutil (banc du 2026-12-01) ; non éprouvé sur un vrai agenda.
  */
 class UserCalendarService extends GoogleUserApiService
 {
@@ -119,6 +126,17 @@ class UserCalendarService extends GoogleUserApiService
     private const MAX_OCCURRENCES = 999;
     /** Dates exclues d'une série, au plus. */
     private const MAX_EXCEPTIONS = 30;
+    /** Jours parcourus au plus pour trouver une 2e date (cf. singleOccurrence) : un siècle couvre « tous les 99 ans ». */
+    private const SINGLE_SCAN_DAYS = 36600;
+    /** Arguments de répétition d'une création (retirés ensemble, cf. singleDateArgs). */
+    public const RECURRENCE_ARGS = [
+        'recurrence', 'recurrence_intervalle', 'recurrence_jours', 'recurrence_mensuelle',
+        'recurrence_fin', 'recurrence_occurrences', 'recurrence_exceptions',
+    ];
+    /** Rendu au modèle quand une répétition ne produisait qu'une date (protocole : jamais traduit). */
+    public const SINGLE_OCCURRENCE_NOTE = 'La répétition demandée ne produisait qu\'une seule date (fin de série au jour '
+        . 'même, ou une seule fois) : l\'évènement est préparé comme un évènement UNIQUE, sans série. '
+        . 'N\'annonce pas de réunion récurrente.';
 
     public const MSG_RECONNECT = 'Connexion Google Agenda expirée ou révoquée. '
         . 'L\'utilisateur doit reconnecter son agenda dans Réglages → Comptes connectés.';
@@ -241,6 +259,16 @@ class UserCalendarService extends GoogleUserApiService
      */
     public function listCalendars(): array
     {
+        return GoogleMcp::read(
+            $this,
+            GoogleMcp::CALENDAR,
+            fn(McpHttpClient $client): array => CalendarMcp::listCalendars($client, $this->accountEmail),
+            fn(): array => $this->listCalendarsViaApi()
+        );
+    }
+
+    private function listCalendarsViaApi(): array
+    {
         $data = $this->apiJson(
             'GET',
             self::API_BASE . '/users/me/calendarList?maxResults=50'
@@ -274,7 +302,24 @@ class UserCalendarService extends GoogleUserApiService
     {
         $calendarId = self::normalizeCalendarId($calendarId);
         $limit      = max(1, min(25, $limit));
+        [$fromDt, $toDt] = $this->searchWindow($from, $to);
 
+        return GoogleMcp::read(
+            $this,
+            GoogleMcp::CALENDAR,
+            fn(McpHttpClient $client): array => CalendarMcp::searchEvents($client, $calendarId, $query, $fromDt, $toDt, $limit, $this->timeZoneName()),
+            fn(): array => $this->searchEventsViaApi($calendarId, $query, $fromDt, $toDt, $limit)
+        );
+    }
+
+    /**
+     * Fenêtre de recherche : dates absentes → d'aujourd'hui à
+     * +DEFAULT_RANGE_DAYS jours, dans le fuseau de l'utilisateur.
+     *
+     * @return array{0:\DateTimeImmutable,1:\DateTimeImmutable}
+     */
+    private function searchWindow(string $from, string $to): array
+    {
         $fromDt = self::parseDateInput($from, false, $this->timeZone)
             ?? new \DateTimeImmutable('today', new \DateTimeZone($this->timeZoneName()));
         $toDt   = self::parseDateInput($to, true, $this->timeZone)
@@ -282,7 +327,11 @@ class UserCalendarService extends GoogleUserApiService
         if ($toDt <= $fromDt) {
             throw new \RuntimeException('La date de fin doit être postérieure à la date de début.');
         }
+        return [$fromDt, $toDt];
+    }
 
+    private function searchEventsViaApi(string $calendarId, string $query, \DateTimeImmutable $fromDt, \DateTimeImmutable $toDt, int $limit): array
+    {
         $params = [
             'singleEvents' => 'true',
             'orderBy'      => 'startTime',
@@ -299,9 +348,18 @@ class UserCalendarService extends GoogleUserApiService
             'GET',
             self::API_BASE . '/calendars/' . rawurlencode($calendarId) . '/events?' . http_build_query($params)
         );
+        return self::eventRows((array)($data['items'] ?? []), $calendarId);
+    }
 
+    /**
+     * Évènements (API ou serveur MCP : même objet) → lignes de recherche
+     * `{id, agenda, titre, debut, fin, journee_entiere, lieu, serie}`, sans
+     * les annulés. Pure.
+     */
+    public static function eventRows(array $items, string $calendarId): array
+    {
         $out = [];
-        foreach (($data['items'] ?? []) as $ev) {
+        foreach ($items as $ev) {
             if (!is_array($ev) || (string)($ev['status'] ?? '') === 'cancelled') {
                 continue;
             }
@@ -336,11 +394,26 @@ class UserCalendarService extends GoogleUserApiService
         $calendarId = self::normalizeCalendarId($calendarId);
         $eventId    = self::assertEventId($eventId);
 
-        $ev = $this->apiJson(
-            'GET',
-            self::API_BASE . '/calendars/' . rawurlencode($calendarId) . '/events/' . rawurlencode($eventId)
+        $ev = GoogleMcp::read(
+            $this,
+            GoogleMcp::CALENDAR,
+            fn(McpHttpClient $client): array => CalendarMcp::getEvent($client, $calendarId, $eventId),
+            fn(): array => $this->apiJson(
+                'GET',
+                self::API_BASE . '/calendars/' . rawurlencode($calendarId) . '/events/' . rawurlencode($eventId)
+            )
         );
+        return self::eventDetail($ev, $eventId, $tokenBudget);
+    }
 
+    /**
+     * Évènement complet (API ou serveur MCP : même objet) → forme rendue au
+     * modèle : titre, dates, lieu, description (tronquée au budget),
+     * participants (adresses, 20 max), récurrence, visibilité, disponibilité,
+     * qui organise et lien Google Agenda. Pure.
+     */
+    public static function eventDetail(array $ev, string $eventId, int $tokenBudget): array
+    {
         $desc = trim(html_entity_decode(strip_tags((string)($ev['description'] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
         $maxChars  = max(1000, $tokenBudget * 4);
         $truncated = mb_strlen($desc) > $maxChars;
@@ -355,7 +428,8 @@ class UserCalendarService extends GoogleUserApiService
             }
             $attendees[] = (string)$a['email']
                 . (!empty($a['organizer']) ? ' (organisateur)' : '')
-                . (!empty($a['optional']) ? ' (facultatif)' : '')
+                // `optional` pour l'API, `optionalAttendee` pour le serveur MCP.
+                . (!empty($a['optional']) || !empty($a['optionalAttendee']) ? ' (facultatif)' : '')
                 . (!empty($a['resource']) ? ' (ressource)' : '')
                 . match ((string)($a['responseStatus'] ?? '')) {
                     'accepted'  => ' (accepté)',
@@ -849,6 +923,18 @@ class UserCalendarService extends GoogleUserApiService
                 $tzName,
                 $scope === 'serie'
             );
+            // Dates sautées recalées sur la nouvelle heure (piège 7).
+            if ($scope === 'serie' && isset($payload['start']['dateTime'])) {
+                $shifted = self::shiftedRecurrence(
+                    (array)($current['recurrence'] ?? []),
+                    $current['start'] ?? null,
+                    (string)$payload['start']['dateTime'],
+                    $tzName
+                );
+                if ($shifted !== null) {
+                    $payload['recurrence'] = $shifted;
+                }
+            }
         }
         if ($has('lieu')) {
             $payload['location'] = mb_substr(trim((string)$args['lieu']), 0, 1000);
@@ -1031,6 +1117,90 @@ class UserCalendarService extends GoogleUserApiService
             'start' => ['dateTime' => $start->format(DATE_RFC3339), 'timeZone' => $tzName, 'date' => null],
             'end'   => ['dateTime' => $end->format(DATE_RFC3339), 'timeZone' => $tzName, 'date' => null],
         ];
+    }
+
+    /**
+     * Lignes de répétition d'une série dont l'HEURE change (piège 7), ou null
+     * s'il n'y a rien à recaler. Une date sautée (EXDATE) — et une fin de série
+     * calée sur la dernière occurrence (UNTIL) — désignent l'occurrence par son
+     * heure de début : laissées à l'ancienne heure, elles ne visent plus rien,
+     * et la date sautée revient. Seules les valeurs posées EXACTEMENT à
+     * l'ancienne heure bougent : une fin de série en fin de journée, une date
+     * entière (VALUE=DATE) restent telles quelles. Le jour ne change jamais
+     * (cf. updatedBounds). Chaque valeur garde sa forme (UTC « Z » ou TZID).
+     *
+     * @param list<string> $lines
+     * @return list<string>|null
+     */
+    private static function shiftedRecurrence(array $lines, mixed $oldStart, string $newStart, string $tzName): ?array
+    {
+        $zone = new \DateTimeZone($tzName);
+        $old  = self::boundaryIn($oldStart, $tzName);
+        try {
+            $new = (new \DateTimeImmutable($newStart))->setTimezone($zone);
+        } catch (\Throwable) {
+            return null;
+        }
+        if ($old === null || $old->format('H:i:s') === $new->format('H:i:s')) {
+            return null;
+        }
+        $utc = new \DateTimeZone('UTC');
+        $changed = false;
+        // Une valeur « AAAAMMJJTHHMMSS[Z] » lue dans $valueZone (UTC si « Z »).
+        $shift = static function (string $value, ?\DateTimeZone $valueZone) use ($zone, $utc, $old, $new, &$changed): string {
+            if (preg_match('/^(\d{8}T\d{6})(Z?)$/', $value, $m) !== 1) {
+                return $value;
+            }
+            $inZone  = $m[2] === 'Z' ? $utc : ($valueZone ?? $zone);
+            $instant = \DateTimeImmutable::createFromFormat('Ymd\THis', $m[1], $inZone);
+            if ($instant === false) {
+                return $value;
+            }
+            $local = $instant->setTimezone($zone);
+            if ($local->format('H:i:s') !== $old->format('H:i:s')) {
+                return $value;
+            }
+            $moved = \DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $local->format('Y-m-d') . ' ' . $new->format('H:i:s'), $zone);
+            if ($moved === false) {
+                return $value;
+            }
+            $changed = true;
+            return $m[2] === 'Z'
+                ? $moved->setTimezone($utc)->format('Ymd\THis\Z')
+                : $moved->setTimezone($inZone)->format('Ymd\THis');
+        };
+
+        $out = [];
+        foreach ($lines as $line) {
+            $line = (string)$line;
+            if (preg_match('/^EXDATE(;[^:]*)?:(.+)$/i', $line, $m) === 1) {
+                $params = (string)$m[1];
+                if (preg_match('/VALUE=DATE(?!-)/i', $params) === 1) {
+                    $out[] = $line; // date entière : pas d'heure à recaler
+                    continue;
+                }
+                $valueZone = null;
+                if (preg_match('/TZID=([^;:]+)/i', $params, $tz) === 1) {
+                    $name = self::validTimeZone($tz[1]);
+                    if ($name === '') {
+                        $out[] = $line; // fuseau inconnu : on ne devine pas
+                        continue;
+                    }
+                    $valueZone = new \DateTimeZone($name);
+                }
+                $values = array_map(static fn(string $v): string => $shift(trim($v), $valueZone), explode(',', $m[2]));
+                $out[] = 'EXDATE' . $params . ':' . implode(',', $values);
+            } elseif (preg_match('/^RRULE:/i', $line) === 1) {
+                $out[] = (string)preg_replace_callback(
+                    '/(UNTIL=)(\d{8}T\d{6}Z?)/i',
+                    static fn(array $u): string => $u[1] . $shift($u[2], null),
+                    $line
+                );
+            } else {
+                $out[] = $line;
+            }
+        }
+        return $changed ? $out : null;
     }
 
     /** Borne Google (date ou dateTime) dans le fuseau de l'utilisateur, ou null. */
@@ -1348,7 +1518,67 @@ class UserCalendarService extends GoogleUserApiService
         }
         ksort($exceptions);
         $spec['exceptions'] = array_keys($exceptions);
-        return $spec;
+        // Une « série » d'une seule date n'en est pas une (cf. singleOccurrence).
+        return self::singleOccurrence($spec, $start) ? null : $spec;
+    }
+
+    /**
+     * La règle ne produit-elle qu'UNE date ? (fin de série le jour même ou
+     * avant la 2e occurrence, une seule fois, exceptions qui retirent tout le
+     * reste). Retour de recette (client, 2026-12-01) : le modèle remplissait
+     * `recurrence` pour une réunion unique et posait la fin de la série au jour
+     * même — Outlook créait « chaque vendredi, du 4/12 jusqu'au 4/12 », une
+     * série qu'on ne modifie plus qu'en série. Partagée avec le calendrier
+     * Outlook (même vocabulaire de règle).
+     */
+    public static function singleOccurrence(array $spec, \DateTimeImmutable $start): bool
+    {
+        if ((int)($spec['count'] ?? 0) === 1) {
+            return true;
+        }
+        $until = (string)($spec['until'] ?? '');
+        if ($until === '') {
+            return false;
+        }
+        $utc = new \DateTimeZone('UTC');
+        $day = \DateTimeImmutable::createFromFormat('!Y-m-d', $start->format('Y-m-d'), $utc);
+        $end = \DateTimeImmutable::createFromFormat('!Y-m-d', $until, $utc);
+        if ($day === false || $end === false) {
+            return false;
+        }
+        $skip = array_flip((array)($spec['exceptions'] ?? []));
+        for ($i = 0; $i < self::SINGLE_SCAN_DAYS; $i++) {
+            $day = $day->modify('+1 day');
+            if ($day > $end) {
+                return true;
+            }
+            $date = $day->format('Y-m-d');
+            if (!isset($skip[$date]) && self::occursOn($spec, $start, $date)) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Arguments d'une création sans leur répétition, quand elle en portait une
+     * et que la charge construite n'en garde pas (une seule date) ; null sinon.
+     * Appelée par les deux outils de création AVANT la carte : carte, file
+     * d'approbation et exécution ne parlent plus de série.
+     */
+    public static function singleDateArgs(array $args, bool $payloadRepeats): ?array
+    {
+        try {
+            if ($payloadRepeats || self::recurrenceType($args['recurrence'] ?? null) === '') {
+                return null;
+            }
+        } catch (\RuntimeException) {
+            return null;
+        }
+        foreach (self::RECURRENCE_ARGS as $k) {
+            unset($args[$k]);
+        }
+        return $args;
     }
 
     /** Mode de récurrence mensuelle (alias compris) ; défaut : le même quantième. Throw si inconnu. */

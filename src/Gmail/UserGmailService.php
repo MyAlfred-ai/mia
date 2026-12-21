@@ -164,10 +164,22 @@ class UserGmailService extends GoogleUserApiService
         return $parDefaut;
     }
 
+    /** Fuseau de l'utilisateur (navigateur) : dates des emails lus par le serveur MCP. */
+    private string $timeZone = '';
+
+    public function setTimeZone(string $timeZone): void
+    {
+        $this->timeZone = trim($timeZone);
+    }
+
     /**
      * Recherche des emails (syntaxe Gmail native : from:, subject:, after:…).
-     * Retour : liste `{id, de, objet, date, extrait}` (ordre Gmail = plus
-     * récents d'abord). Throw RuntimeException à message FR.
+     * Retour : liste `{id, de, objet, date, extrait}` (plus récents d'abord).
+     * Par le serveur MCP de Google quand l'administrateur l'a allumé (GmailMcp,
+     * même forme, plus `fil` et `lien`), sinon — en cas de panne, ou quand
+     * Google masque des emails à MIA (ceux d'une autre organisation) — par
+     * l'API : la liste rendue est toujours complète. Throw RuntimeException
+     * à message FR.
      */
     public function search(string $query, int $limit = 10): array
     {
@@ -177,6 +189,16 @@ class UserGmailService extends GoogleUserApiService
         }
         $limit = max(1, min(20, $limit));
 
+        return GoogleMcp::read(
+            $this,
+            GoogleMcp::GMAIL,
+            fn(McpHttpClient $client): array => GmailMcp::search($client, $query, $limit, $this->timeZone),
+            fn(): array => $this->searchViaApi($query, $limit)
+        );
+    }
+
+    private function searchViaApi(string $query, int $limit): array
+    {
         $list = $this->apiJson(
             'GET',
             self::API_BASE . '/messages?maxResults=' . $limit . '&q=' . rawurlencode($query)
@@ -197,13 +219,18 @@ class UserGmailService extends GoogleUserApiService
                     . '&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject&metadataHeaders=Date'
             );
             $headers = self::headerMap($meta['payload']['headers'] ?? []);
-            $out[] = [
+            $row = [
                 'id'      => $id,
                 'de'      => $headers['from'] ?? '',
                 'objet'   => $headers['subject'] ?? '',
                 'date'    => $headers['date'] ?? '',
                 'extrait' => html_entity_decode((string)($meta['snippet'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'),
             ];
+            // Même marque que la voie MCP (GmailMcp::searchDrafts).
+            if (in_array('DRAFT', (array)($meta['labelIds'] ?? []), true)) {
+                $row['brouillon'] = true;
+            }
+            $out[] = $row;
         }
         return $out;
     }
@@ -220,6 +247,16 @@ class UserGmailService extends GoogleUserApiService
     {
         $messageId = self::assertMessageId($messageId);
 
+        return GoogleMcp::read(
+            $this,
+            GoogleMcp::GMAIL,
+            fn(McpHttpClient $client): array => GmailMcp::readMessage($client, $messageId, $tokenBudget, $part, $this->timeZone),
+            fn(): array => $this->readMessageViaApi($messageId, $tokenBudget, $part)
+        );
+    }
+
+    private function readMessageViaApi(string $messageId, int $tokenBudget, int $part): array
+    {
         $data    = $this->apiJson('GET', self::API_BASE . '/messages/' . rawurlencode($messageId) . '?format=full');
         $headers = self::headerMap($data['payload']['headers'] ?? []);
         $text    = self::extractTextFromPayload($data['payload'] ?? []);
@@ -280,13 +317,18 @@ class UserGmailService extends GoogleUserApiService
                     . '?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date'
             );
             $headers = self::headerMap($meta['payload']['headers'] ?? []);
-            $out[] = [
+            $row = [
                 'id'      => $id,
                 'de'      => $headers['from'] ?? '',
                 'objet'   => $headers['subject'] ?? '',
                 'date'    => $headers['date'] ?? '',
                 'extrait' => html_entity_decode((string)($meta['snippet'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'),
             ];
+            // Même marque que la voie MCP (GmailMcp::searchDrafts).
+            if (in_array('DRAFT', (array)($meta['labelIds'] ?? []), true)) {
+                $row['brouillon'] = true;
+            }
+            $out[] = $row;
         }
         return $out;
     }
@@ -294,8 +336,85 @@ class UserGmailService extends GoogleUserApiService
     /** Emails qu'une collecte peut rapporter (tables de travail). */
     public const COLLECT_MAX = 1000;
 
-    /** En-têtes lus en même temps : 6 × 5 unités de quota restent sous la limite par seconde de Gmail. */
+    /** En-têtes lus en même temps (un lot = 6 × 20 unités de quota). */
     private const COLLECT_PARALLEL = 6;
+
+    /**
+     * Coût d'une collecte dans le quota de Gmail (guide « Gmail API and MCP
+     * server quotas », relu le 2026-12-09 : `messages.list` 5 unités,
+     * `messages.get` 20 en `format=metadata`, 60 en entier ; 6 000 unités par
+     * minute ET PAR PERSONNE). Depuis le 01/05/2026, une collecte de 1 000
+     * emails (≈ 20 000 unités) se faisait refuser vers le 300ᵉ : elle est
+     * désormais RYTHMÉE sous `QUOTA_PER_MINUTE` (marge de 10 %).
+     */
+    public const QUOTA_LIST     = 5;
+    public const QUOTA_GET_META = 20;
+    public const QUOTA_PER_MINUTE = 5400;
+
+    /** Pause entre deux battements pendant l'attente du quota (secondes). */
+    private const QUOTA_BEAT_SEC = 5.0;
+
+    /** Unités dépensées par cette instance : [[horodatage, unités], …], 60 dernières secondes. */
+    private array $quotaSpent = [];
+
+    /**
+     * Secondes à attendre pour dépenser `$units` sans dépasser `$budget` sur
+     * la fenêtre glissante de 60 s. Pure.
+     *
+     * @param list<array{0: float, 1: int}> $spent
+     */
+    public static function quotaDelay(array $spent, int $units, float $now, int $budget = self::QUOTA_PER_MINUTE): float
+    {
+        $live = array_values(array_filter($spent, static fn(array $e): bool => $e[0] > $now - 60.0));
+        $used = array_sum(array_column($live, 1));
+        if ($used + $units <= $budget) {
+            return 0.0;
+        }
+        // Attendre que les plus anciennes dépenses sortent de la fenêtre.
+        usort($live, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
+        foreach ($live as [$at, $n]) {
+            $used -= $n;
+            if ($used + $units <= $budget) {
+                return max(0.0, $at + 60.0 - $now);
+            }
+        }
+        return 60.0;
+    }
+
+    /**
+     * Réserve `$units` dans le quota de la minute, en attendant si besoin.
+     * Pendant l'attente, `$progress` est rappelé toutes les QUOTA_BEAT_SEC
+     * (battement du job, demande d'arrêt) ; false = arrêt demandé.
+     */
+    private function spendQuota(int $units, ?\Closure $progress, int $done, ?int $estimate): bool
+    {
+        for ($i = 0; $i < 30; $i++) {
+            $wait = self::quotaDelay($this->quotaSpent, $units, $this->now());
+            if ($wait <= 0.0) {
+                break;
+            }
+            $this->pause(min($wait, self::QUOTA_BEAT_SEC));
+            if ($progress !== null && $progress($done, $estimate) === false) {
+                return false;
+            }
+        }
+        $now = $this->now();
+        $this->quotaSpent = array_values(array_filter($this->quotaSpent, static fn(array $e): bool => $e[0] > $now - 60.0));
+        $this->quotaSpent[] = [$now, $units];
+        return true;
+    }
+
+    /** Horloge (remplacée par les tests). */
+    protected function now(): float
+    {
+        return microtime(true);
+    }
+
+    /** Pause réelle (remplacée par les tests). */
+    protected function pause(float $seconds): void
+    {
+        usleep((int)round($seconds * 1_000_000));
+    }
 
     /**
      * Collecte EXHAUSTIVE (tables de travail) : tous les emails d'une
@@ -318,6 +437,7 @@ class UserGmailService extends GoogleUserApiService
         $page     = '';
         $more     = false;
         do {
+            $this->spendQuota(self::QUOTA_LIST, null, 0, null);
             $list = $this->apiJson('GET', self::API_BASE . '/messages?maxResults=' . min(500, $limit - count($ids) + 1)
                 . '&q=' . rawurlencode($query) . ($page !== '' ? '&pageToken=' . rawurlencode($page) : ''));
             $estimate ??= isset($list['resultSizeEstimate']) ? (int)$list['resultSizeEstimate'] : null;
@@ -340,6 +460,10 @@ class UserGmailService extends GoogleUserApiService
         $failed  = [];
         $stopped = false;
         foreach (array_chunk($ids, self::COLLECT_PARALLEL) as $chunk) {
+            if (!$this->spendQuota(self::QUOTA_GET_META * count($chunk), $progress, count($out), $estimate)) {
+                $stopped = true;
+                break;
+            }
             $tasks = [];
             foreach ($chunk as $id) {
                 $tasks[$id] = fn(): array => $this->collectMeta($id);
@@ -358,8 +482,11 @@ class UserGmailService extends GoogleUserApiService
         }
         // Un lot refusé (limite de débit) : une seconde chance, un par un.
         if (!$stopped && $failed !== [] && count($failed) <= 40) {
-            usleep(800000);
+            $this->pause(0.8);
             foreach ($failed as $i => $id) {
+                if (!$this->spendQuota(self::QUOTA_GET_META, $progress, count($out), $estimate)) {
+                    break;
+                }
                 try {
                     $out[$id] = $this->collectMeta($id);
                     unset($failed[$i]);

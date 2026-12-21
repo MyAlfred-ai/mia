@@ -27,8 +27,10 @@ use PhpOffice\PhpWord\Style\Language;
  */
 final class DocxFileBuilder implements FileBuilder
 {
-    /** Largeur utile d'une page A4 avec 2 cm de marges (twips). */
+    /** Largeur utile d'une page A4 avec 2 cm de marges (twips), en portrait. */
     private const PAGE_WIDTH = 9638;
+    /** Même page en paysage. */
+    private const PAGE_WIDTH_LANDSCAPE = 14570;
 
     private const COLOR_HEADING = '1F3864';
     private const COLOR_LINK    = '0563C1';
@@ -43,6 +45,9 @@ final class DocxFileBuilder implements FileBuilder
 
     /** Nombre de listes numérotées déjà déclarées (chacune a sa numérotation). */
     private int $numbered = 0;
+
+    /** Largeur utile de la page du document (twips). */
+    private int $textWidth = self::PAGE_WIDTH;
 
     public function build(FileSource $source): string
     {
@@ -80,6 +85,10 @@ final class DocxFileBuilder implements FileBuilder
         $info->setCreator($source->author);
         $info->setLastModifiedBy($source->author);
 
+        // Un tableau trop large pour une page en portrait met le document en
+        // paysage : même règle, même seuil que le PDF (MarkdownHtml).
+        $landscape       = MarkdownHtml::wantsLandscape($blocks);
+        $this->textWidth = $landscape ? self::PAGE_WIDTH_LANDSCAPE : self::PAGE_WIDTH;
         $section = $this->word->addSection([
             'pageSizeW'    => 11906,
             'pageSizeH'    => 16838,
@@ -87,6 +96,7 @@ final class DocxFileBuilder implements FileBuilder
             'marginBottom' => 1134,
             'marginLeft'   => 1134,
             'marginRight'  => 1134,
+            'orientation'  => $landscape ? 'landscape' : 'portrait',
         ]);
 
         // Logo de l'entreprise en en-tête, sa mention et le numéro de page en
@@ -288,7 +298,10 @@ final class DocxFileBuilder implements FileBuilder
             return;
         }
 
-        $widths = self::columnWidths($header, $rows);
+        // Largeurs provisoires, à parts égales : les vraies sont posées à
+        // l'enregistrement par DocxTables, d'après le contenu et la page.
+        $count  = count($header);
+        $widths = array_fill(0, $count, intdiv($this->textWidth, max(1, $count)));
         $table  = $container->addTable(self::tableStyle(self::COLOR_BORDER, 90));
 
         foreach (array_merge([$header], $rows) as $rowIndex => $cells) {
@@ -318,30 +331,6 @@ final class DocxFileBuilder implements FileBuilder
     }
 
     /**
-     * Largeurs des colonnes (twips), proportionnelles au plus long contenu de
-     * chacune — borné, pour qu'une cellule bavarde n'écrase pas ses voisines.
-     *
-     * @return list<int>
-     */
-    private static function columnWidths(array $header, array $rows): array
-    {
-        $weights = [];
-        foreach (array_merge([$header], $rows) as $row) {
-            foreach ($row as $c => $runs) {
-                $len         = mb_strlen(MarkdownDocument::plainText($runs), 'UTF-8');
-                $weights[$c] = max($weights[$c] ?? 0, min(40, max(4, $len)));
-            }
-        }
-        $weights = array_slice(array_pad($weights, count($header), 4), 0, count($header));
-        $sum     = array_sum($weights) ?: 1;
-
-        return array_map(
-            static fn (int $weight): int => (int)round(self::PAGE_WIDTH * $weight / $sum),
-            $weights
-        );
-    }
-
-    /**
      * Bloc de code : tableau d'une seule cellule, fond gris, police à chasse
      * fixe. Une cellule plutôt qu'un paragraphe ombré par ligne : le bloc reste
      * d'un seul tenant quand on le déplace ou qu'on le copie dans Word.
@@ -350,7 +339,7 @@ final class DocxFileBuilder implements FileBuilder
     {
         $table = $container->addTable(self::tableStyle('D9D9D9', 110));
         $table->addRow();
-        $cell = $table->addCell(self::PAGE_WIDTH, ['bgColor' => self::COLOR_SHADE]);
+        $cell = $table->addCell($this->textWidth, ['bgColor' => self::COLOR_SHADE]);
         $run  = $cell->addTextRun(['spaceAfter' => 0, 'lineHeight' => 1.0]);
 
         foreach (explode("\n", $text) as $i => $line) {
@@ -490,6 +479,9 @@ final class DocxFileBuilder implements FileBuilder
         try {
             IOFactory::createWriter($word, 'Word2007')->save($path);
             self::normalizeForReaders($path);
+            // Tableaux en largeur fixe, colonnes mesurées sur leur contenu,
+            // à la largeur de la page (cf. DocxTables).
+            DocxTables::fitFile($path);
             $bytes = (string)file_get_contents($path);
         } finally {
             FileScratch::discard($path);

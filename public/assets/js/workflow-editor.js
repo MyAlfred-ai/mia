@@ -48,7 +48,19 @@
         saveTimer: null,
         saving: false,
         pendingSave: false,
+        // Enregistrements en échec (flush() les guette) ; retenu (held) le temps
+        // qu'une écriture de « Améliorer avec MIA » revienne.
+        saveErrors: 0,
+        held: false,
         scheduleText: D.workflow.schedule || '',
+        // « Améliorer avec MIA » : pastilles du rail (clé de brique → {letter, state}),
+        // encadré « changé par MIA » du volet d'une brique (clé → HTML rendu par le
+        // serveur), et l'aperçu d'un rail « Après » (définition non enregistrée).
+        marks: (D.improve && D.improve.marks) || {},
+        notes: (D.improve && D.improve.notes) || {},
+        preview: null,
+        // Briques mises en avant par la proposition choisie dans le volet de MIA.
+        focus: [],
     };
 
     var railHost = $('#wfRail');
@@ -318,21 +330,46 @@
     // Rendu
     // ------------------------------------------------------------------
 
-    function issuesByNode() {
+    function issuesMap(list) {
         var m = {};
-        state.issues.forEach(function (i) { (m[i.node] = m[i.node] || []).push(i); });
+        (list || []).forEach(function (i) { (m[i.node] = m[i.node] || []).push(i); });
         return m;
+    }
+    function issuesByNode() { return issuesMap(state.issues); }
+
+    /** Aperçu « Après » (Améliorer avec MIA) : la définition obtenue, en lecture seule, et ses lettres. */
+    function railOptions() {
+        var pv = state.preview;
+        return {
+            catalog: cat, editable: !pv, selected: state.selected,
+            issuesByNode: pv && pv.issues ? issuesMap(pv.issues) : issuesByNode(), scheduleText: state.scheduleText,
+            marks: pv ? pv.marks : state.marks,
+        };
     }
 
     function renderRail() {
-        railHost.innerHTML = R.html(state.def, {
-            catalog: cat, editable: true, selected: state.selected,
-            issuesByNode: issuesByNode(), scheduleText: state.scheduleText,
-        });
+        railHost.innerHTML = R.html(state.preview ? state.preview.def : state.def, railOptions());
         // Pièce surlignée : reposée sur le rail neuf (briques qui la touchent comprises).
         R.highlight(railHost, state.highlight);
         // Les liaisons des embranchements : d'après la position réelle des briques.
         R.drawForks(railHost);
+        markFocus();
+    }
+
+    /**
+     * Les briques de la proposition choisie dans « Améliorer avec MIA »,
+     * reposées sur le rail neuf (il est redessiné à chaque décision) ; les
+     * autres s'effacent un peu. Rend les briques allumées.
+     */
+    function markFocus() {
+        var on = [];
+        railHost.querySelectorAll('.wf-brick[data-node]').forEach(function (b) {
+            var hit = state.focus.indexOf(b.getAttribute('data-node')) !== -1;
+            b.classList.toggle('is-imp-focus', hit);
+            if (hit) { on.push(b); }
+        });
+        railHost.classList.toggle('has-imp-focus', on.length > 0);
+        return on;
     }
 
     /** Lève la surbrillance d'une pièce (rail et liste du volet). */
@@ -430,9 +467,10 @@
 
     function save() {
         clearTimeout(state.saveTimer);
+        state.saveTimer = null;
         // Suppression en route (fenêtre de confirmation) : plus rien à enregistrer.
         if (state.deleting) { return Promise.resolve(); }
-        if (state.saving) { state.pendingSave = true; return Promise.resolve(); }
+        if (state.saving || state.held) { state.pendingSave = true; return Promise.resolve(); }
         state.saving = true;
         setSave('saving', T('Enregistrement…'));
         return fetch('/workflows/' + state.workflow.id + '/draft', {
@@ -442,6 +480,7 @@
         }).then(function (r) { return r.json().then(function (j) { return { r: r, j: j }; }); }).then(function (res) {
             state.saving = false;
             if (!res.r.ok || !res.j.ok) { throw new Error(res.j.error || 'save'); }
+            state.saveErrors = 0;
             state.issues = res.j.issues || [];
             state.estimate = res.j.estimate || null;
             state.workflow = res.j.workflow || state.workflow;
@@ -454,6 +493,7 @@
             return null;
         }).catch(function () {
             state.saving = false;
+            state.saveErrors += 1;
             setSave('error', T('Enregistrement impossible — nouvel essai…'));
             state.saveTimer = setTimeout(save, 4000);
         });
@@ -477,7 +517,9 @@
         state.open = open;
         insHost.classList.toggle('is-open', open);
         insHost.setAttribute('aria-hidden', open ? 'false' : 'true');
-        document.body.classList.toggle('wf-drawer-on', open);
+        // Un seul volet à la fois : celui d'une brique ferme « Améliorer avec MIA » (et inversement).
+        document.body.classList.toggle('wf-drawer-on', !!document.querySelector('.wf-drawer.is-open'));
+        if (open) { document.dispatchEvent(new CustomEvent('mia:wf-drawer-open', { detail: { drawer: 'brick' } })); }
     }
 
     function spotlight(spot) {
@@ -1268,6 +1310,12 @@
         var n = at.node;
         var inspect = { step: stepInspector, action: actionInspector, create: createInspector, condition: conditionInspector, route: routeInspector, loop: loopInspector, gate: gateInspector, wait: waitInspector, notify: notifyInspector, stop: stopInspector, call: callInspector }[n.type] || gateInspector;
         insHost.innerHTML = inspect(n) + brickTools(n, at);
+        // Changée par MIA depuis la dernière publication : ce qu'elle a fait et
+        // pourquoi, en tête du volet (HTML rendu par le serveur, déjà traduit).
+        if (state.notes[key]) {
+            var head = insHost.querySelector('.wf-ins-head');
+            if (head) { head.insertAdjacentHTML('afterend', state.notes[key]); }
+        }
         afterInspector();
     }
 
@@ -3565,7 +3613,7 @@
                 var fmtPath = path.replace(/background$/, 'output_format');
                 var cur = '';
                 try { cur = fmtPath.split('.').slice(1).reduce(function (o, k) { return o ? o[k] : undefined; }, current()) || ''; } catch (err) { cur = ''; }
-                if (el.checked && (cur === '' || cur === 'jpeg')) { setPath(fmtPath, 'png'); }
+                if (el.checked && (cur === '' || cur === 'jpeg' || cur === 'gif')) { setPath(fmtPath, 'png'); }
                 changed({ inspector: true });
                 return;
             }
@@ -3796,6 +3844,8 @@
             case 'coutput':
                 if (!n.options || Array.isArray(n.options)) { n.options = {}; }
                 n.options.output_format = val;
+                // GIF animé : il l'emporte sur le fond transparent (ImageOptions::normalize).
+                if (val === 'gif') { n.options.background = ''; }
                 break;
             case 'form':
                 n.output.form = val;
@@ -3818,6 +3868,7 @@
             case 'ooutput':
                 if (!n.output.options || Array.isArray(n.output.options)) { n.output.options = {}; }
                 n.output.options.output_format = val;
+                if (val === 'gif') { n.output.options.background = ''; }
                 break;
             case 'ofield-add': n.output.fields = (n.output.fields || []).concat([{ key: newKey('f'), label: '', type: 'text' }]); break;
             case 'ofield-del': n.output.fields.splice(+val, 1); break;
@@ -4050,6 +4101,12 @@
             }
             state.workflow = j.workflow;
             setSave('', T('Publié : la version {v} sera utilisée par les prochaines exécutions.', { v: j.version }));
+            // Publié : les pastilles MIA et leurs encadrés ont fait leur temps.
+            state.marks = {};
+            state.notes = {};
+            renderRail();
+            if (state.open) { renderInspector(); }
+            document.dispatchEvent(new CustomEvent('mia:wf-published'));
             renderStatus();
         }).catch(function () {
             setSave('error', T('Publication impossible.'));
@@ -4174,6 +4231,92 @@
             e.preventDefault();
             e.returnValue = '';
         }
+    });
+
+    // ------------------------------------------------------------------
+    // « Améliorer avec MIA » (workflow-improve.js) : ce que le volet de MIA
+    // demande à l'éditeur. Il ne touche jamais `state` lui-même.
+    // ------------------------------------------------------------------
+
+    /**
+     * Attend que le brouillon soit enregistré (en cours ou en attente) : une
+     * écriture de MIA se calcule sur le brouillon du serveur. `hold` retient
+     * ensuite les enregistrements jusqu'à replace() ou release() — sinon une
+     * frappe pendant l'écriture reposterait l'ancienne définition. Rejetée si
+     * un enregistrement échoue.
+     */
+    function flush(opts) {
+        opts = opts || {};
+        return new Promise(function (resolve, reject) {
+            var errors = state.saveErrors;
+            var started = Date.now();
+            (function wait() {
+                if (state.saveErrors > errors) { reject(new Error('save')); return; }
+                if (Date.now() - started > 20000) { reject(new Error('timeout')); return; }
+                if (state.saveTimer !== null && !state.saving) { save(); }
+                if (state.saving || state.pendingSave || state.saveTimer !== null) { setTimeout(wait, 100); return; }
+                if (opts.hold) { state.held = true; }
+                resolve();
+            })();
+        });
+    }
+
+    /** Les enregistrements reprennent ; une frappe retenue part (avec la définition du moment). */
+    function release() {
+        state.held = false;
+        if (state.pendingSave) { state.pendingSave = false; scheduleSave(); }
+    }
+
+    /** La définition écrite par le serveur (appliquer, annuler, défaire) devient celle de l'éditeur. */
+    function replace(p) {
+        if (!p || !p.definition) { release(); return; }
+        clearTimeout(state.saveTimer);
+        state.saveTimer = null;
+        state.def = p.definition;
+        if (p.issues) { state.issues = p.issues; }
+        if (p.estimate !== undefined) { state.estimate = p.estimate; }
+        if (p.workflow) { state.workflow = p.workflow; state.scheduleText = state.workflow.schedule || state.scheduleText; }
+        state.preview = null;
+        if (state.selected !== null && state.selected !== VERSIONS && state.selected !== 'start' && state.selected !== 'end' && !find(state.selected)) {
+            state.selected = null;
+            setDrawer(false);
+        }
+        renderAll();
+        setSave('', T('Brouillon enregistré'));
+        release();
+    }
+
+    window.MiaWorkflowEditor = {
+        flush: flush,
+        release: release,
+        replace: replace,
+        setMarks: function (m) { state.marks = m || {}; renderRail(); },
+        /** `opts.quiet` : l'état seul, sans redessiner le volet ouvert (un message y est encore à lire). */
+        setNotes: function (n, opts) {
+            state.notes = n || {};
+            if (opts && opts.quiet) { return; }
+            if (state.open && state.selected !== null && state.selected !== VERSIONS) { renderInspector(); }
+        },
+        /**
+         * Rail « Après » : une définition à montrer sans l'enregistrer, ses
+         * marques et ses points à régler (absents : ceux du brouillon) ;
+         * null = le brouillon tel qu'il est.
+         */
+        preview: function (def, marks, issues) {
+            state.preview = def ? { def: def, marks: marks || {}, issues: issues || null } : null;
+            renderRail();
+        },
+        closeDrawer: function () { if (state.open) { select(null); } },
+        def: function () { return state.def; },
+        /** Met en avant ces briques sur le rail (liste vide : plus rien) ; rend les briques allumées. */
+        focus: function (keys) {
+            state.focus = (keys || []).map(String);
+            return markFocus();
+        },
+    };
+    // Le volet de MIA s'ouvre : celui de la brique se ferme.
+    document.addEventListener('mia:wf-drawer-open', function (e) {
+        if (e.detail && e.detail.drawer !== 'brick' && state.open) { select(null); }
     });
 
     renderAll();

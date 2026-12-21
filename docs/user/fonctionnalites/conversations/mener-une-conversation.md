@@ -77,6 +77,25 @@ restent visibles dans l'historique. Une action en échec s'affiche en ambre.
 
 Cette trace est informative : elle n'est jamais reprise dans **Copier** ni dans les exports.
 
+### Depuis un autre onglet
+
+Une réponse longue, un fichier Excel ou PowerPoint, un workflow tournent pendant que vous faites autre
+chose. L'icône de MIA dans la barre des onglets dit où elle en est, par un rond posé en bas à droite :
+
+| Rond | Signification | Titre de l'onglet |
+|------|---------------|-------------------|
+| Gris clair | rien en cours | « MIA » |
+| Bleu | MIA travaille | « (2) MIA » : le nombre de tâches en cours |
+| Orange, avec ‖ | une décision vous attend : un email ou une action à approuver, une validation de workflow | « (!) MIA » |
+| Vert, avec ✓ | c'est terminé | « ✓ MIA » |
+| Rouge, avec ! | une tâche a échoué | « ⚠ MIA » |
+
+Le vert et le rouge ne s'allument que si la tâche s'est terminée pendant que vous regardiez ailleurs, et
+s'effacent dès que vous revenez sur l'onglet. L'orange passe avant tout le reste, et reste tant que la
+décision attend : dans la barre latérale du chat, « 1 décision vous attend » et **Voir** mènent à la
+conversation de la carte (ou au workflow qui attend). Ce que vous avez lancé depuis un autre onglet ou un autre appareil compte aussi. Si MIA
+est installée comme application sur votre ordinateur, son icône porte le nombre de choses à décider.
+
 ## Répondre à un choix proposé
 
 Quand la suite dépend d'une décision de votre part — une piste parmi plusieurs, un ton, un format, la

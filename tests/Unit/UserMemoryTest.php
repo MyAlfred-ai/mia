@@ -263,10 +263,10 @@ final class UserMemoryTest extends TestCase
     public function testBothInjectionPointsCoverTheEmptyState(): void
     {
         $src = file_get_contents(ROOT . '/src/Controllers/ChatController.php') ?: '';
-        // send() ET regenerate() : un seul des deux couvert laisserait le modèle
-        // sans consigne sur l'autre chemin.
-        $this->assertSame(2, substr_count($src, 'UserMemory::emptyStateNote('));
-        $this->assertGreaterThanOrEqual(2, substr_count($src, 'UserPreferences::hasContext('));
+        // runSend : l'envoi ET la régénération (même tour) — aucun chemin de
+        // réponse sans la consigne.
+        $this->assertSame(1, substr_count($src, 'UserMemory::emptyStateNote('));
+        $this->assertGreaterThanOrEqual(1, substr_count($src, 'UserPreferences::hasContext('));
     }
 
     // ---------------------------------------------------------------------

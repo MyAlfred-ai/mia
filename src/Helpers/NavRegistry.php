@@ -82,7 +82,7 @@ final class NavRegistry
         'ai'                   => 'paramètres style voix',
         'memory'               => 'paramètres souvenirs contexte mia pour vous que sais-tu de moi oublier retenir questions',
         'display'              => 'paramètres thème sombre clair taille contraste',
-        'connections'          => 'paramètres connexions gmail drive agenda outlook slack teams google microsoft',
+        'connections'          => 'paramètres connexions gmail drive agenda outlook slack teams sharepoint google microsoft',
         'usage'                => 'paramètres usage consommation quota solde historique',
         'profiles'             => 'assistant',
         'kb'                   => 'rag documents base',

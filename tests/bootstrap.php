@@ -126,6 +126,7 @@ $classes = [
     '/src/Workflow/WorkflowEventFiles.php',
     '/src/Models/Workflow.php',
     '/src/Models/WorkflowRun.php',
+    '/src/Models/WorkflowImprovement.php',
     '/src/Workflow/WorkflowPrompt.php',
     '/src/Workflow/WorkflowChat.php',
     '/src/Workflow/WorkflowAi.php',
@@ -143,6 +144,7 @@ $classes = [
     '/src/Workflow/WorkflowEngine.php',
     '/src/Workflow/WorkflowCatalog.php',
     '/src/Workflow/WorkflowCover.php',
+    '/src/Workflow/WorkflowImproveFacts.php',
     '/src/Workflow/WorkflowFit.php',
     '/src/Workflow/WorkflowJournal.php',
     '/src/Workflow/WorkflowProgress.php',
@@ -150,6 +152,15 @@ $classes = [
     '/src/Workflow/WorkflowInserts.php',
     '/src/Workflow/WorkflowTemplates.php',
     '/src/Workflow/WorkflowDraft.php',
+    '/src/Workflow/WorkflowImproveGuard.php',
+    '/src/Workflow/WorkflowImproveStructure.php',
+    '/src/Workflow/WorkflowImproveCitations.php',
+    '/src/Workflow/WorkflowImproveOps.php',
+    '/src/Workflow/WorkflowImprove.php',
+    '/src/Workflow/WorkflowImproveView.php',
+    '/src/Workflow/WorkflowImproveRun.php',
+    '/src/Workflow/WorkflowImproveRefusal.php',
+    '/src/Workflow/WorkflowImproveActions.php',
     '/src/Helpers/UserPreferences.php',
     '/src/Helpers/ChoiceButtons.php',
     '/src/Helpers/ComposerHints.php',
@@ -167,6 +178,11 @@ $classes = [
     '/src/Helpers/ArchiveReader.php',
     '/src/Helpers/FileExtractor.php',
     '/src/Helpers/WebPageReader.php',
+    '/src/Web/SourceList.php',
+    '/src/Web/WebSearchPolicy.php',
+    '/src/Web/RichResults.php',
+    '/src/Web/CommonsPhotos.php',
+    '/src/Web/PageMeta.php',
     // Photo de profil : fichier choisi ou adresse collée (téléchargée par WebPageReader).
     '/src/Helpers/AvatarStorage.php',
     '/src/Helpers/Format.php',
@@ -189,6 +205,7 @@ $classes = [
     '/src/Helpers/MediaFile.php',
     '/src/Helpers/MediaUrl.php',
     '/src/Helpers/ReferenceImages.php',
+    '/src/Helpers/ImageRequestContext.php',
     '/src/Maintenance/PruningService.php',
     '/src/LLM/LlmCatalog.php',
     '/src/LLM/LlmShutdownWatch.php',
@@ -216,6 +233,7 @@ $classes = [
     '/src/LLM/ZaiAdapter.php',
     '/src/LLM/LocalAdapter.php',
     '/src/LLM/LLMFactory.php',
+    '/src/LLM/HelperModel.php',
     '/src/Auth/Session.php',
     '/src/Security/Csrf.php',
     '/src/Security/LoginRateLimit.php',
@@ -245,6 +263,7 @@ $classes = [
     '/src/MyBrain/MyBrainFeed.php',
     '/src/RAG/QdrantStore.php',
     '/src/RAG/QdrantHealth.php',
+    '/src/RAG/RagSelection.php',
     // Socles des connecteurs Google AVANT leurs sous-classes déclaratives.
     '/src/Auth/GoogleUserOAuth.php',
     '/src/Auth/GoogleDriveOAuth.php',
@@ -261,6 +280,7 @@ $classes = [
     '/src/Auth/MicrosoftCalendarOAuth.php',
     '/src/Auth/MicrosoftTodoOAuth.php',
     '/src/Auth/MicrosoftTeamsOAuth.php',
+    '/src/Auth/MicrosoftSharePointOAuth.php',
     // Famille Slack : SlackApp (identifiants) avant le socle, le socle avant
     // sa sous-classe.
     '/src/Slack/SlackApp.php',
@@ -275,9 +295,24 @@ $classes = [
     '/src/Drive/DocsFormat.php',
     '/src/Drive/SheetsFormat.php',
     '/src/Drive/UserDriveService.php',
+    '/src/Connectors/McpException.php',
+    '/src/Connectors/McpHttpClient.php',
+    '/src/Connectors/GoogleMcp.php',
+    '/src/Mcp/McpToolPolicy.php',
+    '/src/Mcp/McpSuite.php',
+    '/src/Mcp/McpConnector.php',
+    '/src/Mcp/McpConnectorService.php',
+    '/src/Mcp/McpToolsRefresh.php',
+    '/src/Mcp/McpOAuth.php',
+    '/src/Mcp/McpUserConnection.php',
+    '/src/Drive/DriveSearchFilters.php',
+    '/src/Drive/DriveMcp.php',
+    '/src/Drive/DriveSearch.php',
     '/src/Drive/UserOneDriveService.php',
     '/src/Gmail/UserGmailService.php',
+    '/src/Gmail/GmailMcp.php',
     '/src/Calendar/UserCalendarService.php',
+    '/src/Calendar/CalendarMcp.php',
     '/src/Calendar/FreeSlots.php',
     '/src/Models/UserConnectorPrefs.php',
     '/src/Tasks/UserTasksService.php',
@@ -289,6 +324,8 @@ $classes = [
     '/src/Todo/UserMicrosoftTodoService.php',
     // Microsoft Teams : mêmes statiques partagées.
     '/src/Teams/UserTeamsService.php',
+    // SharePoint : après MailAttachments, FileFactory et SharePointProvider.
+    '/src/SharePoint/UserSharePointService.php',
     // Slack : la traduction mrkdwn ↔ Markdown précède le service, qui s'en sert
     // dans les deux sens (lecture et publication).
     '/src/Slack/SlackMrkdwn.php',
@@ -300,6 +337,8 @@ $classes = [
     '/src/Connectors/MailHtml.php',
     // Relecture d'un brouillon d'email (carte mail) : après MailHtml, qu'elle appelle.
     '/src/Connectors/MailDraftReview.php',
+    // Relecture d'un message Slack : après MailDraftReview, qu'elle appelle.
+    '/src/Slack/SlackDraftReview.php',
     '/src/Connectors/MailAttachments.php',
     '/src/Connectors/OutgoingAttachments.php',
     // Registre d'outils du chat : interface et socle AVANT les fournisseurs.
@@ -334,6 +373,7 @@ $classes = [
     '/src/Agent/Tools/TasksTools.php',
     '/src/Agent/Tools/MicrosoftTodoTools.php',
     '/src/Agent/Tools/TeamsTools.php',
+    '/src/Agent/Tools/SharePointTools.php',
     '/src/Agent/Tools/N8nTools.php',
     '/src/Agent/Tools/GammaTools.php',
     '/src/Agent/Tools/MyBrainTools.php',
@@ -344,6 +384,7 @@ $classes = [
     '/src/Agent/Tools/AssistantTools.php',
     '/src/Agent/Tools/WorkflowTools.php',
     '/src/Agent/Tools/WorkflowPieceTools.php',
+    '/src/Agent/Tools/McpConnectorTools.php',
     '/src/Agent/Tools/ConversationTools.php',
     '/src/Agent/Tools/IntentTools.php',
     // Tables de travail : l'interface du magasin avant son implémentation.
@@ -377,13 +418,16 @@ $classes = [
     '/src/Assistants/AssistantPages.php',
     '/src/Assistants/AssistantDraft.php',
     '/src/Jobs/JobQueue.php',
+    '/src/Jobs/ActivityStatus.php',
     '/src/Helpers/ImageBytes.php',
     '/src/Helpers/GeneratedHtml.php',
     '/src/Jobs/JobHandler.php',
     '/src/Jobs/HtmlPageJob.php',
     '/src/Jobs/NativeDeckJob.php',
     '/src/Jobs/WorkflowJob.php',
+    '/src/Jobs/WebMetaJob.php',
     '/src/Backup/BackupService.php',
+    '/src/Backup/BackupStore.php',
     '/src/Slides/DeckSpec.php',
     '/src/Slides/LayoutEngine.php',
     '/src/Slides/DeckGenerator.php',
@@ -407,6 +451,7 @@ $classes = [
     '/src/Files/SpreadsheetFormula.php',
     '/src/Files/MarkdownDocument.php',
     '/src/Files/MarkdownHtml.php',
+    '/src/Files/HtmlTables.php',
     '/src/Files/MarkdownPlain.php',
     '/src/Files/MarkdownRtf.php',
     '/src/Files/MarkdownDeck.php',
@@ -416,6 +461,7 @@ $classes = [
     '/src/Files/XlsxFileBuilder.php',
     '/src/Files/OfficeTemplateException.php',
     '/src/Files/OfficePackage.php',
+    '/src/Files/DocxTables.php',
     '/src/Files/DocxTemplate.php',
     '/src/Files/CompanyDocx.php',
     '/src/Files/DocxFileBuilder.php',
@@ -439,6 +485,12 @@ foreach ($classes as $relative) {
 // rendent la table explicitement (ProviderIncident::useSettingsStore()).
 ProviderIncident::useMemoryStore();
 
+// Tâches de fond (titre, mémoire, résumé…) sur le modèle de la conversation :
+// le faux modèle des tests ne sert que l'API Chat Completions d'OpenAI, et le
+// modèle économique d'OpenAI passe par la Responses API. Les tests du modèle
+// économique le rallument (HelperModel::override(true)).
+HelperModel::override(false);
+
 // Les dates d'arrêt relevées chez l'éditeur aussi : vides, en mémoire. Sans
 // cela, LlmCatalog::retirement() lirait la table `settings` dans des tests
 // unitaires sans base, et une date restée dans la base de test changerait le
@@ -450,3 +502,4 @@ require ROOT . '/tests/Support/DatabaseTestCase.php';
 require ROOT . '/tests/Support/RagFixtures.php';
 require ROOT . '/tests/Support/AgentSource.php';
 require ROOT . '/tests/Support/MemoryWorkTableStore.php';
+require ROOT . '/tests/Support/FakeMcpServer.php';

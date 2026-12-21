@@ -86,6 +86,25 @@ La section **Message sur la page de connexion** affiche un texte sous les bouton
 contact d'assistance. 500 caractères au plus, retours à la ligne conservés, jamais traduit. Un aperçu
 montre le rendu.
 
+## Arriver depuis un portail interne, sans page de connexion
+
+Vos collaborateurs ouvrent MIA depuis un portail ou un intranet où ils sont **déjà connectés à leur
+compte Google** ? Donnez au lien du portail l'adresse
+`https://<adresse de votre MIA>/auth/login?sso=google`. MIA n'affiche alors ni page de connexion ni
+bouton : la personne passe un instant par Google, qui la reconnaît, et arrive dans MIA.
+
+- **Rien ne change sans cette adresse** : une visite directe affiche la page de connexion habituelle.
+- La connexion par **Google** doit être activée et renseignée ; sinon l'adresse affiche la page de
+  connexion habituelle. Elle ne lance jamais Microsoft ni le mot de passe.
+- Google affiche son sélecteur si plusieurs comptes sont ouverts, sa page de connexion si aucun ne
+  l'est. Pour **changer de compte**, ouvrez MIA par son adresse habituelle : le bouton **Continuer
+  avec Google** propose toujours le choix.
+- En cas de refus, la page de connexion s'affiche avec son message ; MIA ne repart pas d'elle-même
+  chez Google.
+- Dans l'application mobile, cette adresse affiche la page de connexion.
+- Les **domaines autorisés** et l'activation des nouveaux comptes s'appliquent comme pour une
+  connexion par le bouton.
+
 ## Vérifier avant de mettre en service
 
 Chaque fournisseur porte un bouton **Tester les identifiants** : il vérifie l'annuaire, l'ID client et

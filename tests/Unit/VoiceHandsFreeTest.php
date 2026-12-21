@@ -510,7 +510,7 @@ final class VoiceHandsFreeTest extends TestCase
         );
 
         // Connecteur resté éteint : à la voix, le geste indiqué se DIT.
-        $this->assertMatchesRegularExpression('/\$voiceMode\s*\);/', substr($src, (int)strpos($src, 'ConnectorRegistry::dormantConnectorsNote('), 400));
+        $this->assertMatchesRegularExpression('/\),\s*\$voiceMode\s*,/', substr($src, (int)strpos($src, 'ConnectorRegistry::dormantConnectorsNote('), 400));
 
         // Le bandeau dit de quoi MIA dispose.
         $tpl     = self::src('templates/chat/index.php');

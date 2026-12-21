@@ -68,9 +68,61 @@ final class MajorFeatures
      *                   d'administration (AdminAccess::PAGES) où aller ;
      *   - `ancre`     : facultative, la carte à montrer sur cette page ;
      *   - `condition` : facultative, ce qu'il faut en plus pour y avoir accès
-     *                   (cf. conditionMet).
+     *                   (cf. conditionMet) ;
+     *   - `cibles`    : À LA PLACE de `cible`/`ancre`/`condition`, quand une
+     *                   nouveauté ne se trouve pas au même endroit pour tout le
+     *                   monde : une liste de { cible, ancre, condition }, la
+     *                   PREMIÈRE qui s'ouvre à la personne l'emporte (cf.
+     *                   choose). Sans personne désignée, la première.
      */
     public const CATALOG = [
+        // Décision d'Axel (2026-12-18) : MyBrief se branche à MIA par son
+        // serveur MCP (connecteur personnalisé, chacun relie son compte) —
+        // toutes les réunions deviennent interrogeables. Deux publics, deux
+        // endroits : chacun dès qu'un connecteur MyBrief lui est proposé
+        // (pastille sur Comptes connectés, où il relie son compte) ; tant que
+        // rien n'est branché, qui peut ajouter un connecteur (pastille sur
+        // la section « Connecteurs personnalisés »).
+        'reunions-mybrief' => [
+            'date'   => '2026-12-18',
+            'titre'  => 'Vos réunions MyBrief, dans MIA',
+            'texte'  => 'Dernières réunions, durée, tags, décisions : demandez, MIA retrouve tout dans MyBrief et cite la transcription, minute à l’appui.',
+            'image'  => '/assets/img/nouveautes/reunions-mybrief.svg',
+            'schema' => 'reunions-mybrief',
+            'cibles' => [
+                ['cible' => [self::PLACE_ACCOUNT, 'connections'], 'ancre' => 'mybrief', 'condition' => 'mybrief'],
+                ['cible' => [self::PLACE_ADMIN, 'connectors'], 'ancre' => 'personnalises', 'condition' => 'mybrief-a-brancher'],
+            ],
+        ],
+        // Décision d'Axel (2026-12-17, version 1.5.6.0) : les connecteurs MCP
+        // sont une nouveauté majeure — MIA se branche aux logiciels du marché
+        // (Notion, Jira, HubSpot, Salesforce, Stripe, Pennylane…). Elle
+        // s'adresse à qui peut en ajouter (droit `connectors.view` : les
+        // administrateurs par défaut) ; la pastille va sur la section
+        // « Connecteurs personnalisés » de la page Connecteurs.
+        'connecteurs-mcp-personnalises' => [
+            'date'      => '2026-12-17',
+            'titre'     => 'Branchez MIA à vos outils du quotidien',
+            'texte'     => 'Notion, Jira, HubSpot, Salesforce, Stripe, Pennylane… Reliez-les à MIA : elle y retrouve vos données et agit pour vous, toujours avec votre accord.',
+            'image'     => '/assets/img/nouveautes/connecteurs.svg',
+            'schema'    => 'connecteurs-mcp',
+            'cible'     => [self::PLACE_ADMIN, 'connectors'],
+            'ancre'     => 'personnalises',
+        ],
+        // Décision d'Axel (2026-12-09) : la refonte des images compte comme une
+        // nouveauté majeure — l'outil Image lit enfin les fichiers et photos de
+        // la conversation, Nano Banana 3 (fond transparent) et le GIF animé.
+        // Montrée seulement à qui a un outil Image en service (condition
+        // `image`) ; la pastille va sur Créations, où les images se retrouvent.
+        'images-decembre-2026' => [
+            'date'      => '2026-12-09',
+            'titre'     => 'Des images plus fidèles, et animées',
+            'texte'     => 'MIA s’appuie désormais sur vos fichiers et vos photos pour créer une image. Elle sait aussi la détourer sur fond transparent ou l’animer en GIF.',
+            'image'     => '/assets/img/nouveautes/images.svg',
+            'schema'    => 'images',
+            'cible'     => [self::PLACE_SPACE, 'creations'],
+            'condition' => 'image',
+        ],
         // Décision d'Axel (2026-11-10) : l'arrivée de ces modèles compte comme
         // une nouveauté majeure. Elle ne s'adresse qu'à qui ouvre Modèles IA
         // (droit `llms.view` : les administrateurs par défaut), seul à pouvoir
@@ -115,8 +167,11 @@ final class MajorFeatures
     /** Pages dont la visite a déjà été consignée dans cette requête. @var array<string, true> */
     private static array $visitedPages = [];
 
-    /** Nouveautés dont la pastille menait à la page ouverte (cette requête). @var list<string> */
+    /** Nouveautés dont la pastille menait à la page ouverte (cette requête) : id → ancre. @var array<string, string> */
     private static array $arrivedHere = [];
+
+    /** Où se trouve chaque nouveauté pour chaque personne (cette requête). @var array<string, ?array> */
+    private static array $places = [];
 
     // ===================== Catalogue =====================
 
@@ -151,6 +206,64 @@ final class MajorFeatures
         self::$memo = [];
         self::$visitedPages = [];
         self::$arrivedHere = [];
+        self::$places = [];
+    }
+
+    /**
+     * Les endroits d'une nouveauté : un seul pour une `cible`, plusieurs pour
+     * des `cibles` (cf. CATALOG), chacun avec son ancre et sa condition.
+     *
+     * @return list<array{cible:array, ancre:string, condition:string}>
+     */
+    public static function variants(array $feature): array
+    {
+        $list = isset($feature['cibles']) && is_array($feature['cibles'])
+            ? $feature['cibles']
+            : [['cible' => $feature['cible'] ?? [], 'ancre' => $feature['ancre'] ?? '', 'condition' => $feature['condition'] ?? '']];
+        $out = [];
+        foreach ($list as $v) {
+            $out[] = [
+                'cible'     => (array)($v['cible'] ?? []),
+                'ancre'     => (string)($v['ancre'] ?? ''),
+                'condition' => (string)($v['condition'] ?? ''),
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * Le premier endroit de la nouveauté que `$opens` accepte : sa page et son
+     * ancre. Null si aucun ne s'ouvre (ou ne désigne une page connue). Pure.
+     *
+     * @param callable(array):bool $opens reçoit une variante (cf. variants)
+     * @return array{place:string, key:string, page:string, href:string, ancre:string}|null
+     */
+    public static function choose(array $feature, callable $opens): ?array
+    {
+        foreach (self::variants($feature) as $v) {
+            $cible = self::target(['cible' => $v['cible']]);
+            if ($cible !== null && $opens($v)) {
+                return $cible + ['ancre' => $v['ancre']];
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Où la nouveauté se trouve POUR CETTE PERSONNE (première variante qui
+     * s'ouvre à elle), mémorisé pour la requête quand l'identifiant est donné.
+     */
+    private static function placeFor(array $user, array $feature, string $id = ''): ?array
+    {
+        $memo = $id === '' ? '' : (int)($user['id'] ?? 0) . '|' . $id;
+        if ($memo !== '' && array_key_exists($memo, self::$places)) {
+            return self::$places[$memo];
+        }
+        $place = self::choose($feature, static fn(array $v): bool => self::opens($user, $v));
+        if ($memo !== '') {
+            self::$places[$memo] = $place;
+        }
+        return $place;
     }
 
     /**
@@ -161,7 +274,7 @@ final class MajorFeatures
      */
     public static function target(array $feature): ?array
     {
-        [$place, $key] = array_pad((array)($feature['cible'] ?? []), 2, '');
+        [$place, $key] = array_pad((array)($feature['cible'] ?? ($feature['cibles'][0]['cible'] ?? [])), 2, '');
         $place = (string)$place;
         $key   = (string)$key;
         $entry = match ($place) {
@@ -181,14 +294,18 @@ final class MajorFeatures
      *
      * @return array{id:string, titre:string, texte:string, image:string, lien:string, date:string}|null
      */
-    public static function item(string $id): ?array
+    public static function item(string $id, ?array $user = null): ?array
     {
         $f = self::catalog()[$id] ?? null;
-        $cible = $f === null ? null : self::target($f);
+        if ($f === null) {
+            return null;
+        }
+        // Pour une personne : l'endroit où ELLE la trouve ; sinon le premier.
+        $cible = $user !== null ? self::placeFor($user, $f, $id) : self::choose($f, static fn(): bool => true);
         if ($cible === null) {
             return null;
         }
-        $ancre = (string)($f['ancre'] ?? '');
+        $ancre = $cible['ancre'];
         return [
             'id'    => $id,
             'titre' => t((string)$f['titre']),
@@ -200,12 +317,71 @@ final class MajorFeatures
         ];
     }
 
+    /**
+     * Fichier du schéma animé d'une nouveauté du catalogue
+     * (templates/partials/feature-news/<schema>.php), '' sans schéma ou pour
+     * un identifiant qui n'est pas au catalogue : rien d'autre ne s'inclut.
+     */
+    public static function schemaFile(string $id): string
+    {
+        $name = (string)(self::catalog()[$id]['schema'] ?? '');
+        if (!preg_match('/^[a-z0-9-]+$/', $name)) {
+            return '';
+        }
+        $file = ROOT . '/templates/partials/feature-news/' . $name . '.php';
+        return is_file($file) ? $file : '';
+    }
+
+    /**
+     * Nouveautés majeures qui se revoient en animation dans la fenêtre
+     * « Nouveautés » (numéro de version), dans l'ordre du catalogue. Toutes,
+     * quels que soient les droits : la liste des nouveautés est la même pour
+     * tout le monde (le champ « pour » ne filtre rien).
+     *
+     * @return list<string>
+     */
+    public static function schemaIds(): array
+    {
+        $ids = [];
+        foreach (array_keys(self::catalog()) as $id) {
+            if (self::schemaFile((string)$id) !== '') {
+                $ids[] = (string)$id;
+            }
+        }
+        return $ids;
+    }
+
+    /** HTML du schéma animé d'une nouveauté, dans la langue en cours ; '' s'il n'y en a pas. */
+    public static function renderSchema(string $id): string
+    {
+        $file = self::schemaFile($id);
+        if ($file === '') {
+            return '';
+        }
+        ob_start();
+        try {
+            (static function (string $__file): void {
+                require $__file;
+            })($file);
+        } catch (\Throwable $e) {
+            ob_end_clean();
+            throw $e;
+        }
+        return (string)ob_get_clean();
+    }
+
     // ===================== Accès =====================
 
     /** La personne peut-elle se servir de cette nouveauté, ici et maintenant ? */
     public static function available(array $user, array $feature): bool
     {
-        $cible = self::target($feature);
+        return self::placeFor($user, $feature) !== null;
+    }
+
+    /** Cette variante (cf. variants) s'ouvre-t-elle à la personne : sa page, et sa condition ? */
+    private static function opens(array $user, array $variant): bool
+    {
+        $cible = self::target(['cible' => $variant['cible']]);
         if ($cible === null) {
             return false;
         }
@@ -215,7 +391,7 @@ final class MajorFeatures
             self::PLACE_ADMIN   => AdminAccess::canOpen($cible['key'], $user),
             default             => false,
         };
-        return $ouverte && self::conditionMet((string)($feature['condition'] ?? ''), $user);
+        return $ouverte && self::conditionMet($variant['condition'], $user);
     }
 
     /** Ce qu'une nouveauté exige en plus de sa page (réglage de l'organisation, droit). */
@@ -224,8 +400,50 @@ final class MajorFeatures
         return match ($condition) {
             ''       => true,
             'office' => OfficeAddin::isEnabled() && Role::userCan($user, 'office_addin.use'),
+            'image'  => self::hasImageTool($user),
+            // Un connecteur MyBrief lui est proposé (chacun relie son compte).
+            'mybrief' => self::hasMyBrief($user),
+            // Rien n'est branché, et la personne peut ajouter un connecteur.
+            'mybrief-a-brancher' => Role::userCan($user, 'connectors.edit') && !self::hasMyBrief($user),
             default  => false, // condition inconnue : on ne promet rien
         };
+    }
+
+    /**
+     * Un connecteur MyBrief est proposé à la personne dans le chat (actif,
+     * ouvert à ses groupes, et prêt : un connecteur à connexion par personne
+     * que l'administrateur n'a pas encore préparé n'est pas proposé — cf.
+     * McpConnector::chatRows). Ne lève jamais.
+     */
+    private static function hasMyBrief(array $user): bool
+    {
+        try {
+            foreach (McpConnector::chatRows($user) as $row) {
+                if (McpConnector::isMyBrief($row)) {
+                    return true;
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('[Nouveautés majeures] connecteurs illisibles : ' . $e->getMessage());
+        }
+        return false;
+    }
+
+    /**
+     * Au moins un outil Image que les groupes de la personne lui ouvrent et
+     * qui sert (même règle que la ligne grisée du menu « + » : ni arrêté par
+     * son fournisseur, ni en échec à son dernier test). Ne lève jamais.
+     */
+    private static function hasImageTool(array $user): bool
+    {
+        try {
+            $scope = UserGroup::membershipScopeForUser((int)($user['id'] ?? 0));
+            $tools = ChatTool::activeByUser('image', (string)($user['role'] ?? ''), $scope['active_group_ids'], $scope['has_assignments']);
+            return in_array('image', ComposerHints::usableToolTypes(['image' => $tools]), true);
+        } catch (\Throwable $e) {
+            error_log('[Nouveautés majeures] outils image illisibles : ' . $e->getMessage());
+            return false;
+        }
     }
 
     // ===================== Décision (pure) =====================
@@ -384,10 +602,12 @@ final class MajorFeatures
             if ($page !== '' && !isset(self::$visitedPages[$visitKey])) {
                 self::$visitedPages[$visitKey] = true;
                 $ici = [];
+                $ancres = [];
                 foreach (self::catalog() as $id => $f) {
-                    $cible = self::target($f);
-                    if ($cible !== null && $cible['page'] === $page && self::available($user, $f)) {
+                    $cible = self::placeFor($user, $f, (string)$id);
+                    if ($cible !== null && $cible['page'] === $page) {
                         $ici[] = (string)$id;
+                        $ancres[(string)$id] = $cible['ancre'];
                     }
                 }
                 if ($ici !== []) {
@@ -397,7 +617,7 @@ final class MajorFeatures
                         // Celles qui portaient une pastille AVANT cette visite :
                         // leur carte la porte encore, le temps de la page.
                         $avant = self::$memo[$uid]['dots'] ?? self::forViewer($user)['dots'];
-                        self::$arrivedHere = array_values(array_intersect($aConsigner, $avant));
+                        self::$arrivedHere = array_intersect_key($ancres, array_flip(array_intersect($aConsigner, $avant)));
                         self::markVisited($uid, $aConsigner);
                     }
                 }
@@ -410,7 +630,7 @@ final class MajorFeatures
             $available = [];
             foreach (self::catalog() as $id => $f) {
                 $dates[(string)$id] = (string)$f['date'];
-                if (self::available($user, $f)) {
+                if (self::placeFor($user, $f, (string)$id) !== null) {
                     $available[] = (string)$id;
                 }
             }
@@ -424,7 +644,7 @@ final class MajorFeatures
             $plan = self::plan($dates, self::rowsFor($uid), $available, $created, self::today());
             $popup = [];
             foreach ($plan['popup'] as $id) {
-                $item = self::item($id);
+                $item = self::item($id, $user);
                 if ($item !== null) {
                     $popup[] = $item;
                 }
@@ -439,10 +659,11 @@ final class MajorFeatures
     /** Nouveautés à pastille de la personne connectée, en un lieu (et une clé). @return list<string> */
     public static function dotsAt(string $place, ?string $key = null): array
     {
-        $state = self::forViewer(Session::currentUser());
+        $user  = Session::currentUser();
+        $state = self::forViewer($user);
         $out = [];
         foreach ($state['dots'] as $id) {
-            $cible = self::target(self::catalog()[$id] ?? []);
+            $cible = $user === null ? null : self::placeFor($user, self::catalog()[$id] ?? [], $id);
             if ($cible !== null && $cible['place'] === $place && ($key === null || $cible['key'] === $key)) {
                 $out[] = $id;
             }
@@ -491,9 +712,9 @@ final class MajorFeatures
     public static function anchorDot(string $anchor, string $extraClass = 'is-anchor'): string
     {
         $ids = [];
-        foreach (self::$arrivedHere as $id) {
-            if ((string)(self::catalog()[$id]['ancre'] ?? '') === $anchor) {
-                $ids[] = $id;
+        foreach (self::$arrivedHere as $id => $ancre) {
+            if ($ancre === $anchor) {
+                $ids[] = (string)$id;
             }
         }
         return self::dotHtml($ids, $extraClass);

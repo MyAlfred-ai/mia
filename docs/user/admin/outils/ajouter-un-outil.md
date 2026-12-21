@@ -75,11 +75,15 @@ Dans la fiche de l'outil (**Modifier**), **Options de l'image** règle, pour tou
   détouré). Le fichier passe en PNG (ou WebP), seuls formats qui gardent la transparence : le JPEG
   n'est alors plus proposé. Sur certains modèles, la transparence est encore **en aperçu** chez le
   fournisseur : la fiche l'indique.
-- **Format du fichier** — celui du modèle (PNG), PNG, JPEG (plus léger, plus rapide) ou WebP.
+- **Format du fichier** — celui du modèle (PNG), PNG, JPEG (plus léger, plus rapide), WebP, ou
+  **GIF animé** sur GPT Image 2.6 (Flare, Sunburst) : quelques images en boucle, taille choisie par
+  OpenAI, fond transparent décoché. Le GIF est **en aperçu chez OpenAI** : sans accès, l'organisation
+  reçoit un refus. Inutile de le régler pour en obtenir : sur ces modèles, une demande de GIF dans le
+  chat suffit.
 - **Format** — non spécifié, carré, paysage ou portrait.
 
-Chaque réglage n'apparaît que si le modèle choisi l'accepte : Nano Banana ne propose que le format,
-DALL-E rien. Un assistant qui se sert de l'outil, ou une brique de workflow, peut préciser ces
+Chaque réglage n'apparaît que si le modèle choisi l'accepte : Nano Banana 3 propose le fond
+transparent et le format, les autres Nano Banana le format seul, DALL-E rien. Un assistant qui se sert de l'outil, ou une brique de workflow, peut préciser ces
 réglages pour lui-même — le plus précis l'emporte.
 
 Un outil **Présentation Gamma** sert aussi, **sans assistant**, le choix **Par Gamma** du bouton

@@ -177,7 +177,10 @@ final class FollowUpSuggestion
             return self::CREATION_LABELS[$legacy];
         }
 
-        $text = (string)($row['content'] ?? '');
+        // Les sources d'une recherche Internet (bloc « Sources: », numéros de
+        // Claude) prendraient la place de la fin de réponse, là où elle
+        // propose la suite.
+        $text = SourceList::stripBlock((string)($row['content'] ?? ''), true);
         $text = preg_replace('/!\[[^\]]*\]\(\/assets\/img\/generated\/[^)]*\)/u', ' [Image créée] ', $text) ?? $text;
         $text = preg_replace('/!\[[^\]]*\]\([^)]*\)/u', ' [image] ', $text) ?? $text;
         $text = preg_replace('/```[^\n`]*\n.*?(?:```|$)/su', ' [bloc de code] ', $text) ?? $text;

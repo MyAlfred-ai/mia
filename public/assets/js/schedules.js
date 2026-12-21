@@ -559,6 +559,31 @@
         const trial = document.getElementById('schedTrial');
         if (trial) setupTrial(trial, validateForm);
 
+        // Gemini ne cherche pas sur Internet sans personne devant l'écran : la
+        // note sous la source « Internet » le dit (modèle effectif = règle du schéma).
+        // Modèle réellement employé : l'assistant impose le sien ('' = défaut),
+        // sinon le choix de la liste, sinon le défaut (règle du serveur).
+        function effectiveLlmSlug(pid, assistants, llmValue, dflt) {
+            if (pid) {
+                const card = assistants ? assistants[pid] : null;
+                return (card && card.llm) || dflt;
+            }
+            return llmValue || dflt;
+        }
+        function syncWebGeminiNote() {
+            const note = document.getElementById('schedWebGeminiNote');
+            if (!note) return;
+            const web = form.querySelector('input[name="sources[]"][value="web"]');
+            const llmSel = document.getElementById('schedLlm');
+            const dflt = (formData.diagram && formData.diagram.catalog && formData.diagram.catalog.default_llm) || '';
+            const effective = effectiveLlmSlug(profileSel ? profileSel.value : '', formData.assistants, llmSel ? llmSel.value : '', dflt);
+            note.hidden = !(web && web.checked && String(effective).indexOf('gemini::') === 0);
+        }
+        profileSel?.addEventListener('change', syncWebGeminiNote);
+        document.getElementById('schedLlm')?.addEventListener('change', syncWebGeminiNote);
+        form.querySelectorAll('input[name="sources[]"]').forEach((i) => i.addEventListener('change', syncWebGeminiNote));
+        syncWebGeminiNote();
+
         profileSel?.addEventListener('change', syncAssistant);
         syncAssistant();
         syncActionsMode();

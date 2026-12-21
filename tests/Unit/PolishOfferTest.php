@@ -129,7 +129,7 @@ final class PolishOfferTest extends TestCase
         $this->assertSame(2, substr_count($chat, '$this->launchNativeDeck('));
         $this->assertSame(1, substr_count($chat, "JobQueue::enqueue('native_deck'"));
         // Jamais sans quelqu'un devant l'écran : ni tâche programmée, ni workflow, ni voix.
-        $this->assertMatchesRegularExpression('/if \(!\$unattended && !\$voiceMode\) \{\s+\[\$polishLlm, \$polishPrompt, \$polishOffer\]/', $chat);
+        $this->assertMatchesRegularExpression('/if \(!\$unattended && !\$voiceMode && \$suiteResults === \[\]\) \{\s+\[\$polishLlm, \$polishPrompt, \$polishOffer\]/', $chat);
 
         $js = self::src('public/assets/js/chat.js');
         $this->assertStringContainsString('if (Array.isArray(json.native_runs)) {', $js);

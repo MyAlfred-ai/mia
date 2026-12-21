@@ -307,6 +307,8 @@ class ProfileDocument
      * Format identique à buildRagContext() : "--- fichier ---\ncontenu",
      * blocs joints par "\n\n". Retourne null si rien à injecter.
      *
+     * RagSelection::MAX_DOC_CHUNKS extraits au plus (cinquante partaient).
+     *
      * Chaîne de fallback (l'assistant ne casse jamais) :
      *   - budget ≤ 0 → null (jamais d'overflow)
      *   - aucun chunk en base → fallback texte brut tronqué (backfill non lancé)
@@ -340,7 +342,7 @@ class ProfileDocument
                  WHERE c.profile_id = :pid
                    AND MATCH(c.content) AGAINST (:qwhere IN NATURAL LANGUAGE MODE)
                  ORDER BY score DESC
-                 LIMIT 50'
+                 LIMIT ' . RagSelection::MAX_DOC_CHUNKS
             );
             $stmt->execute([':qsel' => $q, ':qwhere' => $q, ':pid' => $profileId]);
             $rows = $stmt->fetchAll();
@@ -353,7 +355,7 @@ class ProfileDocument
                  JOIN profile_documents pd ON pd.id = c.document_id
                  WHERE c.profile_id = ?
                  ORDER BY c.document_id ASC, c.chunk_index ASC
-                 LIMIT 50'
+                 LIMIT ' . RagSelection::MAX_DOC_CHUNKS
             );
             $stmt->execute([$profileId]);
             $rows = $stmt->fetchAll();

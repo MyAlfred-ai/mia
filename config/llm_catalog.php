@@ -79,7 +79,14 @@ declare(strict_types=1);
  *   api_version            : header de version éventuel (ex. Anthropic)
  *   web_search_tools       : {primary, fallback} (ids des tools web search)
  *   fallback_search_model  : modèle à utiliser quand webSearch demandé sur un modèle non capable
- *   gpt5_default_routing   : routage par défaut pour les modèles 'gpt-5*' non listés (catch-all)
+ *   helper_model           : (optionnel) modèle ÉCONOMIQUE de l'éditeur pour les tâches
+ *                 de fond d'une conversation (titre, résumé, suggestion de suite,
+ *                 juges…), cf. HelperModel. Absent = le modèle de la conversation.
+ *   pdf_input              : (optionnel) true = l'éditeur lit un PDF joint tel quel ;
+ *                 sinon MIA lui en envoie le texte (LlmCatalog::acceptsPdf).
+ *   image_input            : (optionnel) true = l'adaptateur envoie les images à tous les
+ *                 modèles de l'éditeur ; sinon le tag `vision` du modèle décide.
+ *   gpt5_default_routing  : routage par défaut pour les modèles 'gpt-5*' non listés (catch-all)
  *   retired_models         : (optionnel) { id => {label, retirement} } — modèles que
  *                 MIA ne propose pas (retirés du catalogue, ou jamais proposés)
  *                 mais qu'une instance peut encore porter (ligne `llm_models`
@@ -110,6 +117,14 @@ return [
     // ============== OpenAI ==============
     'openai' => [
         'default_model' => 'gpt-5.6',
+        // Modèle ÉCONOMIQUE des tâches de fond (titre, résumé du début d'une
+        // longue conversation, suggestion de suite, juges de la mémoire et des
+        // règles, préparation d'une image, condensation d'un résultat d'outil) :
+        // même éditeur que la conversation — la donnée ne part chez personne
+        // d'autre —, jamais plus cher que son modèle (HelperModel).
+        'helper_model'  => 'gpt-6-luna',
+        // Lit un PDF joint tel quel (LlmCatalog::acceptsPdf).
+        'pdf_input'     => true,
         // Function-calling (connecteurs, outils) : tous les routages qui
         // portent des outils (cf. LlmCatalog::supportsToolUse) ; la recherche
         // web les accompagne via la Responses API.
@@ -186,6 +201,40 @@ return [
             'default'               => 0.028,
         ],
         'models' => [
+            // GPT-6.3 Astra (11/12/2026), fiche, page Pricing, changelog et
+            // guide « Using GPT-6.3 » relus en verbatim le 2026-12-18 : modèle
+            // le plus capable d'OpenAI, successeur de GPT-6.2 Astra au MÊME
+            // tarif (8 $ / 40 $, cache lu 0,40 $ — 5 %, à déclarer —, écrit
+            // 10 $ pour 30 min ; > 272k tokens d'entrée : ×2 en entrée et cache,
+            // ×1,5 en sortie). Contexte 1,05M (entrée max 922k), sortie max
+            // 128k, entrée texte, image ET audio (MIA n'envoie pas d'audio).
+            // « Change the model … You can keep most other API settings, tools,
+            // and reasoning effort the same » : mêmes réglages que 6.2 —
+            // routage DÉCLARÉ sur la Responses API (outils), pas de
+            // `temperature`, aucun effort envoyé. Ni mode Pro ni Ultrafast
+            // (MIA n'envoie ni `reasoning.mode` ni `service_tier`). Non repris :
+            // raisonnement persistant (bêta), outil `video_read`,
+            // `gpt-6.3-astra-healthcare` (accès réservé). Jamais le défaut.
+            'gpt-6.3-astra' => [
+                'label'       => 'GPT-6.3 Astra',
+                'native_pptx' => true,
+                'note'        => 'Modèle le plus capable d\'OpenAI (décembre 2026) — projets difficiles de bout en bout : raisonnement, code, recherche, documents. Vision, contexte 1,05M, même tarif que GPT-6.2 Astra (8 $ / 40 $ le million de tokens).',
+                'context_window' => 1050000,
+                'tags'        => ['vision', 'fichiers', 'web', 'raisonnement', 'code'],
+                'limits'      => ['Coût élevé', 'Tarif majoré au-delà de 272k tokens d\'entrée', 'Pas de temperature (API)'],
+                'web_native'  => true,
+                'routing'     => 'responses_api',
+                'temperature' => false,
+                'pricing'     => [
+                    'long_context' => ['above' => 272000, 'input_ratio' => 2.0, 'output_ratio' => 1.5], // > 272k jetons d'entrée : entrée et cache ×2, sortie ×1,5 (fiche du modèle, relue le 2026-12-18)
+                    'input'        => 8.00,
+                    'output'       => 40.00,
+                    'cached_input' => 0.40,
+                    'cache_write'  => 10.00,
+                    'source_url'   => 'https://developers.openai.com/api/docs/models/gpt-6.3-astra',
+                    'note'         => 'Tarif officiel OpenAI GPT-6.3 Astra, contexte court (cache lu 0,40 $, écrit 10 $ pour 30 min). Au-delà de 272k tokens d\'entrée : ×2 en entrée, ×1,5 en sortie (palier long_context), relu le 18/12/2026.',
+                ],
+            ],
             // GPT-6.2 Astra et GPT-6.2 Sol (17/11/2026), fiches, page Pricing,
             // changelog et guide « Using GPT-6.2 » relus en verbatim le
             // 2026-11-17. Chat Completions ET Responses API, mais « tool
@@ -552,7 +601,7 @@ return [
                 'temperature' => false,
                 'retirement'  => [
                     'date'        => '2027-04-01',
-                    'replacement' => 'gpt-6-sol',
+                    'replacement' => 'gpt-6.2-sol',
                     'source_url'  => 'https://developers.openai.com/api/docs/deprecations',
                 ],
                 'pricing'     => [
@@ -566,8 +615,8 @@ return [
             // `gpt-5.3-chat-latest` retiré : coupé par OpenAI le 10/08/2026
             // (remplaçant : gpt-5.6-sol) — il répondait « modèle introuvable ».
             // Le seul snapshot de gpt-5-mini (gpt-5-mini-2025-08-07) est coupé le
-            // 11/12/2026, remplaçant désigné : gpt-5.6-terra (page Deprecations,
-            // relue le 2026-10-14). Aucun re-pointage de l'alias n'est annoncé :
+            // 11/12/2026, remplaçant désigné : gpt-6.1-terra (page Deprecations,
+            // relue le 2026-12-09). Aucun re-pointage de l'alias n'est annoncé :
             // le bloc `retirement` le retire du chat à cette date.
             'gpt-5-mini' => [
                 'label'       => 'GPT-5 Mini',
@@ -580,7 +629,7 @@ return [
                 'temperature' => false,
                 'retirement'  => [
                     'date'        => '2026-12-11',
-                    'replacement' => 'gpt-5.6-terra',
+                    'replacement' => 'gpt-6.1-terra',
                     'source_url'  => 'https://developers.openai.com/api/docs/deprecations',
                 ],
                 'pricing'     => [
@@ -715,14 +764,15 @@ return [
                 'label'       => 'o3 (raisonnement)',
                 'note'        => 'Modèle de raisonnement avancé. Arrêté par OpenAI le 11/12/2026.',
                 'context_window' => 200000,
-                'tags'        => ['raisonnement'],
+                // Lit les images (fiche du modèle chez OpenAI : « Input: text, image »).
+                'tags'        => ['raisonnement', 'vision'],
                 'limits'      => ['Pas de streaming', 'Latence élevée', 'Coût élevé'],
                 'web_native'  => false,
                 'routing'     => 'chat_completions',
                 'temperature' => true,
                 'retirement'  => [
                     'date'        => '2026-12-11',
-                    'replacement' => 'gpt-5.6-sol',
+                    'replacement' => 'gpt-6.2-sol',
                     'source_url'  => 'https://developers.openai.com/api/docs/deprecations',
                 ],
                 'pricing'     => [
@@ -756,44 +806,63 @@ return [
             // MIA n'envoie pas : GPT-5.6 Sol tel quel.
             'gpt-5' => [
                 'label'      => 'GPT-5',
-                'retirement' => ['date' => '2026-12-11', 'replacement' => 'gpt-5.6-sol', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
+                'retirement' => ['date' => '2026-12-11', 'replacement' => 'gpt-6.2-sol', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
             ],
             'gpt-5-2025-08-07' => [
                 'label'      => 'GPT-5 (2025-08-07)',
-                'retirement' => ['date' => '2026-12-11', 'replacement' => 'gpt-5.6-sol', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
+                'retirement' => ['date' => '2026-12-11', 'replacement' => 'gpt-6.2-sol', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
             ],
             // Au catalogue de MIA jusqu'au 16/06/2026 (commit 231259a0).
             'gpt-5-mini-2025-08-07' => [
                 'label'      => 'GPT-5 Mini (2025-08-07)',
-                'retirement' => ['date' => '2026-12-11', 'replacement' => 'gpt-5.6-terra', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
+                'retirement' => ['date' => '2026-12-11', 'replacement' => 'gpt-6.1-terra', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
             ],
             'gpt-5-nano' => [
                 'label'      => 'GPT-5 Nano',
-                'retirement' => ['date' => '2026-12-11', 'replacement' => 'gpt-5.6-luna', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
+                'retirement' => ['date' => '2026-12-11', 'replacement' => 'gpt-6-luna', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
             ],
             'gpt-5-nano-2025-08-07' => [
                 'label'      => 'GPT-5 Nano (2025-08-07)',
-                'retirement' => ['date' => '2026-12-11', 'replacement' => 'gpt-5.6-luna', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
+                'retirement' => ['date' => '2026-12-11', 'replacement' => 'gpt-6-luna', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
             ],
             'gpt-5-pro' => [
                 'label'      => 'GPT-5 Pro',
-                'retirement' => ['date' => '2026-12-11', 'replacement' => 'gpt-5.6-sol', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
+                'retirement' => ['date' => '2026-12-11', 'replacement' => 'gpt-6.2-sol', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
             ],
             'gpt-5-pro-2025-10-06' => [
                 'label'      => 'GPT-5 Pro (2025-10-06)',
-                'retirement' => ['date' => '2026-12-11', 'replacement' => 'gpt-5.6-sol', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
+                'retirement' => ['date' => '2026-12-11', 'replacement' => 'gpt-6.2-sol', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
             ],
             'o3-2025-04-16' => [
                 'label'      => 'o3 (2025-04-16)',
-                'retirement' => ['date' => '2026-12-11', 'replacement' => 'gpt-5.6-sol', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
+                'retirement' => ['date' => '2026-12-11', 'replacement' => 'gpt-6.2-sol', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
             ],
             'o3-pro' => [
                 'label'      => 'o3-pro',
-                'retirement' => ['date' => '2026-12-11', 'replacement' => 'gpt-5.6-sol', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
+                'retirement' => ['date' => '2026-12-11', 'replacement' => 'gpt-6.2-sol', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
             ],
             'o3-pro-2025-06-10' => [
                 'label'      => 'o3-pro (2025-06-10)',
-                'retirement' => ['date' => '2026-12-11', 'replacement' => 'gpt-5.6-sol', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
+                'retirement' => ['date' => '2026-12-11', 'replacement' => 'gpt-6.2-sol', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
+            ],
+            // Notice du 01/10/2026 (page relue le 2026-12-09) : GPT-5.1 et
+            // GPT-5.4 Nano coupés le 01/04/2027, jamais proposés par MIA mais
+            // possibles en « modèle de référence » d'une clé.
+            'gpt-5.1' => [
+                'label'      => 'GPT-5.1',
+                'retirement' => ['date' => '2027-04-01', 'replacement' => 'gpt-6.2-sol', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
+            ],
+            'gpt-5.1-2025-11-13' => [
+                'label'      => 'GPT-5.1 (2025-11-13)',
+                'retirement' => ['date' => '2027-04-01', 'replacement' => 'gpt-6.2-sol', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
+            ],
+            'gpt-5.4-nano' => [
+                'label'      => 'GPT-5.4 Nano',
+                'retirement' => ['date' => '2027-04-01', 'replacement' => 'gpt-6-luna', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
+            ],
+            'gpt-5.4-nano-2026-03-17' => [
+                'label'      => 'GPT-5.4 Nano (2026-03-17)',
+                'retirement' => ['date' => '2027-04-01', 'replacement' => 'gpt-6-luna', 'source_url' => 'https://developers.openai.com/api/docs/deprecations'],
             ],
             // Anciens modèles du catalogue de MIA, déjà coupés : une instance
             // qui les a encore activés les proposait toujours, et chaque
@@ -823,6 +892,9 @@ return [
     // ============== Anthropic ==============
     'anthropic' => [
         'default_model' => 'claude-opus-5',
+        'helper_model'  => 'claude-haiku-5-5',
+        // Lit un PDF joint tel quel (LlmCatalog::acceptsPdf).
+        'pdf_input'     => true,
         // Outils applicatifs et outil serveur de recherche dans le même
         // tableau `tools` : rien ne s'exclut.
         'tool_use'              => true,
@@ -1181,10 +1253,19 @@ return [
         // Modèles que MIA ne propose pas mais qu'une instance peut porter :
         // « modèle de référence » d'une clé saisi en texte libre avant le
         // 05/03/2026. Dates et remplaçants de la page Model deprecations
-        // d'Anthropic, relue le 2026-11-17. Sonnet 4.5 est encore servi
-        // jusqu'au 30/11/2026. Opus 4.5 reste actif (« Not sooner than
-        // November 24, 2026 ») : aucune date à poser.
+        // d'Anthropic, relue le 2026-12-09 : Sonnet 4.5 coupé le 30/11/2026 ;
+        // Opus 4.5 déprécié le 23/11/2026, coupé le 22/01/2027 (« We
+        // recommend migrating to Claude Opus 5.5 », notes de version API) —
+        // identifiant daté et alias sans date.
         'retired_models' => [
+            'claude-opus-4-5-20251101' => [
+                'label'      => 'Claude Opus 4.5',
+                'retirement' => ['date' => '2027-01-22', 'replacement' => 'claude-opus-5-5', 'source_url' => 'https://platform.claude.com/docs/en/about-claude/model-deprecations'],
+            ],
+            'claude-opus-4-5' => [
+                'label'      => 'Claude Opus 4.5',
+                'retirement' => ['date' => '2027-01-22', 'replacement' => 'claude-opus-5-5', 'source_url' => 'https://platform.claude.com/docs/en/about-claude/model-deprecations'],
+            ],
             'claude-sonnet-4-5-20250929' => [
                 'label'      => 'Claude Sonnet 4.5',
                 'retirement' => ['date' => '2026-11-30', 'replacement' => 'claude-sonnet-5-5', 'source_url' => 'https://platform.claude.com/docs/en/about-claude/model-deprecations'],
@@ -1219,6 +1300,9 @@ return [
     // ============== Mistral ==============
     'mistral' => [
         'default_model' => 'mistral-large-latest',
+        'helper_model'  => 'mistral-small-latest',
+        // Lit un PDF joint tel quel (LlmCatalog::acceptsPdf).
+        'pdf_input'     => true,
         // Function-calling au format Chat Completions (tous les modèles du
         // catalogue : Large 3, Medium 3.5, Small, Codestral — page « Function
         // calling » de la doc Mistral, relue le 2026-10-01). La recherche web
@@ -1274,6 +1358,54 @@ return [
             // systématique alias + snapshot piné : l'alias pour suivre, le
             // snapshot pour figer coût et comportement.
             //
+            // Mistral 5 Flash et Mistral 5 Nano (17/12/2026, APERÇU PUBLIC —
+            // fiches, page « Models » et annonce relues en verbatim le
+            // 2026-12-18) : MoE ouverts co-entraînés avec NVIDIA (Flash 422B /
+            // 24B actifs, Nano 95B / 6,7B actifs), contexte 1M, sortie max 256K,
+            // texte et images en entrée, raisonnement en sortie (blocs de
+            // réflexion lus par MistralAdapter, comme Large 4) ; Chat
+            // Completions, function-calling, sorties structurées, Agents &
+            // Conversations et outils intégrés (recherche web) — d'où
+            // `web_native`. Identifiants publiés : `mistral-5-flash` /
+            // `mistral-5-0-flash` et `mistral-5-nano` / `mistral-5-0-nano` ;
+            // retenus : les versions figées `-5-0-` (même choix que Large 4 en
+            // aperçu : mises à jour silencieuses, retrait possible avec un mois
+            // de préavis). Tarif d'aperçu : Flash 0,21 $ / 0,60 $, cache lu
+            // 0,025 $ ; Nano 0,105 $ / 0,30 $, cache 0,0125 $ — lecture de
+            // cache à 0,119× l'entrée, à DÉCLARER. Le guide « Reasoning » ne
+            // dit rien encore de leur `reasoning_effort` : MIA n'en envoie pas
+            // (défaut du modèle). Non éprouvés en réel (aucune clé Mistral en
+            // local). Aucun ne devient le défaut.
+            'mistral-5-0-flash' => [
+                'label'      => 'Mistral 5 Flash',
+                'note'       => 'Nouvelle génération de Mistral (déc. 2026, aperçu) — MoE 24B actifs / 422B, raisonnement, agents et code, multimodal, contexte 1M. Très économique (0,21 $ / 0,60 $ le million de tokens).',
+                'context_window' => 1000000,
+                'tags'       => ['vision', 'fichiers', 'web', 'raisonnement', 'code'],
+                'limits'     => ['Aperçu public : peut évoluer sans préavis'],
+                'web_native' => true,
+                'pricing'    => [
+                    'input'        => 0.21,
+                    'output'       => 0.60,
+                    'cached_input' => 0.025,
+                    'source_url'   => 'https://docs.mistral.ai/models/mistral-5-flash',
+                    'note'         => 'Tarif officiel Mistral 5 Flash en aperçu public : 0,21 $ / 0,60 $, cache lu 0,025 $. Relu le 18/12/2026.',
+                ],
+            ],
+            'mistral-5-0-nano' => [
+                'label'      => 'Mistral 5 Nano',
+                'note'       => 'Petit modèle de la génération Mistral 5 (déc. 2026, aperçu) — MoE 6,7B actifs / 95B, rapide et très économique, raisonnement, multimodal, contexte 1M (0,105 $ / 0,30 $ le million de tokens).',
+                'context_window' => 1000000,
+                'tags'       => ['vision', 'fichiers', 'web', 'raisonnement'],
+                'limits'     => ['Aperçu public : peut évoluer sans préavis', 'Moins précis que Mistral 5 Flash sur les tâches difficiles'],
+                'web_native' => true,
+                'pricing'    => [
+                    'input'        => 0.105,
+                    'output'       => 0.30,
+                    'cached_input' => 0.0125,
+                    'source_url'   => 'https://docs.mistral.ai/models/mistral-5-nano',
+                    'note'         => 'Tarif officiel Mistral 5 Nano en aperçu public : 0,105 $ / 0,30 $, cache lu 0,0125 $. Relu le 18/12/2026.',
+                ],
+            ],
             // Mistral Large 4 (aperçu le 06/10/2026, DISPONIBILITÉ GÉNÉRALE le
             // 05/11/2026 — carte du modèle et page « Models » relues le
             // 2026-11-10) : MoE 52B actifs / 1,05T total, encodeur vision 1,6B,
@@ -1449,9 +1581,18 @@ return [
                     'note'       => 'Tarif officiel Mistral Small 4.',
                 ],
             ],
+            // Codestral 25.08 (alias compris) déprécié le 30/11/2026, coupé le
+            // 31/12/2026, SANS remplaçant désigné par Mistral (page Models,
+            // tableau « Deprecated & retired models », relue le 2026-12-09).
+            // Remplaçant choisi par MIA : le modèle par défaut de Mistral.
             'codestral-latest' => [
                 'label'      => 'Codestral (latest)',
-                'note'       => 'Alias recommandé pour la dernière version de Codestral.',
+                'retirement' => [
+                    'date'        => '2026-12-31',
+                    'replacement' => 'mistral-large-latest',
+                    'source_url'  => 'https://docs.mistral.ai/models',
+                ],
+                'note'       => 'Alias de la dernière version de Codestral. Arrêté par Mistral le 31/12/2026, sans remplaçant.',
                 'tags'       => ['code', 'web'],
                 'limits'     => ['Orienté code uniquement'],
                 'web_native' => true,
@@ -1464,7 +1605,12 @@ return [
             ],
             'codestral-2508' => [
                 'label'      => 'Codestral 25.08',
-                'note'       => 'Modèle orienté code avec support des endpoints chat/completions.',
+                'retirement' => [
+                    'date'        => '2026-12-31',
+                    'replacement' => 'mistral-large-latest',
+                    'source_url'  => 'https://docs.mistral.ai/models',
+                ],
+                'note'       => 'Modèle orienté code. Arrêté par Mistral le 31/12/2026, sans remplaçant.',
                 'tags'       => ['code', 'web'],
                 'limits'     => ['Orienté code uniquement'],
                 'web_native' => true,
@@ -1529,6 +1675,10 @@ return [
         // écrite. Tarif du contexte `low`, celui par défaut — MIA n'en
         // demande pas d'autre. Déclaré par modèle.
         'web_search_billing' => 'prompt',
+        // L'adaptateur envoie images et PDF joints à tous les modèles Sonar
+        // (non éprouvé ici faute de clé) : LlmCatalog::acceptsImages / acceptsPdf.
+        'image_input'        => true,
+        'pdf_input'          => true,
         // Retiré par Perplexity, donc retiré d'ici : `sonar-reasoning`, dans
         // `retired_models` ci-dessous.
         'models' => [
@@ -1612,6 +1762,9 @@ return [
         // Gemini 4 Neon (GA 18/11) ajouté ; aucun autre tarif ni date d'arrêt
         // n'a bougé.
         'default_model' => 'gemini-3-flash-preview',
+        'helper_model'  => 'gemini-3.5-flash-lite',
+        // Lit un PDF joint tel quel (LlmCatalog::acceptsPdf).
+        'pdf_input'     => true,
         'default_context_window' => 1000000,
         // Function-calling natif (functionDeclarations), boucle dans
         // GeminiAdapter. Gemini 3 cumule recherche Google et outils dans le
@@ -1742,9 +1895,18 @@ return [
             // internes des outils et les déclarations de fonctions » quand la
             // recherche est active — dans quel compteur d'usage ils arrivent.
             // Pas le défaut : quatre fois Gemini 3.8 Flash au tarif normal.
+            // Déprécié le 01/12/2026, coupé le 15/12/2026 : Google fait alors
+            // répondre Gemini 4 Carbon, au même tarif normal (4 $ / 20 $) mais
+            // avec plus de réflexion (changelog et deprecations relus le
+            // 2026-12-09). MIA suit la date : la conversation passe au défaut.
             'gemini-4-argon' => [
                 'label'      => 'Gemini 4 Argon',
-                'note'       => 'Modèle de raisonnement efficace de Google (octobre 2026) — plus rapide et plus économe en tokens que Gemini 4 Carbon : code complexe, maths et sciences, agents ; vision, contexte 1M. Tarif de lancement 2 $/10 $ jusqu\'au 30/11/2026.',
+                'note'       => 'Modèle de raisonnement efficace de Google (octobre 2026) — code complexe, maths et sciences, agents ; vision, contexte 1M. Arrêté par Google le 15/12/2026 (remplaçant : Gemini 4 Carbon).',
+                'retirement' => [
+                    'date'        => '2026-12-15',
+                    'replacement' => 'gemini-4-carbon',
+                    'source_url'  => 'https://ai.google.dev/gemini-api/docs/deprecations#gemini-4-models',
+                ],
                 'context_window' => 1048576,
                 'tags'       => ['vision', 'fichiers', 'web', 'raisonnement', 'code'],
                 'limits'     => ['Coût élevé', 'Réflexion parfois longue avant de répondre', 'Pas de temperature (ignorée par Google)'],
@@ -2085,15 +2247,16 @@ return [
         'tool_use' => true,
         // Recherche Internet INTÉGRÉE depuis le 13/11/2026 : outil serveur
         // `deepseek_web_search` (DeepSeekAdapter), sans réflexion — le mode de
-        // MIA. 0,75 $ les 1 000 recherches, autant les 1 000 lectures de page
-        // et recherches d'image, comptées dans `usage.server_tool_use` (page
-        // Pricing et guide « Web Tools », relus le 2026-11-17). « Other tools
+        // MIA. Facturée 0,75 $ les 1 000 jusqu'au 18/11/2026 ; depuis, ni les
+        // recherches ni les lectures de page ne sont facturées (« no longer
+        // billed », page Pricing relue le 2026-12-09) : leurs résultats
+        // entrent dans les jetons d'entrée. Aucun tarif de recherche déclaré,
+        // l'adaptateur n'en rapporte plus. « Other tools
         // cannot be used together with `deepseek_web_search` … yet » : jamais
         // avec les outils de MIA dans une même réponse (comme Mistral) — le
         // contrôleur arbitre (un connecteur ou un outil explicite gagne, la
         // recherche s'éteint et le dit). `safety_check` non envoyé : DeepSeek
         // ne l'exige que d'un service ouvert au public.
-        'web_search_pricing_usd_per_1k' => 0.75,
         'tools_with_web_search'         => false,
         'default_context_window' => 1000000,
         'endpoints' => [
@@ -2181,6 +2344,38 @@ return [
         // absence est refusée ; MIA ne le renvoie qu'à l'intérieur d'une
         // boucle d'outils (`reasoning_echo`).
         'models' => [
+            // Kimi K3.1 Pro (Model List, Pricing et guide de démarrage relus le
+            // 2026-12-09) : nouveau phare Moonshot, classe 3T, vision native,
+            // contexte 1 048 576, MOINS CHER que K3 (2 $ / 10 $). Mêmes
+            // contraintes que K3 : réflexion toujours active (`reasoning_effort`
+            // low | high | max, défaut max — non envoyé), temperature / top_p
+            // figés (« omit them from requests »), images en base64 seulement
+            // (ce qu'envoie MIA), « return the complete assistant message
+            // unchanged in multi-turn conversations and tool calls » — fait
+            // dans la boucle d'outils, pas d'un message à l'autre (comme K3,
+            // non vérifié faute de clé). `max_completion_tokens` par défaut
+            // 131 072 : non envoyé. Variante -highspeed (×2 le prix) non reprise.
+            // Pas le défaut (Kimi K3 le reste).
+            'kimi-k3.1-pro' => [
+                'label'       => 'Kimi K3.1 Pro',
+                'note'        => 'Modèle phare Moonshot (décembre 2026) — classe 3T, raisonnement natif, vision, contexte 1M ; code, création 3D, analyse financière.',
+                'context_window' => 1048576,
+                'tags'        => ['vision', 'raisonnement', 'code'],
+                'limits'      => ['Pas de recherche web native', 'Pas de temperature (API)'],
+                'web_native'  => false,
+                'routing'     => 'chat_completions',
+                'temperature' => false,
+                'pricing'     => [
+                    'input'        => 2.00,
+                    'output'       => 10.00,
+                    'cached_input' => 0.20,
+                    // Écriture de cache (TTL 5 min, défaut) au prix de
+                    // l'entrée : 1,0× (4 $ en TTL 1 h, non demandé).
+                    'cache_write'  => 2.00,
+                    'source_url'   => 'https://platform.kimi.ai/docs/pricing/chat',
+                    'note'         => 'Tarif officiel Moonshot Kimi K3.1 Pro (cache-hit 0,20 $ ; écriture de cache 2 $ en TTL 5 min, 4 $ en TTL 1 h). Relu le 2026-12-09.',
+                ],
+            ],
             'kimi-k3' => [
                 'label'       => 'Kimi K3',
                 'note'        => 'Modèle frontière Moonshot (juillet 2026) — MoE 2,8T paramètres, raisonnement natif, contexte 1M.',
@@ -2239,6 +2434,7 @@ return [
     // ============== Z.ai (GLM) ==============
     'zai' => [
         'default_model' => 'glm-5.2',
+        'helper_model'  => 'glm-5.3-flash',
         // Function-calling au format Chat Completions. `tool_choice` « only
         // supports auto » (doc Z.ai, Function Calling, relue le 2026-10-01) :
         // la synthèse du dernier aller passe par une consigne.
@@ -2265,6 +2461,38 @@ return [
         // plus fort — un réglage plus bas (`high`) ferait gagner temps et
         // jetons, à décider à dessein (non éprouvé faute de clé).
         'models' => [
+            // GLM 5.4 (fiche, grille et guide Thinking Mode relus le
+            // 2026-12-09) : nouveau phare Z.ai, architecture « Loop
+            // Transformer », vision (image, vidéo, fichier — MIA n'envoie que
+            // les images), contexte 1M, sortie 128K, au tarif de 5.2 et 5.3.
+            // Réflexion FORCÉE (`thinking.type` « only supports enabled »).
+            // PIÈGE : il est le premier à GARDER le raisonnement des tours
+            // précédents par défaut (`clear_thinking` = false, « you must
+            // return the complete, unmodified reasoning_content ») — MIA ne le
+            // conserve pas d'un message à l'autre, d'où `clear_thinking: true`
+            // envoyé à chaque requête (ZaiAdapter::requestExtras) : le
+            // comportement de GLM 5.3, raisonnement rendu DANS la boucle
+            // d'outils seulement. `reasoning_effort` (défaut `max`) non envoyé,
+            // comme pour 5.2 et 5.3. Pas le défaut.
+            'glm-5.4' => [
+                'label'          => 'GLM 5.4',
+                'note'           => 'Modèle phare Z.ai (décembre 2026) — code, agents et raisonnement profond, vision (images), contexte 1M, sortie 128k.',
+                'context_window' => 1000000,
+                'tags'           => ['vision', 'raisonnement', 'code'],
+                'limits'         => ['Pas de recherche web native', 'Réflexion toujours active, parfois longue'],
+                'web_native'     => false,
+                'routing'        => 'chat_completions',
+                'temperature'    => true,
+                'clear_thinking' => true,
+                'pricing'        => [
+                    'input'        => 1.40,
+                    'output'       => 4.40,
+                    'cached_input' => 0.26,
+                    'cache_write'  => 1.40,
+                    'source_url'   => 'https://docs.z.ai/guides/overview/pricing',
+                    'note'         => 'Tarif officiel Z.ai GLM-5.4 (cache 0,26 $), identique à GLM-5.3 et 5.2. Relu le 2026-12-09.',
+                ],
+            ],
             'glm-5.3-flash' => [
                 'label'       => 'GLM 5.3 Flash',
                 'note'        => 'Modèle économique Z.ai (août 2026) — vision native (images), raisonnement, contexte 1M, sortie 128k.',

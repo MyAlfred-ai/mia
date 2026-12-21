@@ -50,9 +50,10 @@ avant l'écriture. Votre choix est retenu pour les fichiers suivants, sur cet ap
 
 Un document **PDF** ou **Word** est mis en page sur des pages **A4** : titres hiérarchisés, marges,
 numéro de page. Dans un tableau, chaque colonne prend la largeur de son contenu et le texte passe à
-la ligne dans sa cellule — rien ne sort de la page. Au-delà de six colonnes, la page passe en
-**paysage** et le tableau en caractères plus petits ; pour un tableau plus large encore, demandez un
-classeur Excel.
+la ligne dans sa cellule — rien ne sort de la page, pas même une longue adresse, un email ou un IBAN.
+Au-delà de six colonnes, la page passe en **paysage** et le tableau en caractères plus petits ; pour
+un tableau plus large encore, demandez un classeur Excel. Dans le modèle Word de l'entreprise, les
+tableaux prennent la largeur de **sa** page.
 
 Dans un classeur, les nombres, montants, pourcentages et dates sont de **vraies valeurs** : les
 sommes et les tris fonctionnent. Les codes comme un code postal « 01000 » gardent leur zéro, et les
@@ -93,7 +94,8 @@ MIA, aux couleurs du modèle.
 De même, un document **Word** suit le **modèle Word** de l'entreprise s'il a été déposé — ses styles,
 ses polices, ses en-têtes et pieds de page —, et un document **Word** ou **PDF** porte sinon le logo
 de l'entreprise en en-tête, sa mention et le numéro de page en pied. C'est vrai aussi pour
-**Exporter en Word** et **Exporter en PDF** sous une réponse.
+**Exporter en Word** et **Exporter en PDF** sous une réponse, dont les tableaux suivent les mêmes
+règles de largeur.
 
 **Une version soignée.** La carte d'une présentation porte aussi le bouton **Version soignée** : un
 modèle, ou Gamma, compose lui-même la mise en page — voir [plus bas](#la-version-soignée-par-un-modèle-ou-par-gamma).

@@ -1120,7 +1120,9 @@
     /** Pose un bouton de téléchargement sur chaque image d'une réponse. */
     function hydrateImages(container) {
         container.querySelectorAll('.md-render img').forEach(function (img) {
-            if (img.closest('.msg-img-frame, .file-card, a')) return;
+            // Icônes des sources web (web-sources.js), images d'une fiche
+            // illustrée (web-fiche.js) : pas des images de la réponse.
+            if (img.closest('.msg-img-frame, .file-card, a, .web-sources, .web-fiche')) return;
             const frame = document.createElement('span');
             frame.className = 'msg-img-frame';
             img.parentNode.insertBefore(frame, img);

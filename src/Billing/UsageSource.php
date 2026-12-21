@@ -37,7 +37,7 @@ final class UsageSource
     public const MEMORY       = 'memory';       // juge « souviens-toi que… »
     public const TASK_RULES   = 'task_rules';   // juge des règles d'organisation des tâches
     public const IMAGE_PROMPT = 'image_prompt'; // contextualisation d'une demande d'image
-    public const MAIL_ASSIST  = 'mail_assist';  // réécriture d'un brouillon d'email depuis sa carte de relecture
+    public const MAIL_ASSIST  = 'mail_assist';  // réécriture d'un email ou d'un message Slack depuis sa carte de relecture
     public const KB_QUERY     = 'kb_query';     // embedding de la question (RAG)
     public const CONTEXT_SUMMARY = 'context_summary'; // résumé du début d'une longue conversation (fenêtre de contexte)
     public const TOOL_CONDENSE   = 'tool_condense';   // condensation d'un résultat d'outil démesuré
@@ -66,6 +66,7 @@ final class UsageSource
 
     // --- Conception d'assistants -----------------------------------------
     public const PROMPT_ASSIST = 'prompt_assist';
+    public const WORKFLOW_IMPROVE = 'workflow_improve'; // analyse d'un workflow par MIA (« Améliorer avec MIA »)
     public const WORKFLOW_COMPOSE = 'workflow_compose'; // workflow composé par MIA d'après une description
 
     // --- Administration (hors quota) -------------------------------------
@@ -125,7 +126,7 @@ final class UsageSource
         self::MEMORY        => ['label' => 'Mémoire (demandes explicites)',     'category' => self::CAT_CHAT_ASSIST, 'unit' => self::UNIT_TOKENS,   'quota_exempt' => false],
         self::TASK_RULES    => ['label' => 'Règles d\'organisation des tâches', 'category' => self::CAT_CHAT_ASSIST, 'unit' => self::UNIT_TOKENS,   'quota_exempt' => false],
         self::IMAGE_PROMPT  => ['label' => 'Préparation de demandes d\'image',  'category' => self::CAT_CHAT_ASSIST, 'unit' => self::UNIT_TOKENS,   'quota_exempt' => false],
-        self::MAIL_ASSIST   => ['label' => 'Amélioration de brouillons d\'email', 'category' => self::CAT_CHAT_ASSIST, 'unit' => self::UNIT_TOKENS,  'quota_exempt' => false],
+        self::MAIL_ASSIST   => ['label' => 'Amélioration de messages (email, Slack)', 'category' => self::CAT_CHAT_ASSIST, 'unit' => self::UNIT_TOKENS,  'quota_exempt' => false],
         self::KB_QUERY      => ['label' => 'Embedding des questions (RAG)',     'category' => self::CAT_CHAT_ASSIST, 'unit' => self::UNIT_TOKENS,   'quota_exempt' => false],
         self::CONTEXT_SUMMARY => ['label' => 'Résumés de longues conversations', 'category' => self::CAT_CHAT_ASSIST, 'unit' => self::UNIT_TOKENS,   'quota_exempt' => false],
         self::TOOL_CONDENSE => ['label' => 'Condensation de résultats d\'outils', 'category' => self::CAT_CHAT_ASSIST, 'unit' => self::UNIT_TOKENS,  'quota_exempt' => false],
@@ -145,6 +146,7 @@ final class UsageSource
         self::KB_EMBEDDING  => ['label' => 'Vectorisation des documents',       'category' => self::CAT_KNOWLEDGE,   'unit' => self::UNIT_TOKENS,   'quota_exempt' => true],
         self::PROMPT_ASSIST => ['label' => 'Rédaction de prompts système',      'category' => self::CAT_DESIGN,      'unit' => self::UNIT_TOKENS,   'quota_exempt' => false],
         self::WORKFLOW_COMPOSE => ['label' => 'Composition de workflows',       'category' => self::CAT_DESIGN,      'unit' => self::UNIT_TOKENS,   'quota_exempt' => false],
+        self::WORKFLOW_IMPROVE => ['label' => 'Amélioration de workflows',      'category' => self::CAT_DESIGN,      'unit' => self::UNIT_TOKENS,   'quota_exempt' => false],
         self::TOOL_TEST     => ['label' => 'Tests d\'outils',                   'category' => self::CAT_ADMIN,       'unit' => self::UNIT_TOKENS,   'quota_exempt' => true],
         self::PRICE_REFRESH => ['label' => 'Recherche des prix',                'category' => self::CAT_ADMIN,       'unit' => self::UNIT_TOKENS,   'quota_exempt' => true],
     ];

@@ -32,8 +32,9 @@ abstract class ChatJob implements JobHandler
             return $seq !== null ? JobQueue::textSeenUpTo($ctx->jobId(), $seq) : null;
         });
 
+        $chat = new ChatController();
         try {
-            $result = $this->execute(new ChatController(), $payload, $ctx);
+            $result = $this->execute($chat, $payload, $ctx);
         } finally {
             ChatController::setEmitSink(null);
             LlmAdapterHelpers::setStopProbe(null);
@@ -44,7 +45,35 @@ abstract class ChatJob implements JobHandler
         // attaché en direct le reçoit, un client attaché après coup le relit
         // depuis `result_json`.
         $ctx->emit($result);
+        $result = self::resultToKeep($result);
 
+        // Ce qui peut attendre que la réponse soit affichée (titre de la
+        // première réponse) : un évènement de plus avant la clôture du flux,
+        // et le résultat stocké le reprend pour un client attaché après coup.
+        $after = $chat->afterTurn();
+        if ($after !== null) {
+            $ctx->emit($after);
+            $result = $after + $result;
+        }
+
+        return $result;
+    }
+
+    /**
+     * Résultat GARDÉ (`async_jobs.result_json`, purgé après 30 jours) : sans
+     * les sources d'une réponse « en direct » (Gemini, Mistral — `web.live`).
+     * Leurs conditions interdisent de garder liens, extraits et suggestions de
+     * Google : elles ne voyagent que dans le flux du tour, déjà émis (R14). Un
+     * client attaché après coup retrouve la réponse, pas ces sources. Pure.
+     *
+     * @param array<string, mixed> $result
+     * @return array<string, mixed>
+     */
+    public static function resultToKeep(array $result): array
+    {
+        if (is_array($result['web'] ?? null) && !empty($result['web']['live'])) {
+            unset($result['web']);
+        }
         return $result;
     }
 

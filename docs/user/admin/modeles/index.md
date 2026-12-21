@@ -69,7 +69,7 @@ modèle seul : voir [Tester les modèles](tester-les-modeles.md).
 
 ## Configurer
 
-![La page Fournisseurs et modèles de l'administration. En haut, la carte Qui répond par défaut : les conversations sans assistant vont à Claude Opus 5, et GPT-5.6 prend le relais en cas de panne. Dessous, une carte par fournisseur : OpenAI, Anthropic et Mistral connectés, avec le début de leur clé et leurs modèles proposés ; Perplexity, Gemini, DeepSeek, Kimi et GLM à connecter, chacun avec son champ Coller la clé API ; et le LLM local, non configuré.](../../images/fournisseurs-et-modeles.png)
+![La page Fournisseurs et modèles de l'administration. En haut, la carte Qui répond par défaut : les conversations sans assistant vont à Claude Opus 5, et GPT-5.6 prend le relais en cas de panne ; dessous, la case Tâches de fond sur un modèle économique, cochée. Puis, une carte par fournisseur : OpenAI, Anthropic et Mistral connectés, avec le début de leur clé et leurs modèles proposés ; Perplexity, Gemini, DeepSeek, Kimi et GLM à connecter, chacun avec son champ Coller la clé API ; et le LLM local, non configuré.](../../images/fournisseurs-et-modeles.png)
 
 | Réglage | Où | Effet | Page |
 |---|---|---|---|

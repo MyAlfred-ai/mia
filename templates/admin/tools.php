@@ -1614,6 +1614,7 @@ $renderStyleField = function (string $selectId, string $customId, string $select
                                 <select name="config_format" id="eCfgFormat" class="form-select"></select>
                             </div>
                         </div>
+                        <p class="tool-img-hint" id="eCfgAnimatedHint" hidden><?= te('Quelques images en boucle, taille choisie par OpenAI. En aperçu chez OpenAI : votre organisation doit y avoir accès.') ?></p>
                     </div>
                     <div class="form-group" style="margin-top:12px">
                         <label><?= te('Clé API dédiée') ?> <span style="color:var(--text-muted);font-weight:400"><?= te('(optionnel — vide = clé globale du fournisseur)') ?></span></label>
@@ -2540,8 +2541,31 @@ function updateEditImageExtraOptions(provider, model, cfg) {
     show('eCfgOutputFormatWrap', outs.length > 0);
     show('eCfgFormatWrap', fmts.length > 0);
     wrap.style.display = (caps.transparent || outs.length || fmts.length) ? '' : 'none';
+    syncAnimatedFormat();
     syncTransparentFormat();
 }
+
+/**
+ * GIF animé : il l'emporte sur le fond transparent (OpenAI ne garde la
+ * transparence qu'en PNG ou WebP) — la case se décoche et se grise, et
+ * l'aide du GIF s'affiche. Même règle que ImageOptions::normalize.
+ */
+function syncAnimatedFormat() {
+    const cb   = document.getElementById('eCfgTransparent');
+    const out  = document.getElementById('eCfgOutputFormat');
+    const hint = document.getElementById('eCfgAnimatedHint');
+    if (!cb || !out) return;
+    const gif = out.value === 'gif' && !out.disabled;
+    if (hint) hint.hidden = !gif;
+    const wrap = document.getElementById('eCfgTransparentWrap');
+    const allowed = !!wrap && wrap.style.display !== 'none';
+    if (gif && cb.checked) {
+        cb.checked = false;
+        cb.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    cb.disabled = gif || !allowed;
+}
+document.getElementById('eCfgOutputFormat')?.addEventListener('change', syncAnimatedFormat);
 
 /** Fond transparent : seuls PNG et WebP le gardent — PNG s'enclenche, JPEG se grise. */
 function syncTransparentFormat() {

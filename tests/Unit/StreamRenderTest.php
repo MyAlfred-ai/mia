@@ -175,7 +175,7 @@ final class StreamRenderTest extends TestCase
         $js = self::lire('public/assets/js/chat.js');
         $this->assertStringContainsString('window.MiaStream.feed(contentEl', $js);
         $this->assertStringContainsString('follow: glideToBottom', $js);
-        $this->assertStringContainsString('window.MiaStream.swap(mdEl, renderMarkdown(raw))', $js);
+        $this->assertStringContainsString('window.MiaStream.swap(mdEl, renderAssistantMarkdown(raw, webOfContent(contentEl)))', $js);
         $this->assertStringContainsString("scheduleStreamingMarkdownRender(newEl, { instant: true })", $js, 'Retour sur un fil : pas de réécriture de ce qui est déjà reçu.');
         $this->assertStringNotContainsString('__streamRenderScheduled', $js, 'Plus de rendu complet à chaque fragment.');
     }
@@ -195,7 +195,8 @@ final class StreamRenderTest extends TestCase
         $attache = substr($js, (int)strpos($js, 'function attachChatJob'), 1800);
         $this->assertStringContainsString('(json.done || json.job_end) && window.MiaStream.isWriting(state.el)', $attache);
         $this->assertStringContainsString('state.held', $attache, 'Les évènements arrivés entre-temps gardent leur ordre.');
-        $this->assertStringContainsString('await new Promise((written) => window.MiaStream.drain(newContent, written))', $js, 'La régénération aussi.');
+        // La régénération aussi : elle s'attache au même flux (attachChatJob).
+        $this->assertStringContainsString('attachChatJob(payload.job_id, cid, newContent);', $js, 'La régénération aussi.');
     }
 
     /** L'écran réagit avant le réseau, et se défait si le serveur refuse. */

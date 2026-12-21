@@ -74,7 +74,7 @@ flowchart LR
 
 | Réglage | Où | Effet | Page |
 |---|---|---|---|
-| Moyens de connexion, domaines autorisés, message de la page de connexion | Organisation → Authentification | Qui peut entrer, et comment | [Configurer la connexion](configurer-la-connexion.md) |
+| Moyens de connexion, domaines autorisés, message de la page de connexion, arrivée depuis un portail interne | Organisation → Authentification | Qui peut entrer, et comment | [Configurer la connexion](configurer-la-connexion.md) |
 | **Activer automatiquement les nouveaux utilisateurs** | Personnes → Comptes, carte **Règles d'accès** | Approbation manuelle ou non | [Gérer les utilisateurs](gerer-les-utilisateurs.md) |
 | Rôle, quota individuel, groupes d'un compte | Personnes → Comptes, **Modifier** | Les droits d'une personne | [Gérer les utilisateurs](gerer-les-utilisateurs.md) |
 | Ce que chaque rôle peut faire, rôles sur mesure | Personnes → Rôles | Les droits d'un métier | [Gérer les rôles](gerer-les-roles.md) |

@@ -297,6 +297,60 @@ class DrivePendingAction
     }
 
     /**
+     * Résultat d'un appel MCP approuvé, gardé sur sa carte jusqu'à la reprise
+     * de la réponse (McpSuite). Null l'efface.
+     */
+    public static function setSuite(int $id, ?array $suite): void
+    {
+        Database::getInstance()->prepare('UPDATE drive_pending_actions SET suite_json = ? WHERE id = ?')
+            ->execute([$suite === null ? null : json_encode($suite, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), $id]);
+    }
+
+    /**
+     * Cartes de la conversation qui gardent un résultat à reprendre, dans
+     * l'ordre où elles ont été déposées.
+     *
+     * @return list<array{id: int, message_id: int, suite: array}>
+     */
+    public static function suitesForConversation(int $conversationId, int $userId): array
+    {
+        $stmt = Database::getInstance()->prepare(
+            'SELECT id, message_id, suite_json FROM drive_pending_actions
+             WHERE conversation_id = ? AND user_id = ? AND suite_json IS NOT NULL
+             ORDER BY id'
+        );
+        $stmt->execute([$conversationId, $userId]);
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
+            $suite = json_decode((string)$row['suite_json'], true);
+            $out[] = [
+                'id'         => (int)$row['id'],
+                'message_id' => (int)($row['message_id'] ?? 0),
+                'suite'      => is_array($suite) ? $suite : [],
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * Cartes d'un outil encore en attente (non expirées, réservées comprises)
+     * qui répondent à la dernière demande : posées après elle, ou pendant la
+     * réponse en cours (pas encore rattachées). La reprise attend qu'elles
+     * soient toutes tranchées.
+     */
+    public static function countPendingAfter(int $conversationId, int $userId, string $tool, int $afterUserMessageId): int
+    {
+        $stmt = Database::getInstance()->prepare(
+            'SELECT COUNT(*) FROM drive_pending_actions
+             WHERE conversation_id = ? AND user_id = ? AND tool = ? AND status IN (\'pending\', \'processing\')
+               AND (message_id IS NULL OR message_id > ?)
+               AND (expires_at >= NOW() OR (expires_at IS NULL AND created_at >= NOW() - INTERVAL ' . self::TTL_MINUTES . ' MINUTE))'
+        );
+        $stmt->execute([$conversationId, $userId, $tool, $afterUserMessageId]);
+        return (int)$stmt->fetchColumn();
+    }
+
+    /**
      * Cartes encore en attente (non expirées) rattachées à une réponse — une
      * étape de workflow attend qu'elles soient toutes tranchées.
      *
@@ -315,6 +369,37 @@ class DrivePendingAction
         );
         $stmt->execute([$messageId, $userId]);
         return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN) ?: []);
+    }
+
+    /**
+     * Sort des cartes rattachées à une réponse (PlanTools::afterCards) : en
+     * attente (non expirées, réservées comprises), exécutées, en échec,
+     * refusées. Les actions tenues en réserve (table) ne sont pas des cartes.
+     *
+     * @return array{pending: int, executed: int, failed: int, cancelled: int}
+     */
+    public static function outcomesForMessage(int $messageId): array
+    {
+        $out = ['pending' => 0, 'executed' => 0, 'failed' => 0, 'cancelled' => 0];
+        if ($messageId <= 0) {
+            return $out;
+        }
+        $stmt = Database::getInstance()->prepare(
+            'SELECT status,
+                    (status IN (\'pending\', \'processing\')
+                     AND (expires_at >= NOW() OR (expires_at IS NULL AND created_at >= NOW() - INTERVAL ' . self::TTL_MINUTES . ' MINUTE))) AS live
+             FROM drive_pending_actions WHERE message_id = ? AND status <> \'held\''
+        );
+        $stmt->execute([$messageId]);
+        foreach ($stmt->fetchAll() as $row) {
+            $status = (string)$row['status'];
+            if ((int)$row['live'] === 1) {
+                $out['pending']++;
+            } elseif (isset($out[$status]) && $status !== 'pending') {
+                $out[$status]++;
+            }
+        }
+        return $out;
     }
 
     /**
@@ -404,6 +489,40 @@ class DrivePendingAction
             $out[(int)$convId] = (int)$count;
         }
         return $out;
+    }
+
+    /**
+     * Nombre d'actions qui attendent la décision de la personne, toutes
+     * conversations confondues (favicon d'état : « vous attend »). Les actions
+     * tenues en réserve (`held`) n'en sont pas : aucune carte ne les montre.
+     */
+    public static function countPendingForUser(int $userId): int
+    {
+        $stmt = Database::getInstance()->prepare(
+            'SELECT COUNT(*) FROM drive_pending_actions
+             WHERE user_id = ? AND status = \'pending\'
+               AND (expires_at >= NOW() OR (expires_at IS NULL AND created_at >= NOW() - INTERVAL ' . self::TTL_MINUTES . ' MINUTE))'
+        );
+        $stmt->execute([$userId]);
+        return (int)$stmt->fetchColumn();
+    }
+
+    /**
+     * Conversation de l'action en attente la plus récente de la personne
+     * (lien « Voir » du favicon d'état : où est ce qui vous attend). Null s'il
+     * n'y en a pas.
+     */
+    public static function latestPendingConversationForUser(int $userId): ?int
+    {
+        $stmt = Database::getInstance()->prepare(
+            'SELECT conversation_id FROM drive_pending_actions
+             WHERE user_id = ? AND status = \'pending\' AND conversation_id IS NOT NULL
+               AND (expires_at >= NOW() OR (expires_at IS NULL AND created_at >= NOW() - INTERVAL ' . self::TTL_MINUTES . ' MINUTE))
+             ORDER BY id DESC LIMIT 1'
+        );
+        $stmt->execute([$userId]);
+        $id = $stmt->fetchColumn();
+        return $id !== false ? (int)$id : null;
     }
 
     /**

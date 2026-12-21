@@ -22,6 +22,13 @@ $wnUser    = $currentUser ?? Session::currentUser();
 $wnDernier = Nouveautes::dernierId(ROOT);
 $wnJs      = '/assets/js/whats-new.js?v=' . (@filemtime(ROOT . '/public/assets/js/whats-new.js') ?: 0);
 $wnApp     = Settings::get('app_name', 'MIA');
+// Nouveautés majeures à revoir en animation : leurs identifiants seulement.
+// Animations et styles sont chargés par le script quand une carte apparaît.
+$wnMajor = [
+    'ids' => MajorFeatures::schemaIds(),
+    'css' => '/assets/css/feature-news.css?v=' . (@filemtime(ROOT . '/public/assets/css/feature-news.css') ?: 0),
+    'v'   => APP_VERSION . '.' . I18n::locale(),
+];
 ?>
 <div class="modal wn-modal" id="versionModal" style="display:none">
     <div class="modal-box wn-box" role="dialog" aria-modal="true" aria-labelledby="wnTitle">
@@ -76,5 +83,6 @@ $wnApp     = Settings::get('app_name', 'MIA');
 window.IS_STAFF = <?= json_encode(Settings::isStaffEmail($wnUser['email'] ?? null)) ?>;
 window.WHATS_NEW_LAST_ID = <?= json_encode($wnDernier) ?>;
 window.WHATS_NEW_USER_ID = <?= json_encode((int) ($wnUser['id'] ?? 0)) ?>;
+window.WHATS_NEW_MAJOR = <?= json_encode($wnMajor, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 </script>
 <script src="<?= htmlspecialchars($wnJs) ?>" defer></script>
