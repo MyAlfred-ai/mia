@@ -18,6 +18,8 @@ storage/**
 !storage/.htaccess
 # Sessions de connexion (volume storage_sessions).
 storage/sessions/
+# Archives de sauvegarde (volume storage_backups).
+storage/backups/
 # Modèles PowerPoint et Word de l'entreprise (volume storage_branding),
 # nommé à part : un test vérifie qu'il n'est jamais versionné.
 storage/branding/
